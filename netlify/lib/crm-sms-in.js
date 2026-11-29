@@ -8,6 +8,8 @@
 const crypto = require('crypto');
 const { clean, digits, prettyPhone, listRecords, newId } = require('./crm-lib');
 const { getSettings } = require('./crm-docs');
+const smsAi = require('./crm-sms-ai');
+const CRM = 'https://gtajunkandpropertycleanout.ca/crm/#/lead/';
 
 function validSignature(url, params, sig) {
   const token = process.env.TWILIO_AUTH_TOKEN || process.env.TwilioAUTHToken;
@@ -47,23 +49,36 @@ async function handle({ url, params, signature, store }) {
   const lead = await logText(store, { from, text, media });
   const msgs = [];
 
-  // Instant reply so the customer knows the text landed (at most once every 12 h per number; never after STOP).
+  // AI replies right away and keeps the conversation going (not after STOP, and
+  // not while Fabian is texting this customer himself from the CRM).
   const optedOut = lead.checks && lead.checks.optOut;
-  const last = lead.lastAutoReply ? Date.parse(lead.lastAutoReply) : 0;
-  if (!optedOut && d.length >= 10 && Date.now() - last > 12 * 3600 * 1000) {
-    const reply = media.length
-      ? "Thanks! GTA Junk and Property Cleanout got your photos. Fabian will text you back with a price shortly. If you haven't yet, let us know your town and when you'd like it done."
-      : "Thanks for texting GTA Junk and Property Cleanout! We got your message. For a firm price fast, text a few photos of what needs to go, plus your town. Fabian will text you back shortly. Reply STOP to opt out.";
-    msgs.push(`<Message>${xmlEsc(reply)}</Message>`);
-    lead.lastAutoReply = new Date().toISOString();
-    lead.notes = [{ at: lead.lastAutoReply, by: 'Auto-reply (text)', text: reply }, ...(lead.notes || [])];
-    await store.setJSON(`lead/${lead.id}`, lead);
+  let reply = '', paused = false;
+  if (!optedOut && d.length >= 10) {
+    if (smsAi.ownerActive(lead)) paused = true;
+    else {
+      const ai = await smsAi.aiReply(lead);
+      reply = ai.reply;
+      const now = new Date().toISOString();
+      const isBlank = (v) => !v || v === lead.phone || v === '(no name)';
+      if (ai.name && isBlank(lead.name)) lead.name = clean(ai.name, 60);
+      if (ai.town && !lead.town) lead.town = clean(ai.town, 60);
+      if (ai.job) lead.job = clean(ai.job, 200);
+      if (ai.timing) lead.timing = clean(ai.timing, 100);
+      lead.notes = [{ at: now, by: ai.fallback ? 'Auto-reply (text)' : 'AI (text)', text: reply }, ...(lead.notes || [])];
+      lead.updated = now;
+      await store.setJSON(`lead/${lead.id}`, lead);
+      msgs.push(`<Message>${xmlEsc(reply)}</Message>`);
+    }
   }
 
+  // Alert Fabian on every text, with what the AI said and a link to the lead.
   const owner = settings.ownerMobile;
-  if (owner && digits(owner) !== d) {
-    const fwd = `GTJ text from ${lead.name && lead.name !== lead.phone ? lead.name + ' ' : ''}${prettyPhone(from)}: ${text}${media.length ? ' [' + media.length + ' photo(s) in CRM]' : ''}`.slice(0, 1500);
-    msgs.push(`<Message to="${xmlEsc(owner)}">${xmlEsc(fwd)}</Message>`);
+  if (owner && settings.leadAlerts !== 'off') {
+    const who = `${lead.name && lead.name !== lead.phone ? lead.name + ' ' : ''}${prettyPhone(from)}`;
+    const alert = [`GTJ TEXT from ${who}${lead.town ? ' (' + lead.town + ')' : ''}:`, `"${text}"${media.length ? ' [' + media.length + ' photo(s)]' : ''}`,
+      paused ? 'AI paused (you texted them recently). Reply from the CRM.' : reply ? `AI replied: "${reply}"` : '',
+      `Open: ${CRM}${lead.id}`].filter(Boolean).join('\n').slice(0, 1500);
+    msgs.push(`<Message to="${xmlEsc(owner)}">${xmlEsc(alert)}</Message>`);
   }
   return { status: 200, body: `<?xml version="1.0" encoding="UTF-8"?><Response>${msgs.join('')}</Response>` };
 }
