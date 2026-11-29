@@ -75,7 +75,7 @@
       onway: `Hi ${n}, the ${BIZ} crew is on the way and should arrive in about 30 minutes.${sign}`,
       invoice: inv ? `Hi ${n}, thank you for having us! Your invoice for ${money(inv.balance)} is here: ${inv.url || ''}. ${pay}${sign}` : '',
       payReminder: inv ? `Hi ${n}, a friendly reminder that invoice ${inv.id} for ${money(inv.balance)} is still open. You can view it here: ${inv.url || ''}. ${pay} Thank you!${sign}` : '',
-      review: `Hi ${n}, thank you again for choosing ${BIZ}. If you were happy with the job, a quick Google review helps our small local team a lot: ${s.reviewUrl || ''}${sign}`,
+      review: `Hi ${n}, thank you again for choosing ${BIZ}. If you were happy with the job, a quick Google review helps our small local team a lot${l.town ? ', and it helps your neighbours in ' + l.town + ' find us' : ''}. A line about what we cleared out makes it even more useful: ${s.reviewUrl || ''}${sign}`,
       thanks: `Hi ${n}, hope you're enjoying the extra space! If a friend, neighbour or family member ever needs a cleanout, we'd be grateful for the referral, and we'll look after them the same way.${sign}`,
       nurture30: `Hi ${n}, ${me} from ${BIZ} here. Just checking in a month after your job. If anything else needs to go (garage, shed, yard waste), we're one text away. Reply STOP to opt out.`,
       nurture180: `Hi ${n}, it's ${BIZ}. Spring/fall cleanouts are a great time to clear the garage, basement or yard. If you need a hand, just reply and we'll get you a quick price. Reply STOP to opt out.`
