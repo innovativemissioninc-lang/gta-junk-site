@@ -7,6 +7,7 @@ Disallow: /thanks/
 Disallow: /owner-growth-checklist-k7m2/
 Disallow: /fast-quote/
 Disallow: /crm/
+Disallow: /assets/gbp/
 
 # --- AI / answer-engine crawlers (explicitly welcomed) ---
 User-agent: GPTBot
