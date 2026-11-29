@@ -2,7 +2,7 @@
 // through the "SMS Gateway for Android" app (sms-gate.app, cloud mode):
 //   phone receives a text -> app posts a signed "sms:received" webhook here
 //   -> AI reply is sent back through the app, FROM the 416 SIM
-//   -> one summary to the owner when the AI has the details.
+//   -> one summary email to the owner when the AI has the details.
 //
 // Netlify environment variables (set by the owner in the Netlify dashboard):
 //   SMSGATE_USER, SMSGATE_PASS  - from the app's Home tab (Cloud server)
@@ -14,7 +14,7 @@ import crypto from 'node:crypto';
 import { getStore } from '@netlify/blobs';
 import smsIn from '../lib/crm-sms-in.js';
 import lib from '../lib/crm-lib.js';
-import docs from '../lib/crm-docs.js';
+import docs from '../lib/crm-docs.js'; // settings
 
 const API = 'https://api.sms-gate.app/3rdparty/v1';
 const HOOK_URL = 'https://gtajunkandpropertycleanout.ca/api/sms-gateway';
@@ -77,9 +77,8 @@ export default async (req) => {
   const own = [settings.smsFrom, settings.ownerMobile, settings.alertMobile, '4166595401'].map((n) => lib.digits(n || '').slice(-10));
   if (own.includes(d)) return Response.json({ skipped: 'own number' });
 
-  const { reply, summary, alertTo } = await smsIn.converse(store, settings, { from, text, line: LINE });
+  const { reply } = await smsIn.converse(store, settings, { from, text, line: LINE });
   if (reply) await sendFrom416(from.startsWith('+') ? from : '+1' + d, reply);
-  if (summary) await docs.sendSms(alertTo, summary, settings.smsFrom);
   return Response.json({ ok: true });
 };
 

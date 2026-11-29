@@ -635,6 +635,16 @@
   <textarea name="summary"></textarea><input type="text" name="text_sent">
   <input type="text" name="call_length"><input type="url" name="conversation">
 </form>
+<!-- Text lead summaries. netlify/lib/crm-sms-in.js submits this once the texting AI
+     has a customer's details, so Fabian gets one email (the CRM intake ignores it). -->
+<form name="text-lead" method="POST" data-netlify="true" netlify-honeypot="bot-field"
+      hidden aria-hidden="true" style="display:none">
+  <input type="hidden" name="form-name" value="text-lead">
+  <input type="text" name="bot-field">
+  <input type="text" name="subject"><input type="text" name="name"><input type="tel" name="phone">
+  <input type="text" name="town"><input type="text" name="job"><input type="text" name="timing">
+  <textarea name="summary"></textarea><input type="url" name="crm_link">
+</form>
   <script defer src="/assets/concierge.js?v=f9fef7b95b"></script>
 </body>
 </html>

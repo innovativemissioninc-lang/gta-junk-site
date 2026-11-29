@@ -39,8 +39,20 @@ async function logText(store, { from, text, media = [], line = '' }) {
   return lead;
 }
 
+// Summary email to Fabian via the hidden "text-lead" form (Netlify emails form
+// submissions to the inbox; the CRM intake ignores this form, so no duplicate lead).
+async function emailSummary(fields) {
+  try {
+    const res = await fetch('https://gtajunkandpropertycleanout.ca/', {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ 'form-name': 'text-lead', ...fields }).toString()
+    });
+    if (!res.ok) console.error('text-lead email', res.status);
+  } catch (e) { console.error('text-lead email', e && e.message); }
+}
+
 // Core conversation step for one incoming customer text, on either line.
-// Returns { reply, summary, alertTo, lead }; the caller delivers them.
+// Returns { reply, summary, lead }; the caller sends the reply. The summary is emailed here.
 async function converse(store, settings, { from, text, media = [], line = '' }) {
   const d = digits(from);
   const lead = await logText(store, { from, text, media, line });
@@ -63,8 +75,7 @@ async function converse(store, settings, { from, text, media = [], line = '' }) 
   }
   // One summary to Fabian when the AI has the details (or right away if the AI is down).
   let summary = '';
-  const alertTo = settings.alertMobile || settings.ownerMobile;
-  if (alertTo && settings.leadAlerts !== 'off' && reply && (aiDone || aiFallback)) {
+  if (settings.leadAlerts !== 'off' && reply && (aiDone || aiFallback)) {
     const photos = (lead.links || []).length;
     summary = [aiFallback ? 'GTJ TEXT (AI offline, reply yourself)' : 'GTJ TEXT LEAD READY',
       `Name: ${lead.name && lead.name !== lead.phone ? lead.name : 'not given'}`,
@@ -78,9 +89,11 @@ async function converse(store, settings, { from, text, media = [], line = '' }) 
       `Photos: ${photos || 'none yet'}`,
       `Open: ${CRM}${lead.id}`].filter(Boolean).join('\n').slice(0, 1500);
     if (!aiFallback) lead.summarySent = new Date().toISOString();
+    await emailSummary({ subject: summary.split('\n')[0], name: lead.name !== lead.phone ? lead.name || '' : '', phone: prettyPhone(from),
+      town: lead.town || '', job: lead.job || '', timing: lead.timing || '', summary, crm_link: CRM + lead.id });
   }
   await store.setJSON(`lead/${lead.id}`, lead);
-  return { reply, summary, alertTo, lead };
+  return { reply, summary, lead };
 }
 
 async function handle({ url, params, signature, store }) {
@@ -88,10 +101,9 @@ async function handle({ url, params, signature, store }) {
   const settings = await getSettings(store);
   const text = clean(params.Body, 1500);
   const media = [...Array(Number(params.NumMedia || 0))].map((_, i) => params['MediaUrl' + i]).filter(Boolean);
-  const { reply, summary, alertTo } = await converse(store, settings, { from: params.From || '', text, media });
+  const { reply } = await converse(store, settings, { from: params.From || '', text, media });
   const msgs = [];
   if (reply) msgs.push(`<Message>${xmlEsc(reply)}</Message>`);
-  if (summary) msgs.push(`<Message to="${xmlEsc(alertTo)}">${xmlEsc(summary)}</Message>`);
   return { status: 200, body: `<?xml version="1.0" encoding="UTF-8"?><Response>${msgs.join('')}</Response>` };
 }
 
