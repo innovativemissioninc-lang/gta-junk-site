@@ -23,6 +23,7 @@ const SOURCES = {
   'restoration-debris-lead': 'Restoration page',
   'prelisting-cleanout-lead': 'Pre-listing page',
   'pool-deck-lead': 'Pool/deck page',
+  'item-removal-lead': 'Single-item page',
   'partner-referral': 'Partner referral'
 };
 
@@ -90,6 +91,7 @@ exports.handle = async (body, store) => {
     const details = [
       pick(d, 'details', 'notes', 'message', 'description'),
       pick(d, 'summary', 'conversation_summary') && `Summary: ${pick(d, 'summary', 'conversation_summary')}`,
+      pick(d, 'item') && `Item: ${pick(d, 'item')}`,
       pick(d, 'property') && `Property: ${pick(d, 'property')}`,
       pick(d, 'finish-level') && `Finish level: ${pick(d, 'finish-level')}`,
       pick(d, 'caller_id') && `Caller ID: ${pick(d, 'caller_id')}`,
