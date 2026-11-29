@@ -39,47 +39,37 @@ async function logText(store, { from, text, media = [], line = '' }) {
   return lead;
 }
 
-async function handle({ url, params, signature, store }) {
-  if (!validSignature(url, params, signature)) return { status: 403, body: 'Forbidden' };
-  const settings = await getSettings(store);
-  const from = params.From || '';
+// Core conversation step for one incoming customer text, on either line.
+// Returns { reply, summary, alertTo, lead }; the caller delivers them.
+async function converse(store, settings, { from, text, media = [], line = '' }) {
   const d = digits(from);
-  const text = clean(params.Body, 1500);
-  const media = [...Array(Number(params.NumMedia || 0))].map((_, i) => params['MediaUrl' + i]).filter(Boolean);
-  const lead = await logText(store, { from, text, media });
-  const msgs = [];
-
-  // AI replies right away and keeps the conversation going (not after STOP, and
-  // not while Fabian is texting this customer himself from the CRM).
+  const lead = await logText(store, { from, text, media, line });
   const optedOut = lead.checks && lead.checks.optOut;
-  let reply = '', paused = false, aiDone = false, aiFallback = false, aiExtra = {};
-  if (!optedOut && d.length >= 10) {
-    if (smsAi.ownerActive(lead)) paused = true;
-    else {
-      const ai = await smsAi.aiReply(lead);
-      reply = ai.reply; aiDone = ai.done === true; aiFallback = !!ai.fallback; aiExtra = { special: clean(ai.special || '', 120), access: clean(ai.access || '', 120) };
-      const now = new Date().toISOString();
-      const isBlank = (v) => !v || v === lead.phone || v === '(no name)';
-      if (ai.name && isBlank(lead.name)) lead.name = clean(ai.name, 60);
-      if (ai.town && !lead.town) lead.town = clean(ai.town, 60);
-      if (ai.job) lead.job = clean(ai.job, 200);
-      if (ai.timing) lead.timing = clean(ai.timing, 100);
-      lead.notes = [{ at: now, by: ai.fallback ? 'Auto-reply (text)' : 'AI (text)', text: reply }, ...(lead.notes || [])];
-      lead.updated = now;
-      await store.setJSON(`lead/${lead.id}`, lead);
-      msgs.push(`<Message>${xmlEsc(reply)}</Message>`);
-    }
+  // The AI hands over once it has sent Fabian the summary (3 days), or while he is texting the customer from the CRM.
+  const handedOver = lead.summarySent && Date.now() - Date.parse(lead.summarySent) < 3 * 864e5;
+  let reply = '', aiDone = false, aiFallback = false, aiExtra = {};
+  if (!optedOut && d.length >= 10 && !handedOver && !smsAi.ownerActive(lead)) {
+    const ai = await smsAi.aiReply(lead);
+    reply = ai.reply; aiDone = ai.done === true; aiFallback = !!ai.fallback;
+    aiExtra = { special: clean(ai.special || '', 120), access: clean(ai.access || '', 120) };
+    const now = new Date().toISOString();
+    const isBlank = (v) => !v || v === lead.phone || v === '(no name)';
+    if (ai.name && isBlank(lead.name)) lead.name = clean(ai.name, 60);
+    if (ai.town && !lead.town) lead.town = clean(ai.town, 60);
+    if (ai.job) lead.job = clean(ai.job, 200);
+    if (ai.timing) lead.timing = clean(ai.timing, 100);
+    lead.notes = [{ at: now, by: ai.fallback ? 'Auto-reply (text)' : 'AI (text)', text: reply }, ...(lead.notes || [])];
+    lead.updated = now;
   }
-
-  // One summary text to Fabian once the AI has gathered the details (not per message).
-  // If the AI is down (fallback reply), alert him right away so the customer isn't missed.
-  const owner = settings.ownerMobile;
-  const sentRecently = lead.summarySent && Date.now() - Date.parse(lead.summarySent) < 24 * 3600 * 1000;
-  if (owner && settings.leadAlerts !== 'off' && !paused && reply && (aiDone || aiFallback) && !sentRecently) {
+  // One summary to Fabian when the AI has the details (or right away if the AI is down).
+  let summary = '';
+  const alertTo = settings.alertMobile || settings.ownerMobile;
+  if (alertTo && settings.leadAlerts !== 'off' && reply && (aiDone || aiFallback)) {
     const photos = (lead.links || []).length;
-    const summary = [aiFallback ? 'GTJ TEXT (AI offline, reply yourself)' : 'GTJ TEXT LEAD READY',
+    summary = [aiFallback ? 'GTJ TEXT (AI offline, reply yourself)' : 'GTJ TEXT LEAD READY',
       `Name: ${lead.name && lead.name !== lead.phone ? lead.name : 'not given'}`,
       `Phone: ${prettyPhone(from)}`,
+      line ? `Texted: ${line}` : '',
       lead.town ? `Town: ${lead.town}` : '',
       lead.job ? `Job: ${lead.job}` : (aiFallback ? `Said: "${text}"` : ''),
       aiExtra.special ? `Special: ${aiExtra.special}` : '',
@@ -87,11 +77,22 @@ async function handle({ url, params, signature, store }) {
       lead.timing ? `When: ${lead.timing}` : '',
       `Photos: ${photos || 'none yet'}`,
       `Open: ${CRM}${lead.id}`].filter(Boolean).join('\n').slice(0, 1500);
-    msgs.push(`<Message to="${xmlEsc(owner)}">${xmlEsc(summary)}</Message>`);
-    lead.summarySent = new Date().toISOString();
-    await store.setJSON(`lead/${lead.id}`, lead);
+    if (!aiFallback) lead.summarySent = new Date().toISOString();
   }
+  await store.setJSON(`lead/${lead.id}`, lead);
+  return { reply, summary, alertTo, lead };
+}
+
+async function handle({ url, params, signature, store }) {
+  if (!validSignature(url, params, signature)) return { status: 403, body: 'Forbidden' };
+  const settings = await getSettings(store);
+  const text = clean(params.Body, 1500);
+  const media = [...Array(Number(params.NumMedia || 0))].map((_, i) => params['MediaUrl' + i]).filter(Boolean);
+  const { reply, summary, alertTo } = await converse(store, settings, { from: params.From || '', text, media });
+  const msgs = [];
+  if (reply) msgs.push(`<Message>${xmlEsc(reply)}</Message>`);
+  if (summary) msgs.push(`<Message to="${xmlEsc(alertTo)}">${xmlEsc(summary)}</Message>`);
   return { status: 200, body: `<?xml version="1.0" encoding="UTF-8"?><Response>${msgs.join('')}</Response>` };
 }
 
-module.exports = { handle, validSignature, logText };
+module.exports = { handle, converse, validSignature, logText };
