@@ -45,11 +45,27 @@ async function handle({ url, params, signature, store }) {
   const text = clean(params.Body, 1500);
   const media = [...Array(Number(params.NumMedia || 0))].map((_, i) => params['MediaUrl' + i]).filter(Boolean);
   const lead = await logText(store, { from, text, media });
+  const msgs = [];
+
+  // Instant reply so the customer knows the text landed (at most once every 12 h per number; never after STOP).
+  const optedOut = lead.checks && lead.checks.optOut;
+  const last = lead.lastAutoReply ? Date.parse(lead.lastAutoReply) : 0;
+  if (!optedOut && d.length >= 10 && Date.now() - last > 12 * 3600 * 1000) {
+    const reply = media.length
+      ? "Thanks! GTA Junk and Property Cleanout got your photos. Fabian will text you back with a price shortly. If you haven't yet, let us know your town and when you'd like it done."
+      : "Thanks for texting GTA Junk and Property Cleanout! We got your message. For a firm price fast, text a few photos of what needs to go, plus your town. Fabian will text you back shortly. Reply STOP to opt out.";
+    msgs.push(`<Message>${xmlEsc(reply)}</Message>`);
+    lead.lastAutoReply = new Date().toISOString();
+    lead.notes = [{ at: lead.lastAutoReply, by: 'Auto-reply (text)', text: reply }, ...(lead.notes || [])];
+    await store.setJSON(`lead/${lead.id}`, lead);
+  }
 
   const owner = settings.ownerMobile;
-  if (!owner || digits(owner) === d) return { status: 200, body: '<?xml version="1.0" encoding="UTF-8"?><Response></Response>' };
-  const fwd = `GTJ text from ${lead.name && lead.name !== lead.phone ? lead.name + ' ' : ''}${prettyPhone(from)}: ${text}${media.length ? ' [' + media.length + ' photo(s) in CRM]' : ''}`.slice(0, 1500);
-  return { status: 200, body: `<?xml version="1.0" encoding="UTF-8"?><Response><Message to="${xmlEsc(owner)}">${xmlEsc(fwd)}</Message></Response>` };
+  if (owner && digits(owner) !== d) {
+    const fwd = `GTJ text from ${lead.name && lead.name !== lead.phone ? lead.name + ' ' : ''}${prettyPhone(from)}: ${text}${media.length ? ' [' + media.length + ' photo(s) in CRM]' : ''}`.slice(0, 1500);
+    msgs.push(`<Message to="${xmlEsc(owner)}">${xmlEsc(fwd)}</Message>`);
+  }
+  return { status: 200, body: `<?xml version="1.0" encoding="UTF-8"?><Response>${msgs.join('')}</Response>` };
 }
 
 module.exports = { handle, validSignature, logText };
