@@ -7,7 +7,7 @@
 // Netlify environment variables (set by the owner in the Netlify dashboard):
 //   SMSGATE_USER, SMSGATE_PASS  - from the app's Home tab (Cloud server)
 //   SMSGATE_SIGNING_KEY         - app Settings -> Webhooks -> Signing Key
-//   SMSGATE_SIM                 - SIM slot of the 416 line (1 or 2)
+//   SMSGATE_SIM (optional)      - SIM slot of the 416 line, default 2
 // One-time setup: open https://gtajunkandpropertycleanout.ca/api/sms-gateway?setup=1
 // (registers the webhook with the app's cloud using the variables above).
 import crypto from 'node:crypto';
@@ -21,7 +21,8 @@ const HOOK_URL = 'https://gtajunkandpropertycleanout.ca/api/sms-gateway';
 const LINE = '(416)';
 
 const auth = () => 'Basic ' + Buffer.from(`${process.env.SMSGATE_USER}:${process.env.SMSGATE_PASS}`).toString('base64');
-const configured = () => process.env.SMSGATE_USER && process.env.SMSGATE_PASS && process.env.SMSGATE_SIGNING_KEY && process.env.SMSGATE_SIM;
+const configured = () => process.env.SMSGATE_USER && process.env.SMSGATE_PASS && process.env.SMSGATE_SIGNING_KEY;
+const SIM = Number(process.env.SMSGATE_SIM || 2); // the 416 eSIM is SIM 2
 
 function validSignature(raw, ts, sig) {
   const key = process.env.SMSGATE_SIGNING_KEY;
@@ -36,14 +37,14 @@ async function sendFrom416(to, text) {
   const res = await fetch(`${API}/messages`, {
     method: 'POST',
     headers: { Authorization: auth(), 'Content-Type': 'application/json' },
-    body: JSON.stringify({ textMessage: { text }, phoneNumbers: [to], simNumber: Number(process.env.SMSGATE_SIM), ttl: 3600 })
+    body: JSON.stringify({ textMessage: { text }, phoneNumbers: [to], simNumber: SIM, ttl: 3600 })
   });
   if (!res.ok) console.error('sms-gateway send', res.status, (await res.text()).slice(0, 200));
   return res.ok;
 }
 
 async function setup() {
-  if (!configured()) return Response.json({ ok: false, error: 'Add SMSGATE_USER, SMSGATE_PASS, SMSGATE_SIGNING_KEY and SMSGATE_SIM in Netlify first, then redeploy.' }, { status: 400 });
+  if (!configured()) return Response.json({ ok: false, error: 'Add SMSGATE_USER, SMSGATE_PASS, and SMSGATE_SIGNING_KEY in Netlify first, then redeploy.' }, { status: 400 });
   const list = await fetch(`${API}/webhooks`, { headers: { Authorization: auth() } });
   if (!list.ok) return Response.json({ ok: false, error: 'The app rejected the login (check SMSGATE_USER / SMSGATE_PASS).', status: list.status }, { status: 400 });
   const hooks = await list.json();
@@ -65,7 +66,7 @@ export default async (req) => {
   const p = ev.payload;
 
   // Only the 416 business SIM; the personal line is never touched.
-  if (p.simNumber != null && Number(p.simNumber) !== Number(process.env.SMSGATE_SIM)) return Response.json({ skipped: 'other sim' });
+  if (p.simNumber != null && Number(p.simNumber) !== SIM) return Response.json({ skipped: 'other sim' });
   const from = lib.clean(p.sender || p.phoneNumber || '', 60);
   const text = lib.clean(p.message || p.text || '', 1500);
   const d = lib.digits(from).slice(-10);
