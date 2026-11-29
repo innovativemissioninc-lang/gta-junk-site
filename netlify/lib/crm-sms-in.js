@@ -52,12 +52,12 @@ async function handle({ url, params, signature, store }) {
   // AI replies right away and keeps the conversation going (not after STOP, and
   // not while Fabian is texting this customer himself from the CRM).
   const optedOut = lead.checks && lead.checks.optOut;
-  let reply = '', paused = false;
+  let reply = '', paused = false, aiDone = false, aiFallback = false, aiExtra = {};
   if (!optedOut && d.length >= 10) {
     if (smsAi.ownerActive(lead)) paused = true;
     else {
       const ai = await smsAi.aiReply(lead);
-      reply = ai.reply;
+      reply = ai.reply; aiDone = ai.done === true; aiFallback = !!ai.fallback; aiExtra = { special: clean(ai.special || '', 120), access: clean(ai.access || '', 120) };
       const now = new Date().toISOString();
       const isBlank = (v) => !v || v === lead.phone || v === '(no name)';
       if (ai.name && isBlank(lead.name)) lead.name = clean(ai.name, 60);
@@ -71,14 +71,25 @@ async function handle({ url, params, signature, store }) {
     }
   }
 
-  // Alert Fabian on every text, with what the AI said and a link to the lead.
+  // One summary text to Fabian once the AI has gathered the details (not per message).
+  // If the AI is down (fallback reply), alert him right away so the customer isn't missed.
   const owner = settings.ownerMobile;
-  if (owner && settings.leadAlerts !== 'off') {
-    const who = `${lead.name && lead.name !== lead.phone ? lead.name + ' ' : ''}${prettyPhone(from)}`;
-    const alert = [`GTJ TEXT from ${who}${lead.town ? ' (' + lead.town + ')' : ''}:`, `"${text}"${media.length ? ' [' + media.length + ' photo(s)]' : ''}`,
-      paused ? 'AI paused (you texted them recently). Reply from the CRM.' : reply ? `AI replied: "${reply}"` : '',
+  const sentRecently = lead.summarySent && Date.now() - Date.parse(lead.summarySent) < 24 * 3600 * 1000;
+  if (owner && settings.leadAlerts !== 'off' && !paused && reply && (aiDone || aiFallback) && !sentRecently) {
+    const photos = (lead.links || []).length;
+    const summary = [aiFallback ? 'GTJ TEXT (AI offline, reply yourself)' : 'GTJ TEXT LEAD READY',
+      `Name: ${lead.name && lead.name !== lead.phone ? lead.name : 'not given'}`,
+      `Phone: ${prettyPhone(from)}`,
+      lead.town ? `Town: ${lead.town}` : '',
+      lead.job ? `Job: ${lead.job}` : (aiFallback ? `Said: "${text}"` : ''),
+      aiExtra.special ? `Special: ${aiExtra.special}` : '',
+      aiExtra.access ? `Access: ${aiExtra.access}` : '',
+      lead.timing ? `When: ${lead.timing}` : '',
+      `Photos: ${photos || 'none yet'}`,
       `Open: ${CRM}${lead.id}`].filter(Boolean).join('\n').slice(0, 1500);
-    msgs.push(`<Message to="${xmlEsc(owner)}">${xmlEsc(alert)}</Message>`);
+    msgs.push(`<Message to="${xmlEsc(owner)}">${xmlEsc(summary)}</Message>`);
+    lead.summarySent = new Date().toISOString();
+    await store.setJSON(`lead/${lead.id}`, lead);
   }
   return { status: 200, body: `<?xml version="1.0" encoding="UTF-8"?><Response>${msgs.join('')}</Response>` };
 }

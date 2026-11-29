@@ -35,7 +35,7 @@ RULES:
 - You are an AI; say so if asked. Never claim to be Fabian.
 
 OUTPUT: only a JSON object, no other text:
-{"reply":"<your text message>","name":"<customer first name or empty>","town":"<town or empty>","job":"<short summary of the job so far or empty>","timing":"<when they want it or empty>","done":<true if you have enough details for a price>}`;
+{"reply":"<your text message>","name":"<customer first name or empty>","town":"<town or empty>","job":"<short summary of the job so far or empty>","timing":"<when they want it or empty>","done":<true only once you know their first name, what needs to go, roughly how much, their town and when they want it; otherwise false>,"access":"<stairs/driveway notes or empty>","special":"<special items or empty>"}`;
 
 function history(lead) {
   // CRM notes are newest first; build oldest-first chat turns.
