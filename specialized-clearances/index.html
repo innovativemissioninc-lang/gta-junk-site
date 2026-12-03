@@ -27,6 +27,7 @@
   function gtag(){dataLayer.push(arguments);}
   gtag('js', new Date());
   gtag('config', 'G-SP2P6CWJYW');
+  gtag('config', 'AW-18458228505');
 </script>
 <script>
 /* GTA Junk — conversion event tracking. Plain JS, no dependencies. */
@@ -40,6 +41,7 @@
     /* Phone clicks — the primary conversion for this business */
     document.querySelectorAll('a[href^="tel:"]').forEach(function(a){
       a.addEventListener('click', function(){
+        send('conversion', { send_to: 'AW-18458228505/D3h4CLrexMQdEJnuyOFE', value: 150, currency: 'CAD', transport_type: 'beacon' });
         send('phone_click', {
           page_path: page,
           link_location: a.closest('nav') ? 'nav'
@@ -60,6 +62,7 @@
           'estate-assessment': 1500, 'partner-enquiry': 800, 'partner-referral': 800
         };
         var value = VAL[n] || 300;
+        send('conversion', { send_to: 'AW-18458228505/kqfrCK7bxMQdEJnuyOFE', value: value, currency: 'CAD', transport_type: 'beacon' });
         send('generate_lead', { form_name: n, page_path: page, currency: 'CAD', value: value });
         send('form_submit',   { form_name: n, page_path: page });
       });
