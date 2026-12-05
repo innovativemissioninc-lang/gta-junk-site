@@ -7,7 +7,7 @@
 <meta name="description" content="Garage cleanouts in Scarborough: we empty, sort, donate and haul it all, then sweep. Agincourt, Guildwood, Cliffside and beyond. From $495. Call (416) 659-5401.">
 <link rel="canonical" href="https://gtajunkandpropertycleanout.ca/garage-cleanouts-scarborough/">
 <link rel="icon" href="/assets/logo-icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/site.css?v=dcaab19262">
+<link rel="stylesheet" href="/assets/site.css?v=9e14ddf7a3">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="GTA Junk and Property Cleanout">
 <meta property="og:title" content="Garage Cleanout Scarborough | From $495, Firm Price Before We Load">
@@ -42,7 +42,7 @@
     var page = location.pathname;
 
     /* Phone clicks — the primary conversion for this business */
-    document.querySelectorAll('a[href^="tel:"]').forEach(function(a){
+    document.querySelectorAll('a[href^="tel:"], a[href^="sms:"]').forEach(function(a){
       a.addEventListener('click', function(){
         send('conversion', { send_to: 'AW-18458228505/D3h4CLrexMQdEJnuyOFE', value: 150, currency: 'CAD', transport_type: 'beacon' });
         send('phone_click', {
@@ -170,6 +170,7 @@
 </footer>
 <div class="sticky-bar">
   <a class="sb-call" href="tel:+14166595401">📞 Call Us<small>(416) 659-5401</small></a>
+  <a class="sb-text" href="sms:+14166595401?&amp;body=Hi%2C%20I%27d%20like%20a%20quote%20for%20junk%20removal.%20Photos%20attached.">💬 Text Photos<small>Fast quote</small></a>
   <a class="sb-video" href="/see-your-price/">📹 Send a Video<small>Get a rough price</small></a>
 </div>
 <style>

@@ -186,6 +186,7 @@ footer{background:var(--navy-deep);color:#9FB0C2;padding:56px 0 0;font-size:14px
   .sticky-bar a{flex:1;text-align:center;padding:14px 8px;font-family:'Arial Black',Arial,sans-serif;font-size:14px;text-decoration:none;color:#fff;line-height:1.25}
   .sticky-bar a small{display:block;font-family:Arial,sans-serif;font-weight:400;font-size:11px;opacity:.92;margin-top:2px}
   .sticky-bar .sb-call{background:var(--navy)}
+  .sticky-bar .sb-text{background:#15803D}
   .sticky-bar .sb-video{background:var(--orange)}
   body{padding-bottom:4px}
 }
