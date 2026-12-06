@@ -17,7 +17,7 @@ function ok(name, cond, extra) {
 
 console.log('\n1. Published figures are accepted');
 [
-  'Estate clearances run $2,000 to $4,500.',
+  'Estate clearances run $1,500 to $4,500.',
   'The Signature finish is $3,200.',
   'Hoarding runs $4,000 to $12,000+, with Tier 2 from $8,000.',
   'Hot tubs are from $550, or from $900 with the deck.',
@@ -46,7 +46,7 @@ console.log('\n2b. Regression: sentence punctuation must not be read as part of 
   'Hot tub removal is from $550, or from $900 with the surrounding deck.',
   'The minimum engagement is $1,500.',
   'Hoarding projects reach $12,000+, sometimes more.',
-  'Estate work is $2,000 to $4,500; the Signature finish is $3,200.'
+  'Estate work is $1,500 to $4,500; the Signature finish is $3,200.'
 ].forEach(s => ok(JSON.stringify(s.slice(0, 40)), P.unapprovedFigures(s).length === 0, P.unapprovedFigures(s).join(' ')));
 
 console.log('\n3. Refusals are decided in code, not by the model');

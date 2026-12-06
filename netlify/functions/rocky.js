@@ -54,7 +54,7 @@ function rateLimited(ip) {
    ear, and a customer cannot scroll back to catch a number they missed. */
 const VOICE_RULES = `YOU ARE BEING SPOKEN ALOUD RIGHT NOW. THIS CHANGES HOW YOU WRITE.
 Two or three sentences. Under 55 words. Then stop and let them talk.
-Say the range once, in words a person would say out loud: "about two thousand to seven thousand dollars" rather than "$2,000-$7,000+". Never read out punctuation or symbols.
+Say the range once, in words a person would say out loud: "about fifteen hundred to seven thousand dollars" rather than "$1,500-$7,000+". Never read out punctuation or symbols.
 No lists, no bullet points, no headings, no markdown, no asterisks, no URLs, no email addresses. If a page would help, say you can text them the link.
 Ask exactly ONE question and stop. Never stack two questions in one turn.
 No long preamble. Lead with the answer.
