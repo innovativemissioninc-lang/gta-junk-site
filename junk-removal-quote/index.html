@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Junk Removal From $95 | Same or Next Day | GTA Junk and Property Cleanout</title>
+<meta name="description" content="Junk removal across Toronto and the GTA. Single items from $95, full loads from $495. Text a photo for a firm price. Same or next day, we do all the lifting.">
+<meta name="robots" content="noindex, follow">
+<link rel="canonical" href="https://gtajunkandpropertycleanout.ca/services/junk-removal/">
+<link rel="icon" href="/assets/logo-icon.svg" type="image/svg+xml">
+<!-- Google tag (gtag.js) -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-SP2P6CWJYW"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'G-SP2P6CWJYW');
+  gtag('config', 'AW-18458228505');
+</script>
+<script>
+/* GTA Junk — conversion event tracking. Plain JS, no dependencies. */
+(function(){
+  function send(name, params){ if (typeof gtag === 'function') gtag('event', name, params || {}); }
+  function ready(fn){ if (document.readyState !== 'loading') fn(); else document.addEventListener('DOMContentLoaded', fn); }
+
+  ready(function(){
+    var page = location.pathname;
+
+    /* Phone clicks — the primary conversion for this business */
+    document.querySelectorAll('a[href^="tel:"], a[href^="sms:"]').forEach(function(a){
+      a.addEventListener('click', function(){
+        send('conversion', { send_to: 'AW-18458228505/D3h4CLrexMQdEJnuyOFE', value: 150, currency: 'CAD', transport_type: 'beacon' });
+        send('phone_click', {
+          page_path: page,
+          link_location: a.closest('nav') ? 'nav'
+                        : a.closest('footer') ? 'footer'
+                        : a.closest('.sticky-bar') ? 'sticky_bar' : 'body'
+        });
+      });
+    });
+
+    /* Form submissions — labelled so an estate lead is distinguishable from a single-item request */
+    document.querySelectorAll('form[name]').forEach(function(f){
+      f.addEventListener('submit', function(){
+        var n = f.getAttribute('name');
+        var VAL = {
+          'estate-cleanout-lead': 1200, 'hoarding-cleanout-lead': 3500,
+          'prelisting-cleanout-lead': 1500, 'restoration-debris-lead': 1800,
+          'commercial-cleanout-lead': 2000, 'fast-quote': 1200,
+          'estate-assessment': 1500, 'partner-enquiry': 800, 'partner-referral': 800
+        };
+        var value = VAL[n] || 300;
+        send('conversion', { send_to: 'AW-18458228505/kqfrCK7bxMQdEJnuyOFE', value: value, currency: 'CAD', transport_type: 'beacon' });
+        send('generate_lead', { form_name: n, page_path: page, currency: 'CAD', value: value });
+        send('form_submit',   { form_name: n, page_path: page });
+      });
+    });
+
+    /* Video estimate tool */
+    if (page.indexOf('/see-your-price') === 0) {
+      document.querySelectorAll('input[type="file"]').forEach(function(i){
+        i.addEventListener('change', function(){
+          if (i.files && i.files.length) send('video_estimate_start', { page_path: page });
+        });
+      });
+    }
+
+    /* Outbound clicks to the Google profile / review form */
+    document.querySelectorAll('a[href*="g.page"], a[href*="maps.google.com"]').forEach(function(a){
+      a.addEventListener('click', function(){
+        send('review_link_click', {
+          page_path: page,
+          destination: a.href.indexOf('g.page') > -1 ? 'leave_review' : 'google_profile'
+        });
+      });
+    });
+
+    /* Engaged-visit signal: 45 seconds on an estate or service page */
+    if (/estate|services|cleanout/.test(page)) {
+      setTimeout(function(){ send('engaged_view', { page_path: page }); }, 45000);
+    }
+  });
+})();
+</script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#14263D;background:#fff;line-height:1.5;padding-bottom:76px}
+a{color:inherit}
+.wrap{max-width:980px;margin:0 auto;padding:0 18px}
+header{background:#0B1524;padding:10px 0}
+header .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header img{height:34px;display:block}
+header .hcall{background:#F97316;color:#fff;text-decoration:none;font-weight:700;padding:9px 14px;border-radius:8px;font-size:15px;white-space:nowrap}
+.hero{background:linear-gradient(180deg,#14263D,#0B1524);color:#fff;padding:30px 0 34px}
+.badge{display:inline-block;background:rgba(249,115,22,.15);color:#FDBA74;border:1px solid rgba(249,115,22,.4);border-radius:999px;font-size:13px;font-weight:700;padding:4px 12px;margin-bottom:12px}
+h1{font-size:34px;line-height:1.12;margin:0 0 12px;letter-spacing:-.5px}
+h1 span{color:#F97316}
+.sub{font-size:18px;color:#D6DEE7;margin:0 0 22px;max-width:620px}
+.ctas{display:flex;flex-direction:column;gap:10px;max-width:460px}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;font-weight:800;font-size:19px;padding:16px 18px;border-radius:12px;border:0;cursor:pointer;width:100%}
+.btn-call{background:#F97316;color:#fff;box-shadow:0 6px 18px rgba(249,115,22,.35)}
+.btn-text{background:#15803D;color:#fff}
+.btn small{display:block;font-weight:600;font-size:13px;opacity:.9}
+.trust{display:grid;grid-template-columns:1fr 1fr;gap:8px 16px;margin:22px 0 0;padding:0;list-style:none;font-size:14.5px;color:#E6ECF2;max-width:520px}
+.trust li::before{content:"✓ ";color:#4ADE80;font-weight:800}
+section{padding:34px 0}
+h2{font-size:26px;line-height:1.2;margin:0 0 14px}
+.lead{color:#475569;margin:0 0 18px;font-size:16.5px}
+.prices{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.price{border:1px solid #E2E8F0;border-radius:12px;padding:14px;background:#F8FAFC}
+.price b{display:block;font-size:22px;color:#EA580C}
+.price span{font-size:14.5px;color:#334155}
+.promise{margin-top:16px;background:#FFF7ED;border:1px solid #FED7AA;border-radius:12px;padding:14px 16px;font-size:15.5px}
+.steps{display:grid;gap:14px;counter-reset:s}
+.step{display:flex;gap:14px;align-items:flex-start}
+.step::before{counter-increment:s;content:counter(s);flex:0 0 36px;height:36px;border-radius:50%;background:#14263D;color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center}
+.step p{margin:4px 0 0;color:#475569}
+.alt{background:#F1F5F9}
+.why{display:grid;gap:12px}
+.why div{background:#fff;border-radius:12px;padding:14px 16px;border:1px solid #E2E8F0}
+.why b{display:block;margin-bottom:2px}
+.take{columns:2;padding-left:18px;margin:0;font-size:15.5px}
+.take li{margin-bottom:6px}
+form{background:#fff;border:1px solid #E2E8F0;border-radius:14px;padding:18px;max-width:520px;box-shadow:0 4px 20px rgba(15,23,42,.06)}
+label{display:block;font-weight:700;font-size:14.5px;margin:10px 0 4px}
+input,textarea{width:100%;font:inherit;font-size:16px;padding:12px;border:1px solid #CBD5E1;border-radius:10px}
+form .btn{margin-top:16px;background:#F97316;color:#fff}
+.note{font-size:13.5px;color:#64748B;margin:10px 0 0}
+.final{background:#0B1524;color:#fff;text-align:center}
+.final .ctas{margin:0 auto}
+.final p{color:#D6DEE7}
+footer{font-size:13px;color:#64748B;text-align:center;padding:18px}
+.bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:8px;padding:10px;background:#fff;box-shadow:0 -4px 16px rgba(15,23,42,.12);z-index:50}
+.bar a{flex:1;text-align:center;text-decoration:none;font-weight:800;color:#fff;border-radius:10px;padding:13px 6px;font-size:16px}
+.bar .c{background:#F97316}.bar .t{background:#15803D}
+@media(min-width:760px){h1{font-size:46px}.ctas{flex-direction:row;max-width:640px}.prices{grid-template-columns:repeat(4,1fr)}.why{grid-template-columns:1fr 1fr}.steps{grid-template-columns:repeat(3,1fr)}.bar{display:none}body{padding-bottom:0}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <img src="/assets/logo-horizontal-dark.svg" alt="GTA Junk and Property Cleanout">
+  <a class="hcall" href="tel:+14166595401">📞 (416) 659-5401</a>
+</div></header>
+
+<div class="hero"><div class="wrap">
+  <div class="badge">Booking same &amp; next day across the GTA</div>
+  <h1>Junk Gone Today or Tomorrow.<br><span>Single Items From $95.</span></h1>
+  <p class="sub">Text us a photo and get a firm price in minutes. We do all the lifting and carrying, from any floor, and sweep up before we leave.</p>
+  <div class="ctas">
+    <a class="btn btn-call" href="tel:+14166595401"><span>📞 Call Now<small>(416) 659-5401 · answered 24/7</small></span></a>
+    <a class="btn btn-text" href="sms:+14166595401?&amp;body=Hi%2C%20I%27d%20like%20a%20price%20for%20junk%20removal.%20Photos%20attached."><span>💬 Text a Photo<small>Fastest way to get your price</small></span></a>
+  </div>
+  <ul class="trust">
+    <li>5.0★ on Google</li>
+    <li>$2M liability insured</li>
+    <li>MECP licensed waste carrier</li>
+    <li>Owner on every job</li>
+  </ul>
+</div></div>
+
+<section><div class="wrap">
+  <h2>Honest, upfront prices</h2>
+  <p class="lead">No hourly meter and no "disposal fees" added at the end. Typical prices before HST:</p>
+  <div class="prices">
+    <div class="price"><b>From $95</b><span>Single item: couch, mattress, chair, TV</span></div>
+    <div class="price"><b>$100–$190</b><span>Fridge, freezer, washer or dryer</span></div>
+    <div class="price"><b>From $495</b><span>Full truckload clear-out</span></div>
+    <div class="price"><b>From $495</b><span>Garage, basement or move-out cleanout</span></div>
+  </div>
+  <div class="promise"><b>Our price promise:</b> you get a firm price from your photos or on site, in writing, before anything moves. The price we quote is the price you pay.</div>
+</div></section>
+
+<section class="alt"><div class="wrap">
+  <h2>Done in 3 easy steps</h2>
+  <div class="steps">
+    <div class="step"><div><b>Text a photo or call</b><p>Show us what needs to go. No visit needed for most jobs.</p></div></div>
+    <div class="step"><div><b>Get your firm price</b><p>Usually within minutes. Pick a time that suits you, often today or tomorrow.</p></div></div>
+    <div class="step"><div><b>We haul it all away</b><p>Point at it and it's gone. We donate and recycle first, then sweep up.</p></div></div>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Why people choose us</h2>
+  <div class="why">
+    <div><b>You deal with the owner</b>Not a call centre. The person who quotes you is on the job.</div>
+    <div><b>Your home is protected</b>We pad doorways and corners so nothing gets scuffed on the way out.</div>
+    <div><b>Nothing to prepare</b>Leave it where it is. Basement, attic, top floor: we carry it out.</div>
+    <div><b>Responsible disposal</b>Usable items are donated, metals and electronics recycled properly.</div>
+  </div>
+</div></section>
+
+<section class="alt"><div class="wrap">
+  <h2>What we take</h2>
+  <ul class="take">
+    <li>Couches &amp; sectionals</li><li>Mattresses &amp; beds</li><li>Fridges &amp; appliances</li><li>TVs &amp; electronics</li>
+    <li>Dressers &amp; tables</li><li>Exercise equipment</li><li>Renovation debris</li><li>Garage &amp; basement junk</li>
+    <li>Hot tubs &amp; sheds</li><li>Whole-home cleanouts</li>
+  </ul>
+</div></section>
+
+<section id="quote"><div class="wrap">
+  <h2>Prefer we call you?</h2>
+  <p class="lead">Leave your name and number and we'll call you back with a firm price.</p>
+  <form name="ad-quote" method="POST" data-netlify="true" netlify-honeypot="bot-field" action="/thanks/">
+    <input type="hidden" name="form-name" value="ad-quote">
+    <p style="display:none"><label>Leave this blank: <input name="bot-field"></label></p>
+    <label for="aq-name">Your name</label><input id="aq-name" name="name" required autocomplete="name">
+    <label for="aq-phone">Phone</label><input id="aq-phone" name="phone" type="tel" required autocomplete="tel" placeholder="(416) 555-0123">
+    <label for="aq-what">What needs to go, and where?</label><textarea id="aq-what" name="details" rows="3" placeholder="e.g. old couch and a fridge, Brampton"></textarea>
+    <button class="btn" type="submit">Get My Price →</button>
+    <p class="note">No obligation. No deposit. We never share your number.</p>
+  </form>
+</div></section>
+
+<section class="final"><div class="wrap">
+  <h2>Ready to get your space back?</h2>
+  <p>Toronto, Etobicoke, Mississauga, Brampton, Vaughan, Richmond Hill, Markham and across the GTA.</p>
+  <div class="ctas">
+    <a class="btn btn-call" href="tel:+14166595401"><span>📞 Call (416) 659-5401</span></a>
+    <a class="btn btn-text" href="sms:+14166595401?&amp;body=Hi%2C%20I%27d%20like%20a%20price%20for%20junk%20removal.%20Photos%20attached."><span>💬 Text a Photo</span></a>
+  </div>
+</div></section>
+
+<footer>© 2026 GTA Junk and Property Cleanout Inc. · Licensed &amp; insured · <a href="/privacy/">Privacy</a></footer>
+
+<div class="bar"><a class="c" href="tel:+14166595401">📞 Call Now</a><a class="t" href="sms:+14166595401?&amp;body=Hi%2C%20I%27d%20like%20a%20price%20for%20junk%20removal.%20Photos%20attached.">💬 Text a Photo</a></div>
+</body>
+</html>
