@@ -86,7 +86,7 @@ const SERVICES = [
     name: 'Estate complete clearance',
     low: 1500, high: 7000,
     range: '$1,500 to $7,000+',
-    note: 'Estate cleanouts carry a $1,500 minimum charge. The Signature finish is $3,200. Large or multi-level properties, full basements, garages and outbuildings run to $7,000 and beyond.',
+    note: 'Estate cleanouts carry a $1,500 minimum charge. The Signature finish (deep clean, Keep & Cherish delivery, photographed handover) is an optional add-on priced in writing. Large or multi-level properties, full basements, garages and outbuildings run to $7,000 and beyond.',
     url: '/estate-cleanouts/',
     drivers: ['property size and number of levels', 'how full it is', 'basement, attic and garage access', 'how much needs itemising for the estate file', 'finish level'],
     match: ['estate', 'probate', 'executor', 'passed away', 'passed', 'deceased', 'inherit', 'mother', 'father', 'parent']
@@ -185,7 +185,6 @@ function figureVariants(n) {
 }
 
 const EXTRA_FIGURES = [
-  3200,    // the Signature estate finish
   8000,    // hoarding Tier 2 floor
   900,     // hot tub with deck
   1500,    // the estate minimum, quoted in its own right
