@@ -7,7 +7,7 @@
 <meta name="description" content="Request a free on-site valuation for junk removal or a property cleanout anywhere in the GTA. Send photos and get a fixed price.">
 <link rel="canonical" href="https://gtajunkandpropertycleanout.ca/contact/">
 <link rel="icon" href="/assets/logo-icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/site.css?v=9e14ddf7a3">
+<link rel="stylesheet" href="/assets/site.css?v=4d4def9162">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="GTA Junk and Property Cleanout">
 <meta property="og:title" content="Get a Free Quote | GTA Junk and Property Cleanout">
@@ -126,7 +126,7 @@
 <div class="book-box">
   <form name="quote-request" method="POST" action="/thanks/" data-netlify="true" netlify-honeypot="bot-field" enctype="multipart/form-data">
     <input type="hidden" name="form-name" value="quote-request">
-    <p style="display:none"><label>Don't fill this out: <input name="bot-field"></label></p>
+    <p hidden aria-hidden="true" style="display:none"><input name="bot-field" tabindex="-1" autocomplete="off" aria-label="Leave empty"></p>
     <div class="form-row">
       <div><label for="name">Name</label><input id="name" name="name" required placeholder="Your name"></div>
       <div><label for="phone">Phone</label><input id="phone" name="phone" type="tel" required placeholder="(416) 555-0123"></div>
@@ -194,6 +194,10 @@
         <a href="mailto:info@gtajunkandpropertycleanout.ca">info@gtajunkandpropertycleanout.ca</a>
         <p style="font-size:13.5px">Open 24 hours, 7 days a week<br>Serving Toronto &amp; the GTA (we come to you)</p>
       </div>
+    </div>
+    <div class="foot-map">
+      <h4>Find us on Google</h4>
+      <iframe src="https://maps.google.com/maps?cid=4585715728644704101&amp;z=10&amp;output=embed" title="GTA Junk and Property Cleanout on Google Maps" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
     </div>
     <div class="legal">
       <span>© 2026 GTA Junk and Property Cleanout Inc. · MECP-registered &amp; insured</span>
