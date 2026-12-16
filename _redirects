@@ -88,3 +88,7 @@
 # --- Rocky AI concierge endpoint -----------------------------------
 /api/rocky   /.netlify/functions/rocky   200
 /api/tts     /.netlify/functions/tts     200
+
+# --- Hot tubs moved to CPS Hot Tub Movers (Dec 16, 2026, Fabian) ---
+/hot-tub-removal   https://cpshottubmovers.ca/hot-tub-removal/   301!
+/hot-tub-removal/   https://cpshottubmovers.ca/hot-tub-removal/   301!

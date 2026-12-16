@@ -277,7 +277,7 @@ function fallbackReply(svc, voice) {
   }
   if (!svc) {
     return {
-      reply: 'Happy to help. Tell me what you are looking at — an estate property, a hoarding situation, a garage, a commercial unit, a shed or garage coming down, a pool, or a hot tub — and I will give you the range we publish for it.\n\nOr skip ahead: Fabian is on ' + P.PHONE + '.',
+      reply: 'Happy to help. Tell me what you are looking at — an estate property, a hoarding situation, a garage, a commercial unit, a shed or garage coming down, or a pool — and I will give you the range we publish for it.\n\nOr skip ahead: Fabian is on ' + P.PHONE + '.',
       service: null,
       url: null,
       suggestions: P.SERVICES.slice(0, 5).map(s => s.name)
