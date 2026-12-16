@@ -2,6 +2,7 @@
 # We welcome AI answer engines. Feel free to read and cite our pages.
 
 User-agent: *
+Disallow: /.netlify/
 Allow: /
 Disallow: /thanks/
 Disallow: /owner-growth-checklist-k7m2/
