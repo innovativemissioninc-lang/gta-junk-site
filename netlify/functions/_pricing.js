@@ -140,21 +140,16 @@ const SERVICES = [
     url: '/services/garage-cleanouts/',
     drivers: ['single, double or triple garage', 'how full it is and how heavy the contents are', 'whether the floor is degreased at the end', 'driveway access'],
     match: ['garage', 'basement', 'attic', 'shed cleanout', 'junk removal', 'junk', 'declutter', 'couch', 'sofa', 'mattress', 'fridge', 'furniture', 'appliance', 'single item', 'one item', 'pickup']
-  },
-  {
-    key: 'hottub',
-    name: 'Hot tub and spa removal',
-    low: 550, high: null,
-    range: 'from $550, or from $900 with the surrounding deck',
-    note: 'Drained, dismantled and hauled, pad swept.',
-    url: '/services/',
-    drivers: ['tub size', 'whether the surrounding deck comes down too', 'gate and side-yard access', 'whether it has to come over a fence'],
-    match: ['hot tub', 'hottub', 'spa', 'jacuzzi', 'swim spa']
   }
 ];
 
 /** Things this business is registered and insured to do — and the things it is not. */
 const REFUSALS = [
+  {
+    key: 'hottub',
+    match: ['hot tub', 'hottub', 'jacuzzi', 'swim spa', 'spa removal'],
+    reply: 'Hot tubs are handled by our sister company, CPS Hot Tub Movers. Call or text 647-204-0632 or visit cpshottubmovers.ca and they will give you a flat-rate price from photos. If there is anything else to clear while we are there, I can help with that.'
+  },
   {
     key: 'hazardous',
     match: ['asbestos', 'paint', 'solvent', 'chemical', 'propane', 'pesticide', 'fuel', 'oil drum', 'mercury', 'pcb'],
@@ -168,7 +163,7 @@ const REFUSALS = [
   {
     key: 'electrical',
     match: ['disconnect the electrical', 'electrical disconnect', 'panel', 'breaker', 'hardwire', 'hard wire', 'rewire'],
-    reply: 'Electrical disconnection needs an ESA-licensed electrical contractor, which we are not. For a hot tub, most are on a disconnect switch an electrician can isolate in minutes — once it is isolated, the removal is ours.'
+    reply: 'Electrical disconnection needs an ESA-licensed electrical contractor, which we are not. Once an electrician has isolated it, the removal is ours.'
   }
 ];
 
@@ -186,7 +181,6 @@ function figureVariants(n) {
 
 const EXTRA_FIGURES = [
   8000,    // hoarding Tier 2 floor
-  900,     // hot tub with deck
   1500,    // the estate minimum, quoted in its own right
   795,     // The Standard Reset
   1195,    // The Pristine Transformation

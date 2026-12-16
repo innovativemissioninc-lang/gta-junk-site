@@ -112,7 +112,7 @@
       '<div id="rk-chips"></div>' +
       '<form id="rk-form" autocomplete="off">' +
         '<label class="rk-sr" for="rk-in">Ask Rocky a question</label>' +
-        '<textarea id="rk-in" rows="1" placeholder="What are you looking at? A garage, an estate, a hot tub…" maxlength="1200"></textarea>' +
+        '<textarea id="rk-in" rows="1" placeholder="What are you looking at? A garage, an estate, a shed…" maxlength="1200"></textarea>' +
         (canListen ? '<button type="button" id="rk-mic" aria-pressed="false" title="Speak your question" aria-label="Speak your question">' +
           '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V22h2v-3.08A7 7 0 0 0 19 12h-2z"/></svg></button>' : '') +
         '<button type="submit" id="rk-send" title="Send" aria-label="Send">' +

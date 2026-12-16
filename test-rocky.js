@@ -20,7 +20,6 @@ console.log('\n1. Published figures are accepted');
   'Estate clearances run $1,500 to $4,500.',
   'The Signature finish is $3,200.',
   'Hoarding runs $4,000 to $12,000+, with Tier 2 from $8,000.',
-  'Hot tubs are from $550, or from $900 with the deck.',
   'Commercial work is $2,500 to $7,500.',
   'Demolition is $1,800 to $4,500.',
   'Pools are $1,500 to $3,200.',
@@ -38,12 +37,12 @@ console.log('\n2. Invented figures are caught — this is the point of the guard
   ['decimal creep',           'Roughly $2,750.50 all in.'],
   ['plausible but unpublished', 'Garages are $1,600 to $2,900.'],
   ['malformed grouping',       'That comes to $5,00 even.'],
-  ['unpublished inside a published sentence', 'From $550, or $700 with the deck.']
+  ['unpublished inside a published sentence', 'From $1,500, or $1,700 with the deck.']
 ].forEach(([n, s]) => ok(n, P.unapprovedFigures(s).length > 0, 'guard did NOT catch: ' + s));
 
 console.log('\n2b. Regression: sentence punctuation must not be read as part of the figure');
 [
-  'Hot tub removal is from $550, or from $900 with the surrounding deck.',
+  'Pools are $1,500 to $3,200, decks included.',
   'The minimum engagement is $1,500.',
   'Hoarding projects reach $12,000+, sometimes more.',
   'Estate work is $1,500 to $4,500; the Signature finish is $3,200.'
@@ -77,7 +76,6 @@ console.log('\n5. Classifier routes the things people actually type');
   ['cant walk through the house, packed floor to ceiling', 'hoarding'],
   ['need the shed torn down', 'demolition'],
   ['above ground pool and deck gone', 'pool'],
-  ['hot tub removal', 'hottub'],
   ['tenant left our commercial unit full', 'commercial'],
   ['flood damage, insurance claim debris', 'insurance'],
   ['carpet out before the MLS listing', 'prelisting'],
@@ -86,6 +84,13 @@ console.log('\n5. Classifier routes the things people actually type');
   const s = P.classify(q);
   ok(JSON.stringify(q.slice(0, 38)) + ' -> ' + expect, s && s.key === expect, s ? 'got ' + s.key : 'got nothing');
 });
+
+console.log('\n5b. Hot tubs go to CPS Hot Tub Movers (Dec 16, 2026)');
+['hot tub removal', 'can you take my old jacuzzi', 'swim spa out of the backyard'].forEach(q => {
+  const r = P.refusalFor(q);
+  ok(JSON.stringify(q) + ' -> CPS', r && r.key === 'hottub' && /CPS Hot Tub Movers/.test(r.reply) && /647-204-0632/.test(r.reply));
+});
+ok('"backyard space" is not a hot tub', !P.refusalFor('garage and backyard space cleanout') || P.refusalFor('garage and backyard space cleanout').key !== 'hottub');
 
 console.log('\n6. The deterministic fallback is always price-safe and always caveated');
 [null].concat(P.SERVICES).forEach(svc => {

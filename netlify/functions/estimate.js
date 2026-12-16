@@ -33,7 +33,7 @@ const TIERS = {
     showPrice: true,
     includes: [
       'Full haul-away — furniture, appliances, debris, the lot',
-      'Heavy extraction (workbenches, shelving, hot tubs)',
+      'Heavy extraction (workbenches, shelving)',
       'Floor and wall protection before we start',
       'Broom-clean floor before we leave',
       'Donation and recycling sorting included'
