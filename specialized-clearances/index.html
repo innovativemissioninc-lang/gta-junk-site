@@ -120,7 +120,7 @@
   <p class="cb-sub">Four things worth verifying before you let a crew onto a property or into a tenanted building. All of ours are checkable.</p>
   <div class="cb-grid">
     <div class="cb"><b>$2M Commercial Liability</b><span>Commercial general liability insurance. Certificates of insurance issued on request and held on file for property managers, building management and estate counsel.</span></div>
-    <div class="cb"><b>Licensed MECP Waste Hauler</b><span>Registered with Ontario’s Ministry of the Environment, Conservation and Parks as a waste transportation system. Registration R-004-5477911257. Non-hazardous waste.</span></div>
+    <div class="cb"><b>MECP-Registered Waste Hauler</b><span>Registered with Ontario’s Ministry of the Environment, Conservation and Parks as a waste transportation system. Registration R-004-5477911257. Non-hazardous waste.</span></div>
     <div class="cb"><b>Heavy Commercial Hydraulic Equipment</b><span>Heavy-duty commercial hydraulic dump trailer. Bulk material — sand base, concrete, demolition debris — moves in one mobilisation rather than across multiple bin swaps.</span></div>
     <div class="cb"><b>Certified Disposal Receipts</b><span>Weigh tickets and transfer station receipts supplied with every commercial and insurance invoice, plus dated before-and-after photographs for the file.</span></div>
   </div>
@@ -214,7 +214,7 @@
 
   <form name="site-assessment" method="POST" action="/thanks/" data-netlify="true" netlify-honeypot="bot-field" enctype="multipart/form-data">
     <input type="hidden" name="form-name" value="site-assessment">
-    <p style="display:none"><label>Leave this blank: <input name="bot-field"></label></p>
+    <p hidden aria-hidden="true" style="display:none"><input name="bot-field" tabindex="-1" autocomplete="off" aria-label="Leave empty"></p>
 
     <div class="form-row">
       <div><label for="sa-name">Your name</label><input id="sa-name" name="name" required autocomplete="name" placeholder="Your name"></div>
