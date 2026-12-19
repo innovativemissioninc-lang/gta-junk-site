@@ -12,6 +12,9 @@ if [ -n "$FOUND" ]; then
 fi
 echo "OK — no unresolved price tokens."
 
+# --- Consent: no tracker or Google embed may load before Accept ----------
+bash "$(dirname "$0")/check-consent.sh" || exit 1
+
 # --- Cache-bust the stylesheet -------------------------------------------
 # /assets/* is served immutable for a year, so an unversioned site.css would
 # never reach a returning visitor. Must run before every deploy.

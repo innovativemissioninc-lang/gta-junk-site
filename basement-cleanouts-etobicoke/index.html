@@ -23,14 +23,26 @@
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "Service", "serviceType": "Basement Cleanout — Etobicoke", "name": "Basement Cleanout — Etobicoke — GTA Junk and Property Cleanout", "description": "Basement cleanouts in Etobicoke: full basements emptied, sorted, donated and hauled, then swept. Carried up the stairs by our crew. Firm price before we start. (416) 659-5401.", "url": "https://gtajunkandpropertycleanout.ca/basement-cleanouts-etobicoke/", "provider": {"@id": "https://gtajunkandpropertycleanout.ca/#business"}, "areaServed": {"@type": "City", "name": "Etobicoke", "containedInPlace": {"@type": "AdministrativeArea", "name": "City of Toronto"}}, "offers": {"@type": "Offer", "priceCurrency": "CAD", "price": "495", "description": "Basement cleanouts in Etobicoke from $495 (The Clear-Out), $795 (The Standard Reset) or $1,195 (The Pristine Transformation). Stairs included in the written price."}}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "How much does a basement cleanout cost in Etobicoke?", "acceptedAnswer": {"@type": "Answer", "text": "Basement cleanouts in Etobicoke start at $495 for The Clear-Out, $795 for The Standard Reset and $1,195 for The Pristine Transformation. The price depends on volume, stairs and access, and it is fixed in writing before we start."}}, {"@type": "Question", "name": "Do you charge extra for stairs?", "acceptedAnswer": {"@type": "Answer", "text": "Stairs and tight access are included in the written price we give you, so there are no extra charges on the day."}}, {"@type": "Question", "name": "Can you clear the basement before my renovation starts?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Tell us the contractor's start date and we will clear it in time, including old carpet, drywall offcuts and fixtures if they are already removed."}}, {"@type": "Question", "name": "Do you cover Markland Wood, Humber Bay Shores and the rest of Etobicoke?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. We work across Etobicoke, including The Kingsway, Islington Village, Mimico, New Toronto, Long Branch, Markland Wood, Humber Bay Shores and Thistletown. Long driveways in the south end make loading easy; on the condo side of Humber Bay we book the service elevator and loading dock in advance."}}, {"@type": "Question", "name": "What can't you take?", "acceptedAnswer": {"@type": "Answer", "text": "Paint, solvents, propane and other household hazardous waste go to a municipal hazardous waste depot, so we set them aside for you. We do not handle mould remediation or biohazard material."}}]}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://gtajunkandpropertycleanout.ca/"}, {"@type": "ListItem", "position": 2, "name": "Basement Cleanouts", "item": "https://gtajunkandpropertycleanout.ca/services/basement-cleanouts/"}, {"@type": "ListItem", "position": 3, "name": "Basement Cleanouts in Etobicoke", "item": "https://gtajunkandpropertycleanout.ca/basement-cleanouts-etobicoke/"}]}</script>
-<!-- Google tag (gtag.js) -->
-<script async src="https://www.googletagmanager.com/gtag/js?id=G-SP2P6CWJYW"></script>
+<!-- Google tag (gtag.js) — loads ONLY after the visitor clicks Accept (see cookie bar). Decline = no Google tag, no cookies. -->
 <script>
   window.dataLayer = window.dataLayer || [];
   function gtag(){dataLayer.push(arguments);}
-  gtag('js', new Date());
-  gtag('config', 'G-SP2P6CWJYW');
-  gtag('config', 'AW-18458228505');
+  gtag('consent', 'default', {ad_storage:'denied', ad_user_data:'denied', ad_personalization:'denied', analytics_storage:'denied'});
+  (function(){
+    var GA='G-SP2P6CWJYW', AW='AW-18458228505';
+    window.gtjConsent = function(){ try { return localStorage.getItem('gtajunk_consent'); } catch(e) { return null; } };
+    window.gtjLoadTags = function(){
+      if (window.__gtjTags) return; window.__gtjTags = true;
+      gtag('consent', 'update', {ad_storage:'granted', ad_user_data:'granted', ad_personalization:'denied', analytics_storage:'granted'});
+      var s = document.createElement('script'); s.async = true; s.src = 'https://www.googletagmanager.com/gtag/js?id=' + GA; document.head.appendChild(s);
+      gtag('js', new Date()); gtag('config', GA); gtag('config', AW);
+      /* Future trackers go HERE ONLY, so they obey Accept/Decline. Meta Pixel: set META to the pixel ID
+         (and update /privacy/ section 7 the same day). check-consent.sh blocks trackers placed anywhere else. */
+      var META = '';
+      if (META) { !function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js'); fbq('init', META); fbq('track', 'PageView'); }
+    };
+    if (window.gtjConsent() === 'granted') window.gtjLoadTags();
+  })();
 </script>
 <script>
 /* GTA Junk — conversion event tracking. Plain JS, no dependencies. */
@@ -166,11 +178,11 @@
     </div>
     <div class="foot-map">
       <h4>Find us on Google</h4>
-      <iframe src="https://maps.google.com/maps?cid=4585715728644704101&amp;z=10&amp;output=embed" title="GTA Junk and Property Cleanout on Google Maps" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
+      <div class="map-consent"><span>The map comes from Google Maps, which can set cookies.</span><button type="button" onclick="gtjShowMap(this)">Show map</button><a href="https://maps.google.com/?cid=4585715728644704101" target="_blank" rel="noopener">Open us on Google Maps</a></div><iframe data-consent-src="https://maps.google.com/maps?cid=4585715728644704101&amp;z=10&amp;output=embed" style="display:none" title="GTA Junk and Property Cleanout on Google Maps" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
     </div>
     <div class="legal">
       <span>© 2026 GTA Junk and Property Cleanout Inc. · MECP-registered &amp; insured</span>
-      <span>Responsible disposal: we donate and recycle before we dump. &nbsp;&middot;&nbsp; <a href="/privacy/">Privacy Policy</a> &nbsp;&middot;&nbsp; <a href="/terms/">Terms of Service</a> &nbsp;&middot;&nbsp; <a href="/accessibility/">Accessibility</a></span>
+      <span>Responsible disposal: we donate and recycle before we dump. &nbsp;&middot;&nbsp; <a href="/privacy/">Privacy Policy</a> &nbsp;&middot;&nbsp; <a href="/terms/">Terms of Service</a> &nbsp;&middot;&nbsp; <a href="/accessibility/">Accessibility</a> &nbsp;&middot;&nbsp; <a href="/privacy/#cookies" onclick="return window.gtjCookieChoices?gtjCookieChoices(event):true">Cookie choices</a></span>
     </div>
   </div>
 </footer>
@@ -180,30 +192,41 @@
   <a class="sb-video" href="/see-your-price/">📹 Send a Video<small>Get a rough price</small></a>
 </div>
 <style>
-#ckbar{position:fixed;left:0;right:0;bottom:0;z-index:9999;background:#14263D;color:#E8EEF5;
- padding:14px 18px;display:none;align-items:center;gap:16px;flex-wrap:wrap;justify-content:center;
- font:14.5px/1.5 Arial,Helvetica,sans-serif;box-shadow:0 -2px 14px rgba(0,0,0,.25)}
-#ckbar a{color:#F97316;text-decoration:underline}
-#ckbar button{background:#F97316;color:#fff;border:0;border-radius:7px;padding:9px 20px;
- font:700 14.5px Arial,Helvetica,sans-serif;cursor:pointer}
-#ckbar button:hover{background:#EA580C}
+#ckbar{position:fixed;left:16px;right:16px;bottom:16px;z-index:60;display:none;align-items:center;gap:14px;flex-wrap:wrap;max-width:760px;margin:0 auto;background:#0F172A;color:#E2E8F0;border:1px solid rgba(249,115,22,.35);border-radius:14px;padding:14px 18px;font:14.5px/1.45 Arial,Helvetica,sans-serif;box-shadow:0 12px 40px rgba(0,0,0,.35)}
+#ckbar span{flex:1 1 320px}
+#ckbar a{color:#FDBA74}
+#ckbar .ckbtns{display:flex;gap:10px;flex:none}
+#ckbar button{border:0;border-radius:999px;padding:10px 18px;font:700 14.5px Arial,Helvetica,sans-serif;cursor:pointer}
+#ckyes{background:#F97316;color:#fff}
+#ckyes:hover{background:#EA580C}
+#ckno{background:transparent;color:#E2E8F0;border:1.5px solid #64748B !important}
+#ckno:hover{border-color:#E2E8F0 !important}
+.map-consent{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:200px;background:#0F172A;color:#CBD5E1;border-radius:12px;padding:18px;text-align:center;font:14px/1.45 Arial,Helvetica,sans-serif}
+.map-consent button{border:0;border-radius:999px;padding:9px 16px;background:#F97316;color:#fff;font-weight:700;cursor:pointer}
+.map-consent a{color:#FDBA74}
 @media(max-width:700px){#ckbar{bottom:64px;font-size:13.5px;padding:12px 14px}}
 </style>
-<div id="ckbar" role="region" aria-label="Cookie notice">
-  <span>We use Google Analytics and Google Ads cookies to see which pages are useful and whether our ads bring in enquiries. We don't sell your data. <a href="/privacy/">Privacy Policy</a></span>
-  <button type="button" id="ckok">Got it</button>
+<div id="ckbar" role="region" aria-label="Cookie choices">
+  <span>With your OK, we use Google Analytics and Google Ads cookies to see which pages help and whether our ads bring in enquiries, and we show Google Maps. Decline and none of it loads; the site works the same. <a href="/privacy/#cookies">Privacy Policy</a></span>
+  <span class="ckbtns"><button type="button" id="ckno">Decline</button><button type="button" id="ckyes">Accept</button></span>
 </div>
 <script>
 (function(){
-  try{
-    if(localStorage.getItem('gtajunk_ck')==='1') return;
-    var b=document.getElementById('ckbar'); if(!b) return;
-    b.style.display='flex';
-    document.getElementById('ckok').addEventListener('click',function(){
-      b.style.display='none';
-      try{localStorage.setItem('gtajunk_ck','1');}catch(e){}
-    });
-  }catch(e){}
+  function maps(){ document.querySelectorAll('iframe[data-consent-src]').forEach(function(f){ if(!f.src){ f.src=f.getAttribute('data-consent-src'); } f.style.display=''; var p=f.previousElementSibling; if(p&&p.classList.contains('map-consent')) p.remove(); }); }
+  window.gtjShowMap = function(btn){ var f=btn.closest('.map-consent').nextElementSibling; if(f){ f.src=f.getAttribute('data-consent-src'); f.style.display=''; btn.closest('.map-consent').remove(); } };
+  function set(v){ try{ localStorage.setItem('gtajunk_consent', v); localStorage.removeItem('gtajunk_ck'); }catch(e){} }
+  var b=document.getElementById('ckbar'); if(!b) return;
+  function show(){ b.style.display='flex'; window.dispatchEvent(new Event('resize')); }
+  function hide(){ b.style.display='none'; window.dispatchEvent(new Event('resize')); }
+  document.getElementById('ckyes').addEventListener('click', function(){ set('granted'); hide(); window.gtjLoadTags(); maps(); });
+  document.getElementById('ckno').addEventListener('click', function(){
+    var was = window.gtjConsent && window.gtjConsent()==='granted';
+    set('denied'); hide();
+    if (was) { gtag('consent','update',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied'}); location.reload(); }
+  });
+  window.gtjCookieChoices = function(e){ if(e) e.preventDefault(); show(); };
+  var c = window.gtjConsent ? window.gtjConsent() : null;
+  if (c === 'granted') maps(); else if (c !== 'denied') show();
 })();
 </script>
   <script defer src="/assets/concierge.js?v=f9fef7b95b"></script>

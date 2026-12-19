@@ -1,5 +1,8 @@
 [build]
   publish = "."
+  # Privacy guard: the deploy FAILS (site stays on the last good version) if any page
+  # loads a tracker or Google embed before the visitor clicks Accept.
+  command = "bash check-consent.sh"
   # Guard: run ./check-before-deploy.sh locally before pushing price-token changes
   functions = "netlify/functions"
 
