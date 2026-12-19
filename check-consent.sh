@@ -5,7 +5,7 @@
 set -u
 cd "$(dirname "$0")"
 fail=0
-files=$(find . -name '*.html' -not -path './node_modules/*' -not -path './.git/*' -not -path './crm/*')
+files=$(find . -name '*.html' -not -path '*/node_modules/*' -not -path './.netlify/*' -not -path './.git/*' -not -path './crm/*')
 for f in $files; do
   hits=$(grep -nE '<script[^>]+src="https?://(www\.googletagmanager\.com|connect\.facebook\.net|analytics\.tiktok\.com|www\.clarity\.ms|static\.hotjar\.com|snap\.licdn\.com)|<iframe[^>]+ src="https?://(maps\.google\.com|www\.google\.com/maps|www\.youtube\.com|www\.youtube-nocookie\.com)' "$f")
   if [ -n "$hits" ]; then echo "CONSENT FAIL $f: tracker or embed loads without consent:"; echo "$hits" | cut -c1-200; fail=1; fi
