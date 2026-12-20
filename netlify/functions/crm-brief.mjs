@@ -15,7 +15,7 @@ export default async () => {
   const jobs = leads.filter((l) => l.status === 'Booked' && l.jobDate === today);
   const owed = docs.filter((d) => d.type === 'invoice' && !['Paid', 'Void', 'Draft'].includes(d.status)).reduce((s, d) => s + (d.balance || 0), 0);
   if (!t.length && !jobs.length) return new Response('nothing');
-  const lines = [`GTJ today: ${jobs.length} job${jobs.length === 1 ? '' : 's'}, ${t.length} to-do${t.length === 1 ? '' : 's'}${owed ? `, $${Math.round(owed).toLocaleString('en-CA')} unpaid` : ''}.`];
+  const lines = [`CRM today: ${jobs.length} job${jobs.length === 1 ? '' : 's'}, ${t.length} to-do${t.length === 1 ? '' : 's'}${owed ? `, $${Math.round(owed).toLocaleString('en-CA')} unpaid` : ''}.`];
   for (const j of jobs) lines.push(`🚚 ${j.jobTime || ''} ${j.name}${j.address ? ', ' + j.address : ''}`.trim());
   for (const x of t.slice(0, 8)) lines.push(`${x.overdue || x.pri === 0 ? '❗' : '•'} ${x.title}`);
   if (t.length > 8) lines.push(`+${t.length - 8} more`);

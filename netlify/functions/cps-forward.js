@@ -5,6 +5,27 @@
 // Customers only ever deal with 647-204-0632; this number exists only because
 // carriers let Twilio text from numbers it owns.
 const crypto = require('crypto');
+const blobs = require('@netlify/blobs');
+const smsIn = require('../lib/crm-sms-in.js');
+const { getSettings } = require('../lib/crm-docs.js');
+
+// CRM milestone 1 (Dec 2026): every CPS text is also logged on a CPS lead in
+// the shared CRM. A CRM problem never stops the forward to Fabian: any error
+// is logged and swallowed.
+async function logToCrm(event, from, text, media) {
+  try {
+    if (blobs.connectLambda) blobs.connectLambda(event);
+    const store = blobs.getStore({ name: 'crm', consistency: 'strong' });
+    const settings = await getSettings(store);
+    const own = [settings.smsFrom, settings.ownerMobile, settings.alertMobile, FABIAN, '+13655176300'].map((n) => String(n || '').replace(/\D/g, '').slice(-10));
+    if (own.includes(String(from).replace(/\D/g, '').slice(-10))) return 'skipped: own number';
+    const lead = await smsIn.logText(store, { from, text, media, line: 'CPS (365) 517-6300', biz: 'cps' });
+    return 'logged ' + lead.id;
+  } catch (e) {
+    console.error('cps-forward crm', e && e.message);
+    return 'crm error';
+  }
+}
 
 const FABIAN = '+16472040632';
 
@@ -42,7 +63,11 @@ exports.handler = async (event) => {
     const from = params.From || 'unknown number';
     let text = `CPS reply from ${from}: ${params.Body || ''}`.trim();
     const media = Number(params.NumMedia || 0);
-    if (media > 0) text += ` [${media} photo${media > 1 ? 's' : ''}: ${[...Array(media)].map((_, i) => params['MediaUrl' + i]).join(' ')}]`;
+    const mediaUrls = [...Array(media)].map((_, i) => params['MediaUrl' + i]).filter(Boolean);
+    if (media > 0) text += ` [${media} photo${media > 1 ? 's' : ''}: ${mediaUrls.join(' ')}]`;
+    if (/^\+?\d{10,11}$/.test(String(params.From || '').replace(/[^\d+]/g, ''))) {
+      console.log('cps-forward crm:', await logToCrm(event, params.From, String(params.Body || '').slice(0, 1500), mediaUrls));
+    }
     return xml(`<Message to="${FABIAN}">${esc(text.slice(0, 1500))}</Message>`);
   }
 

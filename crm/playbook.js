@@ -90,6 +90,13 @@
     const add = (l, key, title, due, pri, action, why) => (l && (l.checks || {}).optOut && action.kind === 'sms') ? null : out.push({ id: l ? l.id + ':' + key : key, leadId: l ? l.id : '', name: l ? l.name : '', key, title, due, overdue: due && due < today, pri, action, why: why || '' });
     for (const l of leads || []) {
       if (l.status === 'Lost') continue;
+      // Milestone 1: CPS leads get one to-do (reply from your own phone) and
+      // none of the GTA Junk texts, which carry GTA Junk wording and number.
+      if (l.biz === 'cps') {
+        if (l.unreadReply) add(l, 'replyIn', `CPS: ${l.name} texted`, today, -1, { kind: 'go', href: `#/lead/${l.id}`, label: 'Open' });
+        else if (l.status === 'New') add(l, 'replied', `CPS: reply to ${l.name}`, today, 0, { kind: 'go', href: `#/lead/${l.id}`, label: 'Call or text' }, 'New CPS lead');
+        continue;
+      }
       const st = stateOf(l, docs), c = st.c;
       const ageMin = (now - Date.parse(l.created || now)) / 6e4;
       const days = (d) => d ? Math.round((Date.parse(today) - Date.parse(d)) / 864e5) : 0;

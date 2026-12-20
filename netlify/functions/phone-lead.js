@@ -31,6 +31,24 @@
 
 const crypto = require('crypto');
 const blobs = require('@netlify/blobs');
+const crmLib = require('../lib/crm-lib.js');
+const crmNotify = require('../lib/crm-notify.js');
+
+// CRM milestone 1 (Dec 2026): CPS enquiries (Sam chats, customer calls to the
+// 647 line) also become CPS leads in the shared CRM. Never blocks the email
+// or the text: any CRM error is logged and swallowed.
+async function addCpsLead(event, lead) {
+  try {
+    if (blobs.connectLambda) blobs.connectLambda(event);
+    const store = blobs.getStore({ name: 'crm', consistency: 'strong' });
+    const res = await crmLib.addInboundLead(store, { ...lead, biz: 'cps' });
+    await crmNotify.notifyOwner(store, res.id, { merged: res.merged, source: lead.source });
+    return res.id;
+  } catch (e) {
+    console.error('phone-lead crm', e && e.message);
+    return '';
+  }
+}
 
 const PHONE_AGENT_ID = 'agent_6001m70cw8jnfvp9q7kpkjfcksr6';
 const SMS_FROM = '+13655365494';
@@ -185,7 +203,7 @@ async function textCaller(to, name, opts = {}) {
 }
 
 // Sam (CPS website guide): email every real conversation, text if agreed.
-async function handleSam(data, results, convId) {
+async function handleSam(data, results, convId, event) {
   const turns = Array.isArray(data.transcript) ? data.transcript : [];
   const userTurns = turns.filter((t) => t && t.role === 'user' && String(t.message || '').trim()).length;
   if (turns.length && userTurns === 0) return { emailed: false, text: 'skipped: visitor said nothing' };
@@ -227,11 +245,24 @@ async function handleSam(data, results, convId) {
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams(form).toString()
   });
-  return { emailed: res.ok, text };
+  // A CRM lead only when there is a way to reach the visitor.
+  let crm = '';
+  if (phone) {
+    crm = await addCpsLead(event, {
+      source: 'Sam (CPS website chat)', name, phone, job, town, timing: field(results, 'cps_timing'),
+      details: summary, note: `Sam chat. ${summary} Text to customer: ${text}`.trim(),
+      links: convId ? [`https://elevenlabs.io/app/agents/history/${convId}`] : []
+    });
+  }
+  return { emailed: res.ok, text, crm };
 }
 
 // Personal assistant: email Fabian and text his cell after every real call.
-async function handleAssistant(data, results, convId) {
+// Only callers the assistant tagged as customers become CPS leads; family,
+// suppliers, sales calls and hang-ups never do.
+const CUSTOMER_TYPE = /customer|client|quote|job|hot ?tub|spa|piano|safe|pool table|vending|mov/i;
+
+async function handleAssistant(data, results, convId, event) {
   const turns = Array.isArray(data.transcript) ? data.transcript : [];
   const userTurns = turns.filter((t) => t && t.role === 'user' && String(t.message || '').trim()).length;
   const phoneMeta = (data.metadata && data.metadata.phone_call) || {};
@@ -258,6 +289,14 @@ async function handleAssistant(data, results, convId) {
   }
 
   if (silent && !callerId) return { emailed: false, text };
+  let crm = '';
+  if (!spam && !silent && callback && CUSTOMER_TYPE.test(type)) {
+    crm = await addCpsLead(event, {
+      source: 'CPS phone (647 assistant)', name, phone: callback, timing: when,
+      details: reason || summary, note: `Call to 647 answered by the assistant${urgent ? ' (URGENT)' : ''}. ${reason || summary}`.trim(),
+      links: convId ? [`https://elevenlabs.io/app/agents/history/${convId}`] : []
+    });
+  }
   const form = {
     'form-name': 'ai-lead',
     subject: `${urgent ? '[URGENT] ' : ''}[Assistant] Missed call: ${who}${type ? ' - ' + type : ''}`.slice(0, 140),
@@ -275,7 +314,7 @@ async function handleAssistant(data, results, convId) {
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams(form).toString()
   });
-  return { emailed: res.ok, text };
+  return { emailed: res.ok, text, crm };
 }
 
 exports.handler = async (event) => {
@@ -310,7 +349,7 @@ exports.handler = async (event) => {
   console.log('phone-lead', data.agent_id, convId, 'fields:', describeShape(results));
 
   if (data.agent_id === SAM_AGENT_ID || data.agent_id === PA_AGENT_ID) {
-    const res = data.agent_id === SAM_AGENT_ID ? await handleSam(data, results, convId) : await handleAssistant(data, results, convId);
+    const res = data.agent_id === SAM_AGENT_ID ? await handleSam(data, results, convId, event) : await handleAssistant(data, results, convId, event);
     if (store && convId) {
       try { await store.set(convId, JSON.stringify({ at: new Date().toISOString(), ...res })); } catch (e) {}
     }
