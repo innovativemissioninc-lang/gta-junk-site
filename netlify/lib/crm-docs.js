@@ -23,7 +23,7 @@ const DEFAULT_SETTINGS = {
   smsFrom: '+13655365494',
   ownerMobile: '+16472040632', // customer replies are forwarded here; daily brief goes here
   dailyBrief: 'on',
-  cpsAiText: 'off'          // CPS AI texting: answers CPS texts + texts new CPS form leads first. Fabian switches on.
+  cpsAiText: 'test'         // CPS AI texting: off | test (answers only Fabian's own phone) | on (every customer)
 };
 
 async function getSettings(store) {

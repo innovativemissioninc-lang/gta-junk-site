@@ -8,8 +8,8 @@
  * -> Fabian gets one summary and sends the flat price.
  * No reply: one nudge the same day (3 h later, daytime only), one the next day, then stop.
  *
- * Everything here is OFF until Fabian sets CRM Settings -> "CPS AI texting" = On.
- * The wording below is a draft for Fabian to approve.
+ * CRM Settings -> "CPS AI texting": Off | Test (only Fabian's own phone) | On.
+ * Wording approved by Fabian Dec 20, 2026.
  */
 const { prettyPhone, digits, listRecords } = require('./crm-lib');
 const { getSettings, sendSms } = require('./crm-docs');
@@ -38,9 +38,11 @@ async function text(store, lead, body, kind) {
 /** First text to a new CPS form lead. Returns { sent, reason }. */
 async function start(store, leadId) {
   const settings = await getSettings(store);
-  if (settings.cpsAiText !== 'on') return { sent: false, reason: 'CPS AI texting is off' };
+  const mode = settings.cpsAiText || 'test';
+  if (mode === 'off') return { sent: false, reason: 'CPS AI texting is off' };
   const lead = await store.get(`lead/${leadId}`, { type: 'json' });
   if (!lead || lead.biz !== 'cps') return { sent: false, reason: 'not a CPS lead' };
+  if (mode === 'test' && digits(lead.phone).slice(-10) !== digits(settings.ownerMobile || '+16472040632').slice(-10)) return { sent: false, reason: 'test mode: only texts your own phone' };
   if (digits(lead.phone).length < 10) return { sent: false, reason: 'no mobile number' };
   if (lead.checks && lead.checks.optOut) return { sent: false, reason: 'opted out' };
   if (lead.intake && lead.intake.opener) return { sent: false, reason: 'already texted' };
@@ -53,11 +55,14 @@ async function start(store, leadId) {
 /** Hourly: nudge CPS form leads who never replied. Returns counts. */
 async function nudge(store, now = new Date()) {
   const settings = await getSettings(store);
-  if (settings.cpsAiText !== 'on' || !daytime(now)) return { off: true };
+  const mode = settings.cpsAiText || 'test';
+  if (mode === 'off' || !daytime(now)) return { off: true };
+  const own = digits(settings.ownerMobile || '+16472040632').slice(-10);
   const leads = (await listRecords(store, 'lead/')).filter((l) => l.biz === 'cps' && l.intake && l.intake.opener);
   let sent = 0;
   for (const l of leads) {
     const replied = (l.notes || []).some((n) => n.in && n.at > l.intake.opener);
+    if (mode === 'test' && digits(l.phone).slice(-10) !== own) continue;
     if (replied || (l.checks && l.checks.optOut) || ['Booked', 'Done', 'Lost'].includes(l.status)) continue;
     const age = now - Date.parse(l.intake.opener);
     if (!l.intake.nudge1 && age >= 3 * 3600e3) { await text(store, l, NUDGE_1(l.name), 'nudge1'); sent++; }

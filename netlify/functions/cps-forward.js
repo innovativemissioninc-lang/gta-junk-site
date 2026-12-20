@@ -17,11 +17,16 @@ async function logToCrm(event, from, text, media) {
     if (blobs.connectLambda) blobs.connectLambda(event);
     const store = blobs.getStore({ name: 'crm', consistency: 'strong' });
     const settings = await getSettings(store);
-    const own = [settings.smsFrom, settings.ownerMobile, settings.alertMobile, FABIAN, '+13655176300'].map((n) => String(n || '').replace(/\D/g, '').slice(-10));
-    if (own.includes(String(from).replace(/\D/g, '').slice(-10))) return { note: 'skipped: own number', reply: '' };
-    // CPS AI texting (off by default; Fabian turns it on in CRM Settings):
-    // the AI answers the customer from this number and collects the job details.
-    if (settings.cpsAiText === 'on') {
+    const d10 = (n) => String(n || '').replace(/\D/g, '').slice(-10);
+    const isFabian = [settings.ownerMobile, FABIAN].map(d10).includes(d10(from));
+    const own = [settings.smsFrom, settings.alertMobile, '+13655176300'].map(d10);
+    // CPS AI texting, set in CRM Settings:
+    //   off  - texts are only logged and forwarded
+    //   test - the AI answers ONLY Fabian's own phone, as if he were a customer (safe testing)
+    //   on   - the AI answers every customer
+    const mode = settings.cpsAiText || 'test';
+    if (own.includes(d10(from)) || (isFabian && mode !== 'test')) return { note: 'skipped: own number', reply: '' };
+    if ((mode === 'on' && !isFabian) || (mode === 'test' && isFabian)) {
       const { reply, lead } = await smsIn.converse(store, settings, { from, text, media, line: 'CPS (365) 517-6300', biz: 'cps' });
       return { note: 'ai ' + lead.id, reply };
     }
