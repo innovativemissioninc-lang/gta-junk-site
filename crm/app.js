@@ -67,7 +67,7 @@
   function leadCard(l) {
     const meta = [l.job, l.town].filter(Boolean).join(' · ') || l.source || '';
     const when = l.status === 'Booked' && l.jobDate ? '🚚 ' + fmtDay(l.jobDate) + (l.jobTime ? ' ' + l.jobTime : '') : l.followUp && isOpen(l) ? (l.followUp <= today() ? '<span class="overdue">⏰ ' + fmtDay(l.followUp) + '</span>' : '⏰ ' + fmtDay(l.followUp)) : ago(l.created);
-    return `<div class="card" data-go="#/lead/${l.id}"><div class="row">${l.unread ? '<span class="dot"></span>' : ''}<div class="grow"><div class="title">${esc(l.name)}</div><div class="muted small">${esc(meta)}</div></div><div style="text-align:right"><span class="pill s-${esc(l.status)}">${esc(l.status)}</span><div class="muted small" style="margin-top:4px">${when}</div></div></div></div>`;
+    return `<div class="card" data-go="#/lead/${l.id}"><div class="row">${l.unread ? '<span class="dot"></span>' : ''}<div class="grow"><div class="title">${l.biz === 'cps' ? '<span class="biz-cps">CPS</span> ' : ''}${esc(l.name)}</div><div class="muted small">${esc(meta)}</div></div><div style="text-align:right"><span class="pill s-${esc(l.status)}">${esc(l.status)}</span><div class="muted small" style="margin-top:4px">${when}</div></div></div></div>`;
   }
   function partnerCard(p) {
     const due = p.nextTouch && p.nextTouch <= today();
@@ -137,6 +137,7 @@
     const filters = ['Open', 'New', 'Follow-up', 'Contacted', 'Quoted', 'Booked', 'Done', 'Lost', 'All'];
     const q = S.q.toLowerCase();
     let list = S.leads.filter((l) => {
+      if (S.biz && (l.biz === 'cps' ? 'cps' : 'gtj') !== S.biz) return false;
       if (S.filter === 'Open' && !isOpen(l)) return false;
       if (S.filter === 'Follow-up' && !(isOpen(l) && l.followUp && l.followUp <= today())) return false;
       if (!['Open', 'All', 'Follow-up'].includes(S.filter) && l.status !== S.filter) return false;
@@ -145,6 +146,7 @@
     });
     shell('Leads', `
       <input class="search" id="q" placeholder="Search name, phone, town, job" value="${esc(S.q)}">
+      <div class="chips">${[['', 'Both businesses'], ['gtj', 'GTA Junk'], ['cps', 'CPS']].map(([v, t]) => `<button class="chip ${(S.biz || '') === v ? 'on' : ''}" data-biz="${v}">${t}</button>`).join('')}</div>
       <div class="chips">${filters.map((f) => `<button class="chip ${S.filter === f ? 'on' : ''}" data-filter="${f}">${f}${f === 'New' ? ' (' + S.leads.filter((l) => l.status === 'New').length + ')' : ''}</button>`).join('')}</div>
       <div class="list">${list.map(leadCard).join('') || '<div class="empty">No leads here.</div>'}</div>
     `, { tab: 'leads', fab: '#/lead/new' });
@@ -156,7 +158,7 @@
   const gcalLink = (l) => {
     const d = (l.jobDate || '').replace(/-/g, ''); const t = (l.jobTime || '09:00').replace(':', '') + '00';
     const [h, m] = (l.jobTime || '09:00').split(':').map(Number); const end = String((h + 3) % 24).padStart(2, '0') + String(m).padStart(2, '0') + '00';
-    const p = new URLSearchParams({ action: 'TEMPLATE', text: `GTJ: ${l.name}${l.job ? ' – ' + l.job : ''}`, dates: `${d}T${t}/${d}T${end}`, ctz: 'America/Toronto', location: [l.address, l.town].filter(Boolean).join(', '), details: `${l.phone || ''}\n${l.details || ''}\nQuote: ${money(l.quote)}` });
+    const p = new URLSearchParams({ action: 'TEMPLATE', text: `${l.biz === 'cps' ? 'CPS' : 'GTJ'}: ${l.name}${l.job ? ' – ' + l.job : ''}`, dates: `${d}T${t}/${d}T${end}`, ctz: 'America/Toronto', location: [l.address, l.town].filter(Boolean).join(', '), details: `${l.phone || ''}\n${l.details || ''}\nQuote: ${money(l.quote)}` });
     return 'https://calendar.google.com/calendar/render?' + p.toString();
   };
   const reminderText = (l) => `Hi ${first(l.name)}, a reminder from ${BIZ}: we're booked for ${fmtDay(l.jobDate).replace('Tomorrow', 'tomorrow').replace('Today', 'today')}${l.jobTime ? ' at ' + l.jobTime : ''}${l.address ? ' at ' + l.address : ''}. Reply here if anything has changed. See you then!`;
@@ -175,7 +177,7 @@
       html += `<div class="daygrp">${fmtDay(d)} <span class="muted small">${d}</span></div>`;
       if (!jobs.length && !fus.length && !pv.length) html += '<div class="muted small" style="margin:0 2px 8px">Nothing booked — free day.</div>';
       for (const l of jobs) html += `<div class="card"><div class="row" data-go="#/lead/${l.id}" style="cursor:pointer"><div class="grow"><div class="title">🚚 ${esc(l.jobTime || 'Any time')} · ${esc(l.name)}</div><div class="muted small">${esc([l.job, l.address || l.town].filter(Boolean).join(' · '))}</div></div><div style="text-align:right"><b>${money(l.quote)}</b><div class="muted small">${esc(l.crew || '')}</div></div></div>
-        <div class="btns" style="margin-top:8px"><button class="btn ghost small-btn" data-remind="${l.id}">💬 Text reminder</button><a class="btn ghost small-btn" href="${gcalLink(l)}" target="_blank" rel="noopener">📅 Google Calendar</a></div></div>`;
+        <div class="btns" style="margin-top:8px"><button class="btn ghost small-btn" data-remind="${l.id}">💬 Text reminder</button>${l.gcalLink ? `<a class="btn ghost small-btn" href="${esc(l.gcalLink)}" target="_blank" rel="noopener">✅ On Google Calendar</a>` : `<a class="btn ghost small-btn" href="${gcalLink(l)}" target="_blank" rel="noopener">📅 Google Calendar</a>`}</div></div>`;
       html += fus.map((l) => `<div class="card" data-go="#/lead/${l.id}" style="cursor:pointer"><div class="title">⏰ Follow up: ${esc(l.name)}</div><div class="muted small">${esc(l.status)} · ${esc(l.job || '')}</div></div>`).join('');
       html += pv.map((p) => `<div class="card" data-go="#/partner/${p.id}" style="cursor:pointer"><div class="title">🤝 Visit: ${esc(p.name || p.company)}</div><div class="muted small">${esc([p.type, p.area].filter(Boolean).join(' · '))}</div></div>`).join('');
     }
@@ -446,7 +448,7 @@
       }
       return r.doc;
     };
-    document.getElementById('dsave').onclick = async (e) => { e.target.disabled = true; try { const doc = await save(); if (doc) { toast('Saved'); go('#/doc/' + doc.id, isNew); } } catch (err) { toast(err.message); } e.target.disabled = false; };
+    document.getElementById('dsave').onclick = async (e) => { e.target.disabled = true; try { const doc = await save(); if (doc) { toast(r && r.calendar === 'created' ? 'Saved and added to Google Calendar' : r && r.calendar === 'error' ? 'Saved. Google Calendar did not update' : 'Saved'); go('#/doc/' + doc.id, isNew); } } catch (err) { toast(err.message); } e.target.disabled = false; };
     if (isNew) return;
     document.getElementById('dtext').onclick = () => confirmSend({ to: l.phone || d.customerPhone, who: l.name || d.customerName, leadId: l.id, purpose: d.type,
       body: d.type === 'quote' ? `Hi ${first(l.name)}, here's your written quote from ${BIZ}: ${money(d.total)}${d.tax ? ' including HST' : ''}. You can review and accept it here: ${d.url}` : `Hi ${first(l.name)}, thank you for choosing ${BIZ}! Here's your invoice for ${money(d.balance)}: ${d.url}` }, () => load(true).then(() => viewDoc(d.id)).catch(() => {}));
@@ -461,6 +463,7 @@
     if (!l) return go('#/leads');
     if (!isNew && l.unread) { l.unread = false; api('markRead', { id: l.id }).catch(() => {}); }
     const ph = e164(l.phone);
+    const cps = l.biz === 'cps';
     const addr = [l.address, l.town].filter(Boolean).join(', ');
     const partnerOpts = '<option value="">— none —</option>' + S.partners.map((p) => `<option value="${p.id}" ${l.partnerId === p.id ? 'selected' : ''}>${esc(p.name || p.company)}${p.company && p.name ? ' (' + esc(p.company) + ')' : ''}</option>`).join('');
     const crewOpts = '<option value="">—</option>' + S.users.map((u) => `<option ${l.crew === u.name ? 'selected' : ''}>${esc(u.name)}</option>`).join('') + (l.crew && !S.users.some((u) => u.name === l.crew) ? `<option selected>${esc(l.crew)}</option>` : '');
@@ -474,11 +477,12 @@
         <a class="act ${ph ? '' : 'dis'}" href="https://wa.me/${ph.replace('+', '')}" target="_blank" rel="noopener"><span class="ic">🟢</span>WhatsApp</a>
         <a class="act ${addr ? '' : 'dis'}" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(addr)}" target="_blank" rel="noopener"><span class="ic">🧭</span>Directions</a>
       </div>
-      <div class="card"><dl class="kv"><dt>Source</dt><dd>${esc(l.source)}</dd><dt>Came in</dt><dd>${new Date(l.created).toLocaleString('en-CA', { dateStyle: 'medium', timeStyle: 'short' })}</dd>${l.email ? `<dt>Email</dt><dd><a href="mailto:${esc(l.email)}">${esc(l.email)}</a></dd>` : ''}${l.timing ? `<dt>Timing</dt><dd>${esc(l.timing)}</dd>` : ''}${(l.links || []).map((u, i) => `<dt>${i ? '' : 'Links'}</dt><dd><a href="${esc(u)}" target="_blank" rel="noopener">${esc(/elevenlabs/.test(u) ? 'Call recording & transcript' : 'Open attachment')}</a></dd>`).join('')}</dl></div>`}
+      <div class="card"><dl class="kv"><dt>Source</dt><dd>${esc(l.source)}</dd><dt>Came in</dt><dd>${new Date(l.created).toLocaleString('en-CA', { dateStyle: 'medium', timeStyle: 'short' })}</dd>${l.email ? `<dt>Email</dt><dd><a href="mailto:${esc(l.email)}">${esc(l.email)}</a></dd>` : ''}${l.timing ? `<dt>Timing</dt><dd>${esc(l.timing)}</dd>` : ''}${l.status === 'Booked' && l.jobDate ? `<dt>Calendar</dt><dd>${l.gcalLink ? `<a href="${esc(l.gcalLink)}" target="_blank" rel="noopener">✅ On Google Calendar</a>` : `<a href="${gcalLink(l)}" target="_blank" rel="noopener">📅 Add to Google Calendar</a>`}</dd>` : ''}${(l.links || []).map((u, i) => `<dt>${i ? '' : 'Links'}</dt><dd><a href="${esc(u)}" target="_blank" rel="noopener">${esc(/elevenlabs/.test(u) ? 'Call recording & transcript' : 'Open attachment')}</a></dd>`).join('')}</dl></div>`}
       <form id="lf">
         <label class="f">Status</label>
         <div class="seg">${S.statuses.map((s) => `<button type="button" class="${l.status === s ? 'on' : ''}" data-status="${s}">${s}</button>`).join('')}</div>
         <input type="hidden" name="status" value="${esc(l.status)}">
+        <label class="f">Business</label><select class="in" name="biz"><option value="gtj" ${cps ? '' : 'selected'}>GTA Junk</option><option value="cps" ${cps ? 'selected' : ''}>CPS Hot Tub Movers</option></select>
         ${f('name', 'Name', 'text', 'required')}
         <div class="two"><div>${f('phone', 'Phone', 'tel')}</div><div>${f('email', 'Email', 'email')}</div></div>
         ${f('address', 'Address')}
@@ -494,18 +498,20 @@
       </form>
       ${isNew ? '' : `
       ${(() => { const mine = (S.tasks || allTasks()).filter((t) => t.leadId === l.id); return mine.length ? `<h2>Next step</h2><div class="list">${mine.map(taskCard).join('')}</div>` : ''; })()}
+      ${cps ? `<div class="card cps-note"><b>CPS lead.</b> For now, call or text from your own phone (647-204-0632), then set the status here. CPS texts, checklist, quotes and invoices come in the next steps.</div>` : `
       <h2>Job checklist</h2>
       <div class="card checklist">${(() => { const st = PB.stateOf(l, S.docs); let stage = ''; return PB.STEPS.map(([k, sg, label]) => { const done = st.c[k]; const h = sg !== stage ? `<div class="stage">${sg}</div>` : ''; stage = sg; return `${h}<div class="ck ${done ? 'done' : ''}" data-ck="${k}"><span class="box">${done ? '✓' : ''}</span><span class="grow">${label}${k === 'deposit' && l.depositPaid ? ' ($' + l.depositPaid + ')' : ''}</span><span class="muted small">${done ? fmtDay(done) : ''}</span></div>`; }).join(''); })()}</div>
-      <div class="muted small">Tap a step to tick it off (or untick it). Texts, quotes and invoices tick themselves.</div>
+      <div class="muted small">Tap a step to tick it off (or untick it). Texts, quotes and invoices tick themselves.</div>`}
       <h2>Photos</h2>
       <div class="btns"><label class="btn ghost">📷 Before<input type="file" accept="image/*" capture="environment" multiple data-photo="before" hidden></label><label class="btn ghost">📷 After<input type="file" accept="image/*" capture="environment" multiple data-photo="after" hidden></label><label class="btn ghost">📎 Other<input type="file" accept="image/*" multiple data-photo="other" hidden></label></div>
       <div class="thumbs" id="pthumbs">${(l.photos || []).slice(-16).map((p) => `<div class="pth" data-key="${esc(p.key)}"><span>${esc(p.kind)}</span></div>`).join('')}</div>
+      ${cps ? '' : `
       <h2>Text ${esc(first(l.name))} from the business number</h2>
       <div class="btns">${[['reply', 'First reply'], ['quote', 'Quote'], ['deposit', 'Deposit'], ['booking', 'Booking'], ['reminder', 'Reminder'], ['onway', 'On the way'], ['invoice', 'Invoice'], ['payReminder', 'Payment reminder'], ['review', '⭐ Review'], ['thanks', 'Thanks + referral']].filter(([k]) => pbText(k, l)).map(([k, t]) => `<button class="btn ghost small-btn" data-pb="${k}">${t}</button>`).join('')}<button class="btn ghost small-btn" data-pb="">✏️ Write your own</button></div>
       ${(l.checks || {}).optOut ? '<div class="overdue small">This customer replied STOP. Don\'t text them again.</div>' : ''}
       <h2>Quotes & invoices</h2>
       <div class="list">${docsFor(l).map((d) => `<div class="card" data-go="#/doc/${d.id}"><div class="row"><div class="grow"><div class="title">${d.type === 'quote' ? '📄 Quote' : '🧾 Invoice'} ${esc(d.id)}</div><div class="muted small">${fmtDay(d.created.slice(0, 10))}${d.viewedAt ? ' · viewed' : ''}</div></div><div style="text-align:right"><b>${money(d.total)}</b><div><span class="pill">${esc(d.status)}</span></div></div></div></div>`).join('')}</div>
-      <div class="btns"><button class="btn" data-go="#/walk?lead=${l.id}" data-newwalk>🎥 Video estimate</button><button class="btn dark" data-go="#/doc/new?lead=${l.id}&type=quote">📄 New quote</button><button class="btn dark" data-go="#/doc/new?lead=${l.id}&type=invoice">🧾 New invoice</button></div>
+      <div class="btns"><button class="btn" data-go="#/walk?lead=${l.id}" data-newwalk>🎥 Video estimate</button><button class="btn dark" data-go="#/doc/new?lead=${l.id}&type=quote">📄 New quote</button><button class="btn dark" data-go="#/doc/new?lead=${l.id}&type=invoice">🧾 New invoice</button></div>`}
       <h2>Notes & history</h2>
       <div class="card"><textarea class="in" id="nt" placeholder="Add a note (what they said, access, items, etc.)"></textarea><div class="btns"><button class="btn dark" id="addnote">Add note</button></div></div>
       ${(l.notes || []).map((n) => `<div class="note ${n.auto ? 'auto' : ''} ${n.in ? 'msg-in' : ''} ${n.out ? 'msg-out' : ''}"><div class="meta">${n.in ? '📩 ' : n.out ? '📤 ' : ''}${esc(n.by)} · ${new Date(n.at).toLocaleString('en-CA', { dateStyle: 'medium', timeStyle: 'short' })}</div><p>${esc(n.text)}</p></div>`).join('')}`}
@@ -524,7 +530,7 @@
       if (data.status === 'Booked' && !data.jobDate) return toast('Add the job date first');
       if (data.status === 'Done' && !data.price && data.quote) data.price = data.quote;
       const btn = form.querySelector('[type=submit]'); btn.disabled = true;
-      try { const r = await api('saveLead', { lead: { id: l.id || undefined, ...data } }); upsert(S.leads, r.lead); toast('Saved'); if (isNew) go('#/lead/' + r.lead.id, true); else viewLead(r.lead.id); }
+      try { const r = await api('saveLead', { lead: { id: l.id || undefined, ...data } }); upsert(S.leads, r.lead); toast(r && r.calendar === 'created' ? 'Saved and added to Google Calendar' : r && r.calendar === 'error' ? 'Saved. Google Calendar did not update' : 'Saved'); if (isNew) go('#/lead/' + r.lead.id, true); else viewLead(r.lead.id); }
       catch (err) { toast(err.message); btn.disabled = false; }
     });
     if (isNew) return;
@@ -714,7 +720,7 @@
       e.preventDefault();
       const data = Object.fromEntries(new FormData(form));
       if (!data.name && !data.company) return toast('Add a name or company');
-      try { const r = await api('savePartner', { partner: { id: p.id || undefined, ...data } }); upsert(S.partners, r.partner); toast('Saved'); if (isNew) go('#/partner/' + r.partner.id, true); else viewPartner(p.id); }
+      try { const r = await api('savePartner', { partner: { id: p.id || undefined, ...data } }); upsert(S.partners, r.partner); toast(r && r.calendar === 'created' ? 'Saved and added to Google Calendar' : r && r.calendar === 'error' ? 'Saved. Google Calendar did not update' : 'Saved'); if (isNew) go('#/partner/' + r.partner.id, true); else viewPartner(p.id); }
       catch (err) { toast(err.message); }
     });
     if (isNew) return;
@@ -787,7 +793,7 @@
       const email = prompt(`${u.name}'s work email:`, u.email || ''); if (email === null) return;
       const title = prompt(`${u.name}'s title (shown on emails):`, u.title || ''); if (title === null) return;
       const phone = prompt(`${u.name}'s cell (shown on emails):`, u.phone || ''); if (phone === null) return;
-      try { const r = await api('saveProfile', { name: u.name, email, title, phone }); Object.assign(u, r.user); if (u.name === S.me.name) Object.assign(S.me, r.user); toast('Saved'); viewMore(); } catch (err) { toast(err.message); }
+      try { const r = await api('saveProfile', { name: u.name, email, title, phone }); Object.assign(u, r.user); if (u.name === S.me.name) Object.assign(S.me, r.user); toast(r && r.calendar === 'created' ? 'Saved and added to Google Calendar' : r && r.calendar === 'error' ? 'Saved. Google Calendar did not update' : 'Saved'); viewMore(); } catch (err) { toast(err.message); }
     });
     $app.querySelectorAll('[data-rm]').forEach((b) => b.onclick = async () => { if (!confirm('Remove ' + b.dataset.rm + ' from the CRM?')) return; try { await api('removeUser', { name: b.dataset.rm }); await load(); } catch (e) { toast(e.message); } });
     const uf = document.getElementById('uf');
@@ -859,6 +865,7 @@
   document.addEventListener('click', (e) => {
     const g = e.target.closest('[data-go]'); if (g) { e.preventDefault(); if (g.hasAttribute('data-newwalk')) S.walk = null; return go(g.dataset.go); }
     if (e.target.closest('[data-back]')) return history.length > 1 ? history.back() : go('#/today');
+    const bz = e.target.closest('[data-biz]'); if (bz) { S.biz = bz.dataset.biz; return viewLeads(); }
     const fl = e.target.closest('[data-filter]'); if (fl) { S.filter = fl.dataset.filter; return location.hash === '#/leads' ? viewLeads() : go('#/leads'); }
     const tk = e.target.closest('[data-task]'); if (tk) { const t = (S.tasks || allTasks()).find((x) => x.id === tk.dataset.task); if (t) doTask(t).catch((err) => toast(err.message)); return; }
     const pf = e.target.closest('[data-pfilter]'); if (pf) { S.pfilter = pf.dataset.pfilter; return viewPartners(); }

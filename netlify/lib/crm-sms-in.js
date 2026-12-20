@@ -6,7 +6,7 @@
  * STOP/UNSUBSCRIBE marks the lead opted-out (Twilio also blocks further texts).
  */
 const crypto = require('crypto');
-const { clean, digits, prettyPhone, listRecords, newId } = require('./crm-lib');
+const { clean, digits, prettyPhone, listRecords, newId, bizOf } = require('./crm-lib');
 const { getSettings } = require('./crm-docs');
 const smsAi = require('./crm-sms-ai');
 const CRM = 'https://gtajunkandpropertycleanout.ca/crm/#/lead/';
@@ -22,14 +22,15 @@ function validSignature(url, params, sig) {
 const xmlEsc = (s) => String(s || '').replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' }[c]));
 
 // Log one customer text on the matching lead (or a new lead). Returns the lead.
-async function logText(store, { from, text, media = [], line = '' }) {
+// biz: 'gtj' (default) or 'cps'. A text only lands on a lead of the same business.
+async function logText(store, { from, text, media = [], line = '', biz = 'gtj' }) {
   const now = new Date().toISOString();
   const d = digits(from);
 
   const leads = await listRecords(store, 'lead/');
-  let lead = leads.filter((l) => digits(l.phone) === d).sort((a, b) => (b.updated || b.created).localeCompare(a.updated || a.created))[0];
+  let lead = leads.filter((l) => digits(l.phone) === d && bizOf(l) === biz).sort((a, b) => (b.updated || b.created).localeCompare(a.updated || a.created))[0];
   if (!lead) {
-    lead = { id: newId('L'), created: now, status: 'New', source: 'Text message', name: prettyPhone(from), phone: prettyPhone(from), notes: [], links: [], checks: {} };
+    lead = { id: newId('L'), ...(biz === 'cps' ? { biz: 'cps' } : {}), created: now, status: 'New', source: biz === 'cps' ? 'CPS text message' : 'Text message', name: prettyPhone(from), phone: prettyPhone(from), notes: [], links: [], checks: {} };
   }
   lead.notes = [{ at: now, by: 'Customer (text' + (line ? ' to ' + line : '') + ')', text: text + (media.length ? `\n[${media.length} photo${media.length > 1 ? 's' : ''}]` : ''), in: true }, ...(lead.notes || [])];
   if (media.length) lead.links = [...(lead.links || []), ...media].slice(-20);

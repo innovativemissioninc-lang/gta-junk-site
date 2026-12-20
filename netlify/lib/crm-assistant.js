@@ -5,8 +5,9 @@
  * here: it comes back as a "pending action" card, and the person taps Send
  * in the app, which calls the sendSms action.
  */
-const { STATUSES, clean, prettyPhone, listRecords, newId } = require('./crm-lib');
+const { STATUSES, clean, prettyPhone, listRecords, newId, bizOf } = require('./crm-lib');
 const { getSettings, saveDoc, docUrl } = require('./crm-docs');
+const gcal = require('./crm-gcal');
 
 const MODEL = 'claude-sonnet-5-5';
 const MAX_TURNS = 8;
@@ -22,9 +23,9 @@ const TOOLS = [
   { name: 'find_leads', description: 'Search CRM leads/customers by name, phone, town, job or status. Returns short summaries with ids. Use before acting on a customer the user names.',
     input_schema: { type: 'object', properties: { query: { type: 'string', description: 'Name, phone digits, town or job words. Empty = all.' }, status: { type: 'string', enum: [...STATUSES, 'Open', 'Any'] } } } },
   { name: 'get_lead', description: 'Full details, notes and quotes/invoices for one lead.', input_schema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } },
-  { name: 'create_lead', description: 'Add a new lead/customer.', input_schema: { type: 'object', properties: { name: { type: 'string' }, phone: { type: 'string' }, email: { type: 'string' }, address: { type: 'string' }, town: { type: 'string' }, job: { type: 'string' }, details: { type: 'string' }, source: { type: 'string' } }, required: ['name'] } },
+  { name: 'create_lead', description: 'Add a new lead/customer. Set business to CPS for CPS Hot Tub Movers jobs.', input_schema: { type: 'object', properties: { business: { type: 'string', enum: ['GTA Junk', 'CPS'], description: 'Which business the job is for. CPS = CPS Hot Tub Movers (hot tub, piano, safe, pool table, vending machine moves). Default GTA Junk.' }, name: { type: 'string' }, phone: { type: 'string' }, email: { type: 'string' }, address: { type: 'string' }, town: { type: 'string' }, job: { type: 'string' }, details: { type: 'string' }, source: { type: 'string' } }, required: ['name'] } },
   { name: 'update_lead', description: 'Change fields on a lead: status, contact info, job, quote amount, final price, job date (YYYY-MM-DD) and time (HH:MM 24h), crew lead, follow-up date. Use this to schedule, reschedule, book or mark done.',
-    input_schema: { type: 'object', properties: { id: { type: 'string' }, status: { type: 'string', enum: STATUSES }, name: { type: 'string' }, phone: { type: 'string' }, email: { type: 'string' }, address: { type: 'string' }, town: { type: 'string' }, job: { type: 'string' }, details: { type: 'string' }, quote: { type: 'string' }, price: { type: 'string' }, jobDate: { type: 'string' }, jobTime: { type: 'string' }, crew: { type: 'string' }, followUp: { type: 'string' }, lostReason: { type: 'string' } }, required: ['id'] } },
+    input_schema: { type: 'object', properties: { id: { type: 'string' }, business: { type: 'string', enum: ['GTA Junk', 'CPS'], description: 'Which business the job is for. CPS = CPS Hot Tub Movers (hot tub, piano, safe, pool table, vending machine moves). Default GTA Junk.' }, status: { type: 'string', enum: STATUSES }, name: { type: 'string' }, phone: { type: 'string' }, email: { type: 'string' }, address: { type: 'string' }, town: { type: 'string' }, job: { type: 'string' }, details: { type: 'string' }, quote: { type: 'string' }, price: { type: 'string' }, jobDate: { type: 'string' }, jobTime: { type: 'string' }, crew: { type: 'string' }, followUp: { type: 'string' }, lostReason: { type: 'string' } }, required: ['id'] } },
   { name: 'add_note', description: 'Add a note to a lead (what the customer said, access details, items, etc.).', input_schema: { type: 'object', properties: { id: { type: 'string' }, text: { type: 'string' } }, required: ['id', 'text'] } },
   { name: 'schedule', description: 'Booked jobs, follow-ups and partner visits between two dates (inclusive). Use to answer "what do we have Tuesday", find free slots, or plan the week.',
     input_schema: { type: 'object', properties: { from: { type: 'string', description: 'YYYY-MM-DD' }, to: { type: 'string', description: 'YYYY-MM-DD' } }, required: ['from', 'to'] } },
@@ -40,8 +41,11 @@ const TOOLS = [
   { name: 'add_partner', description: 'Add a referral partner.', input_schema: { type: 'object', properties: { type: { type: 'string' }, name: { type: 'string' }, company: { type: 'string' }, phone: { type: 'string' }, email: { type: 'string' }, address: { type: 'string' }, area: { type: 'string' }, nextTouch: { type: 'string' } } } }
 ];
 
-const brief = (l) => ({ id: l.id, name: l.name, phone: l.phone, status: l.status, job: l.job, town: l.town, address: l.address, quote: l.quote, price: l.price, jobDate: l.jobDate, jobTime: l.jobTime, crew: l.crew, followUp: l.followUp, created: (l.created || '').slice(0, 10) });
+const brief = (l) => ({ id: l.id, business: bizOf(l) === 'cps' ? 'CPS' : 'GTA Junk', name: l.name, phone: l.phone, status: l.status, job: l.job, town: l.town, address: l.address, quote: l.quote, price: l.price, jobDate: l.jobDate, jobTime: l.jobTime, crew: l.crew, followUp: l.followUp, created: (l.created || '').slice(0, 10) });
 
+// Milestone 1: CPS jobs can be added, booked and tracked, but quotes,
+// invoices and texts from the CRM are GTA Junk-branded, so they wait.
+const CPS_NOT_YET = { error: 'CPS quotes, invoices and texts from the CRM are not set up yet (coming in the next milestone). Tell the user to text or call from their own phone for now.' };
 async function runTool(name, input, ctx) {
   const { store, me, pending, changed } = ctx;
   const now = new Date().toISOString();
@@ -71,6 +75,7 @@ async function runTool(name, input, ctx) {
       const l = { id: newId('L'), created: now, status: 'New', notes: [], links: [], source: clean(input.source, 60) || `Added by ${me.name}` };
       for (const f of ['name', 'email', 'address', 'town', 'job', 'details']) l[f] = clean(input[f], 1000);
       l.phone = prettyPhone(input.phone);
+      if (input.business === 'CPS') l.biz = 'cps';
       await saveLead(l, 'Lead added by voice.');
       return { created: brief(l) };
     }
@@ -79,13 +84,16 @@ async function runTool(name, input, ctx) {
       const ch = [];
       for (const [k, v] of Object.entries(input)) {
         if (k === 'id' || v === undefined) continue;
+        if (k === 'business') { const was = bizOf(l); const to = v === 'CPS' ? 'cps' : 'gtj'; if (was !== to) { ch.push(`business: ${was.toUpperCase()} → ${to.toUpperCase()}`); if (to === 'cps') l.biz = 'cps'; else delete l.biz; } continue; }
         if (k === 'status' && !STATUSES.includes(v)) continue;
         const val = k === 'phone' ? prettyPhone(v) : clean(v, 2000);
         if ((l[k] || '') !== val) { ch.push(`${k}: ${l[k] || '—'} → ${val || '—'}`); l[k] = val; }
       }
       if (l.status === 'Done' && !l.price && l.quote) l.price = l.quote;
+      const cal = await gcal.syncLead(l);
+      if (cal.action === 'created') ch.push('added to Google Calendar');
       await saveLead(l, ch.join(' · ') || null);
-      return { updated: brief(l), changes: ch };
+      return { updated: brief(l), changes: ch, googleCalendar: cal.action === 'off' ? 'not connected yet (job is on the CRM calendar only)' : cal.action === 'error' ? 'failed: ' + cal.error : cal.action };
     }
     case 'add_note': {
       const l = await getLead(input.id); if (!l) return { error: 'No lead with that id' };
@@ -104,6 +112,7 @@ async function runTool(name, input, ctx) {
     case 'create_quote':
     case 'create_invoice': {
       const l = await getLead(input.leadId); if (!l) return { error: 'No lead with that id' };
+      if (bizOf(l) === 'cps') return CPS_NOT_YET;
       const type = name === 'create_quote' ? 'quote' : 'invoice';
       let items = input.items;
       if (type === 'invoice' && (!items || !items.length) && input.fromQuoteId) {
@@ -127,7 +136,7 @@ async function runTool(name, input, ctx) {
     }
     case 'draft_text': {
       let to = input.to, who = '';
-      if (input.leadId) { const l = await getLead(input.leadId); if (l) { to = l.phone; who = l.name; } }
+      if (input.leadId) { const l = await getLead(input.leadId); if (l && bizOf(l) === 'cps') return CPS_NOT_YET; if (l) { to = l.phone; who = l.name; } }
       if (input.partnerId) { const p = await store.get(`partner/${input.partnerId}`, { type: 'json' }); if (p) { to = p.phone; who = p.name || p.company; } }
       const digits = String(to || '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
       if (digits.length !== 10) return { error: 'No valid phone number for this person. Ask the user for it.' };
@@ -163,8 +172,15 @@ function systemPrompt(me, settings, now) {
   return `You are the voice assistant inside the GTA Junk and Property Cleanout CRM, talking with ${me.name} (${me.role}). Now: ${now.human} (Toronto). Today = ${now.date}.
 The business: premium, white-glove junk removal, estate/property/garage/hoarding (non-biohazard) cleanouts, commercial cleanouts and light demolition across Toronto and the GTA. Phone ${settings.phone}. Published pricing: junk removal and garage cleanouts by finish level — The Clear-Out from $495, The Standard Reset from $795, The Pristine Transformation from $1,195; estate cleanouts have a $1,500 minimum charge (Signature $3,200, up to $7,000+); hot tub removal from $550 ($900 with deck); hoarding $4,000–12,000+; demolition $1,800–4,500. Prices are before HST, fixed in writing, never hourly. ${settings.depositPct}% deposit confirms a booking and comes off the final invoice. ${settings.hstNumber ? `HST ${settings.hstRate}% is charged (HST # ${settings.hstNumber}).` : 'No HST number is set in Settings yet, so quotes/invoices show no HST line — mention this once if the user creates a quote or invoice.'}
 
+Two businesses share this CRM. Every lead has a business:
+- GTA Junk (above): junk removal and cleanouts.
+- CPS: CPS Hot Tub Movers, phone 647-204-0632. Moves hot tubs, pianos and organs, safes, pool tables and vending machines across the GTA. A move of one of those items is a CPS job; if it is not clear which business a job is for, ask.
+When you add or book a CPS job, set business to CPS.
+The user may paste a customer's text (address, item, date). Pull out the details, ask for anything missing, read them back, and save only after a yes. Booking a job also puts it on Google Calendar (the tool result says whether it worked); tell the user. For CPS leads you can add, update, book (status Booked + jobDate + jobTime + quote amount the user states), add notes and check the schedule. CPS quotes, invoices and texts are not set up yet: say so if asked.
+
 How to work:
 - The user is usually speaking on the phone, often on a job site. Keep replies SHORT (1–3 sentences), plain words, no markdown tables. Read back the key facts (name, date, amount) so they can catch mistakes.
+- Confirm before saving: before create_lead or booking a job with update_lead, read back every detail in one short sentence (business, customer, phone, pickup town -> drop-off town, stairs, date and time, price) and wait for the user to say yes. Only then save. If anything is missing (phone, time), ask for it first.
 - Always look the customer up with find_leads first; if several match, ask which one. Use ids from tool results only.
 - Never invent prices, dates, names or job details. If a price or date is missing, ask for it.
 - Interpret relative dates ("Tuesday", "tomorrow at 9") against today and convert to YYYY-MM-DD / 24h HH:MM. Booking a job = update_lead status Booked + jobDate + jobTime. Check schedule() for clashes before booking and mention any.

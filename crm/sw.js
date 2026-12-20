@@ -1,6 +1,6 @@
 // GTJ CRM service worker: caches the app shell so it opens instantly and
 // installs as a phone app. API calls always go to the network.
-const CACHE = 'gtj-crm-v8';
+const CACHE = 'gtj-crm-v9';
 const SHELL = ['/crm/', '/crm/app.css?v=7', '/crm/playbook.js?v=8', '/crm/app.js?v=7', '/crm/manifest.webmanifest', '/crm/icon-192.png', '/assets/logo-badge.svg', '/assets/logo-horizontal-light.svg'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener('activate', (e) => {

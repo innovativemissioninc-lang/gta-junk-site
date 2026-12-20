@@ -7,6 +7,11 @@ const crypto = require('crypto');
 
 const STATUSES = ['New', 'Contacted', 'Quoted', 'Booked', 'Done', 'Lost'];
 
+// One CRM, two businesses. A lead with no biz is GTA Junk (every lead made
+// before CPS was added). CPS Hot Tub Movers leads carry biz: 'cps'.
+const BUSINESSES = { gtj: 'GTA Junk', cps: 'CPS Hot Tub Movers' };
+const bizOf = (rec) => (rec && rec.biz === 'cps' ? 'cps' : 'gtj');
+
 function newId(prefix) {
   const t = Date.now().toString(36);
   return `${prefix}_${t}${crypto.randomBytes(3).toString('hex')}`;
@@ -34,18 +39,20 @@ async function listRecords(store, prefix) {
 
 /** Find an open lead for the same phone in the last 14 days (so a caller who
  *  also fills the form becomes one lead with two notes, not two leads). */
-async function findRecentByPhone(store, phone, email) {
+async function findRecentByPhone(store, phone, email, biz = 'gtj') {
   const d = digits(phone).slice(-10), e = String(email || '').trim().toLowerCase();
   if (d.length !== 10 && !e) return null;
   const leads = await listRecords(store, 'lead/');
   const cutoff = Date.now() - 14 * 864e5;
-  return leads.find((l) => ((d.length === 10 && digits(l.phone).slice(-10) === d) || (e && String(l.email || '').toLowerCase() === e)) && !['Done', 'Lost'].includes(l.status) && Date.parse(l.created) > cutoff) || null;
+  // Only merge within the same business: a junk customer who also calls CPS gets two leads.
+  return leads.find((l) => bizOf(l) === biz && ((d.length === 10 && digits(l.phone).slice(-10) === d) || (e && String(l.email || '').toLowerCase() === e)) && !['Done', 'Lost'].includes(l.status) && Date.parse(l.created) > cutoff) || null;
 }
 
 async function addInboundLead(store, data) {
   const now = new Date().toISOString();
   const note = { at: now, by: data.source || 'system', text: clean(data.note, 6000) };
-  const existing = await findRecentByPhone(store, data.phone, data.email);
+  const biz = data.biz === 'cps' ? 'cps' : 'gtj';
+  const existing = await findRecentByPhone(store, data.phone, data.email, biz);
   if (existing) {
     existing.notes = existing.notes || [];
     existing.notes.unshift({ ...note, text: `New ${data.source} enquiry. ${note.text}` });
@@ -62,6 +69,7 @@ async function addInboundLead(store, data) {
   }
   const lead = {
     id: newId('L'),
+    ...(biz === 'cps' ? { biz: 'cps' } : {}),
     created: now,
     updated: now,
     source: clean(data.source, 60),
@@ -84,4 +92,4 @@ async function addInboundLead(store, data) {
   return { id: lead.id, merged: false };
 }
 
-module.exports = { STATUSES, newId, digits, prettyPhone, clean, listRecords, addInboundLead };
+module.exports = { STATUSES, BUSINESSES, bizOf, newId, digits, prettyPhone, clean, listRecords, addInboundLead };

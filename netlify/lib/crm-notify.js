@@ -6,6 +6,7 @@
  * Turn off with Settings: leadAlerts = 'off'.
  */
 const { getSettings, sendSms } = require('./crm-docs');
+const { bizOf } = require('./crm-lib');
 
 const CRM = 'https://gtajunkandpropertycleanout.ca/crm/#/lead/';
 
@@ -17,7 +18,8 @@ async function notifyOwner(store, leadId, { merged, source } = {}) {
     if (!l) return { skipped: true };
     const who = [l.name && l.name !== '(no name)' ? l.name : '', l.phone, l.email].filter(Boolean).join(', ') || 'no contact given';
     const what = [l.job, l.town].filter(Boolean).join(' – ');
-    const head = merged ? `GTJ: ${l.name || 'Customer'} came back via ${source || l.source}` : `GTJ NEW LEAD (${source || l.source})`;
+    const tag = bizOf(l) === 'cps' ? 'CPS' : 'GTJ';
+    const head = merged ? `${tag}: ${l.name || 'Customer'} came back via ${source || l.source}` : `${tag} NEW LEAD (${source || l.source})`;
     const body = `${head}\n${who}${what ? '\n' + what : ''}${l.timing ? '\nWhen: ' + l.timing : ''}\nOpen: ${CRM}${l.id}`.slice(0, 600);
     return await sendSms(settings.ownerMobile, body, settings.smsFrom);
   } catch (e) { console.error('notifyOwner', e && e.message); return { ok: false }; }

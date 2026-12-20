@@ -117,3 +117,7 @@ label.btn input[hidden]{display:none}
 .note.msg-out{border-left-color:var(--blue)}
 header.top .hlogo{width:34px;height:34px;flex:none;display:block}
 .login img.logo.wide{width:min(280px,80vw);height:auto;border-radius:0;box-shadow:none}
+
+/* CPS Hot Tub Movers leads (one CRM, two businesses) */
+.biz-cps { display: inline-block; font-size: 11px; font-weight: 800; letter-spacing: .04em; padding: 1px 6px; border-radius: 6px; background: #0b5394; color: #fff; vertical-align: 2px; }
+.cps-note { border-left: 4px solid #0b5394; }

@@ -8,11 +8,12 @@
  * Data lives in Netlify Blobs (store "crm"); see netlify/lib/crm-lib.js.
  */
 const crypto = require('crypto');
-const { STATUSES, newId, clean, prettyPhone, listRecords } = require('./crm-lib');
+const { STATUSES, newId, clean, prettyPhone, listRecords, bizOf } = require('./crm-lib');
 const docs = require('./crm-docs');
 const { runAssistant } = require('./crm-assistant');
 const walkthrough = require('./crm-walkthrough');
 const cards = require('./crm-cards');
+const gcal = require('./crm-gcal');
 const playbook = require('../../crm/playbook.js');
 const CHECK_KEYS = new Set([...playbook.STEPS.map((x) => x[0]), 'photosAsked', 'depositAsked', 'followup1', 'followup2', 'followup3', 'payReminders', 'optOut']);
 
@@ -20,7 +21,7 @@ const SETUP_HASH = 'c3851e25789d1e0f7c66a6cca6c814805c8d54da71111caf6dbcaaa7c6e9
 const TOKEN_DAYS = 60;
 
 const LEAD_FIELDS = ['name', 'phone', 'email', 'address', 'town', 'job', 'details', 'timing', 'source', 'status',
-  'quote', 'price', 'jobDate', 'jobTime', 'crew', 'followUp', 'partnerId', 'reviewAsked', 'lostReason'];
+  'quote', 'price', 'jobDate', 'jobTime', 'crew', 'followUp', 'partnerId', 'reviewAsked', 'lostReason', 'biz'];
 const PARTNER_FIELDS = ['type', 'name', 'title', 'company', 'phone', 'mobile', 'email', 'website', 'address', 'area', 'stage', 'lastTouch', 'nextTouch', 'referrals', 'metBy', 'metAt', 'metWhere'];
 const PARTNER_STAGES = ['To visit', 'Card dropped', 'Talked', 'Interested', 'Referring', 'Not a fit'];
 
@@ -136,6 +137,13 @@ exports.handle = async (event, store) => {
       const to = '+1' + String(body.to || '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
       const text = clean(body.body, 1200);
       if (to.length !== 12 || !text) return json(400, { error: 'Need a 10-digit number and a message.' });
+      // Milestone 1: CPS leads are in the CRM for capture only. Texts from the
+      // CRM go out from the GTA Junk number with GTA Junk wording, so they are
+      // refused for CPS leads until CPS gets its own number and templates.
+      if (body.leadId) {
+        const target = await store.get(`lead/${clean(body.leadId, 60)}`, { type: 'json' });
+        if (target && bizOf(target) === 'cps') return json(400, { error: 'CPS texting from the CRM is not set up yet. Text from your own phone (647-204-0632) for now.' });
+      }
       const settings = await docs.getSettings(store);
       const r = await docs.sendSms(to, text, settings.smsFrom);
       if (!r.ok) return json(502, { error: r.error });
@@ -235,6 +243,7 @@ exports.handle = async (event, store) => {
         let v = clean(input[f], f === 'details' ? 6000 : 300);
         if (f === 'phone') v = prettyPhone(v);
         if (f === 'status' && !STATUSES.includes(v)) continue;
+        if (f === 'biz') { if (v === 'cps') lead.biz = 'cps'; else delete lead.biz; continue; }
         if (!isNew && (lead[f] || '') !== v && ['status', 'quote', 'price', 'jobDate', 'crew'].includes(f)) changes.push(`${f}: ${lead[f] || '—'} → ${v || '—'}`);
         lead[f] = v;
       }
@@ -247,8 +256,12 @@ exports.handle = async (event, store) => {
       lead.updated = now;
       if (changes.length) lead.notes.unshift({ at: now, by: me.name, text: changes.join(' · '), auto: true });
       if (isNew) lead.notes.unshift({ at: now, by: me.name, text: 'Lead added.', auto: true });
+      // CRM is the master record; Google Calendar mirrors booked jobs.
+      const cal = await gcal.syncLead(lead);
+      if (cal.action === 'created' || cal.action === 'cancelled') lead.notes.unshift({ at: now, by: 'Calendar', text: cal.action === 'created' ? 'Added to Google Calendar.' : 'Marked CANCELLED in Google Calendar.', auto: true });
+      if (cal.action === 'error') lead.notes.unshift({ at: now, by: 'Calendar', text: `Google Calendar not updated (${cal.error}). Use the Add to Google Calendar button.`, auto: true });
       await store.setJSON(`lead/${lead.id}`, lead);
-      return json(200, { lead });
+      return json(200, { lead, calendar: cal.action });
     }
     if (a === 'note') {
       const key = `${body.kind === 'partner' ? 'partner' : 'lead'}/${body.id}`;
