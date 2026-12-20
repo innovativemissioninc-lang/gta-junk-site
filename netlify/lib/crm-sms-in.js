@@ -54,9 +54,10 @@ async function emailSummary(fields) {
 
 // Core conversation step for one incoming customer text, on either line.
 // Returns { reply, summary, lead }; the caller sends the reply. The summary is emailed here.
-async function converse(store, settings, { from, text, media = [], line = '' }) {
+async function converse(store, settings, { from, text, media = [], line = '', biz = 'gtj' }) {
   const d = digits(from);
-  const lead = await logText(store, { from, text, media, line });
+  const lead = await logText(store, { from, text, media, line, biz });
+  const tag = biz === 'cps' ? 'CPS' : 'GTJ';
   const optedOut = lead.checks && lead.checks.optOut;
   // The AI hands over once it has sent Fabian the summary (3 days), or while he is texting the customer from the CRM.
   const handedOver = lead.summarySent && Date.now() - Date.parse(lead.summarySent) < 3 * 864e5;
@@ -65,6 +66,7 @@ async function converse(store, settings, { from, text, media = [], line = '' }) 
     const ai = await smsAi.aiReply(lead);
     reply = ai.reply; aiDone = ai.done === true; aiFallback = !!ai.fallback;
     aiExtra = { special: clean(ai.special || '', 120), access: clean(ai.access || '', 120) };
+    if (ai.optout === true) lead.checks = { ...(lead.checks || {}), optOut: new Date().toISOString().slice(0, 10) };
     const now = new Date().toISOString();
     const isBlank = (v) => !v || v === lead.phone || v === '(no name)';
     if (ai.name && isBlank(lead.name)) lead.name = clean(ai.name, 60);
@@ -78,7 +80,7 @@ async function converse(store, settings, { from, text, media = [], line = '' }) 
   let summary = '';
   if (settings.leadAlerts !== 'off' && reply && (aiDone || aiFallback)) {
     const photos = (lead.links || []).length;
-    summary = [aiFallback ? 'GTJ TEXT (AI offline, reply yourself)' : 'GTJ TEXT LEAD READY',
+    summary = [aiFallback ? `${tag} TEXT (AI offline, reply yourself)` : `${tag} TEXT LEAD READY`,
       `Name: ${lead.name && lead.name !== lead.phone ? lead.name : 'not given'}`,
       `Phone: ${prettyPhone(from)}`,
       line ? `Texted: ${line}` : '',
