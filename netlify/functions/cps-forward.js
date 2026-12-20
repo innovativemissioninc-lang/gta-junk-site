@@ -17,13 +17,24 @@ async function logToCrm(event, from, text, media) {
     if (blobs.connectLambda) blobs.connectLambda(event);
     const store = blobs.getStore({ name: 'crm', consistency: 'strong' });
     const settings = await getSettings(store);
-    const own = [settings.smsFrom, settings.ownerMobile, settings.alertMobile, FABIAN, '+13655176300'].map((n) => String(n || '').replace(/\D/g, '').slice(-10));
-    if (own.includes(String(from).replace(/\D/g, '').slice(-10))) return 'skipped: own number';
+    const d10 = (n) => String(n || '').replace(/\D/g, '').slice(-10);
+    const isFabian = [settings.ownerMobile, FABIAN].map(d10).includes(d10(from));
+    const own = [settings.smsFrom, settings.alertMobile, '+13655176300'].map(d10);
+    // CPS AI texting, set in CRM Settings:
+    //   off  - texts are only logged and forwarded
+    //   test - the AI answers ONLY Fabian's own phone, as if he were a customer (safe testing)
+    //   on   - the AI answers every customer
+    const mode = settings.cpsAiText || 'test';
+    if (own.includes(d10(from)) || (isFabian && mode !== 'test')) return { note: 'skipped: own number', reply: '' };
+    if ((mode === 'on' && !isFabian) || (mode === 'test' && isFabian)) {
+      const { reply, lead } = await smsIn.converse(store, settings, { from, text, media, line: 'CPS (365) 517-6300', biz: 'cps' });
+      return { note: 'ai ' + lead.id, reply };
+    }
     const lead = await smsIn.logText(store, { from, text, media, line: 'CPS (365) 517-6300', biz: 'cps' });
-    return 'logged ' + lead.id;
+    return { note: 'logged ' + lead.id, reply: '' };
   } catch (e) {
     console.error('cps-forward crm', e && e.message);
-    return 'crm error';
+    return { note: 'crm error', reply: '' };
   }
 }
 
@@ -65,10 +76,15 @@ exports.handler = async (event) => {
     const media = Number(params.NumMedia || 0);
     const mediaUrls = [...Array(media)].map((_, i) => params['MediaUrl' + i]).filter(Boolean);
     if (media > 0) text += ` [${media} photo${media > 1 ? 's' : ''}: ${mediaUrls.join(' ')}]`;
+    let reply = '';
     if (/^\+?\d{10,11}$/.test(String(params.From || '').replace(/[^\d+]/g, ''))) {
-      console.log('cps-forward crm:', await logToCrm(event, params.From, String(params.Body || '').slice(0, 1500), mediaUrls));
+      const r = await logToCrm(event, params.From, String(params.Body || '').slice(0, 1500), mediaUrls);
+      console.log('cps-forward crm:', r.note);
+      reply = r.reply;
     }
-    return xml(`<Message to="${FABIAN}">${esc(text.slice(0, 1500))}</Message>`);
+    // Fabian always gets the customer's text; the AI's answer goes back to the customer.
+    if (reply) text += `\n[AI replied: ${reply}]`;
+    return xml(`<Message to="${FABIAN}">${esc(text.slice(0, 1500))}</Message>${reply ? `<Message>${esc(reply)}</Message>` : ''}`);
   }
 
   // Voice call: ring Fabian; caller ID stays the customer's own number.

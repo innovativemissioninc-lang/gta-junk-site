@@ -22,7 +22,8 @@ const DEFAULT_SETTINGS = {
   reviewUrl: 'https://g.page/r/CWUHyrYovKM_EAI/review',
   smsFrom: '+13655365494',
   ownerMobile: '+16472040632', // customer replies are forwarded here; daily brief goes here
-  dailyBrief: 'on'
+  dailyBrief: 'on',
+  cpsAiText: 'test'         // CPS AI texting: off | test (answers only Fabian's own phone) | on (every customer)
 };
 
 async function getSettings(store) {
