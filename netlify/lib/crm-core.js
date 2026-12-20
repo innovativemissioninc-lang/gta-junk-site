@@ -13,6 +13,7 @@ const docs = require('./crm-docs');
 const { runAssistant } = require('./crm-assistant');
 const walkthrough = require('./crm-walkthrough');
 const cards = require('./crm-cards');
+const gcal = require('./crm-gcal');
 const playbook = require('../../crm/playbook.js');
 const CHECK_KEYS = new Set([...playbook.STEPS.map((x) => x[0]), 'photosAsked', 'depositAsked', 'followup1', 'followup2', 'followup3', 'payReminders', 'optOut']);
 
@@ -255,8 +256,12 @@ exports.handle = async (event, store) => {
       lead.updated = now;
       if (changes.length) lead.notes.unshift({ at: now, by: me.name, text: changes.join(' · '), auto: true });
       if (isNew) lead.notes.unshift({ at: now, by: me.name, text: 'Lead added.', auto: true });
+      // CRM is the master record; Google Calendar mirrors booked jobs.
+      const cal = await gcal.syncLead(lead);
+      if (cal.action === 'created' || cal.action === 'cancelled') lead.notes.unshift({ at: now, by: 'Calendar', text: cal.action === 'created' ? 'Added to Google Calendar.' : 'Marked CANCELLED in Google Calendar.', auto: true });
+      if (cal.action === 'error') lead.notes.unshift({ at: now, by: 'Calendar', text: `Google Calendar not updated (${cal.error}). Use the Add to Google Calendar button.`, auto: true });
       await store.setJSON(`lead/${lead.id}`, lead);
-      return json(200, { lead });
+      return json(200, { lead, calendar: cal.action });
     }
     if (a === 'note') {
       const key = `${body.kind === 'partner' ? 'partner' : 'lead'}/${body.id}`;

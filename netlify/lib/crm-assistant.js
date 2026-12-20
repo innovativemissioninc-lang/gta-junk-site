@@ -7,6 +7,7 @@
  */
 const { STATUSES, clean, prettyPhone, listRecords, newId, bizOf } = require('./crm-lib');
 const { getSettings, saveDoc, docUrl } = require('./crm-docs');
+const gcal = require('./crm-gcal');
 
 const MODEL = 'claude-sonnet-5-5';
 const MAX_TURNS = 8;
@@ -89,8 +90,10 @@ async function runTool(name, input, ctx) {
         if ((l[k] || '') !== val) { ch.push(`${k}: ${l[k] || '—'} → ${val || '—'}`); l[k] = val; }
       }
       if (l.status === 'Done' && !l.price && l.quote) l.price = l.quote;
+      const cal = await gcal.syncLead(l);
+      if (cal.action === 'created') ch.push('added to Google Calendar');
       await saveLead(l, ch.join(' · ') || null);
-      return { updated: brief(l), changes: ch };
+      return { updated: brief(l), changes: ch, googleCalendar: cal.action === 'off' ? 'not connected yet (job is on the CRM calendar only)' : cal.action === 'error' ? 'failed: ' + cal.error : cal.action };
     }
     case 'add_note': {
       const l = await getLead(input.id); if (!l) return { error: 'No lead with that id' };
@@ -172,7 +175,8 @@ The business: premium, white-glove junk removal, estate/property/garage/hoarding
 Two businesses share this CRM. Every lead has a business:
 - GTA Junk (above): junk removal and cleanouts.
 - CPS: CPS Hot Tub Movers, phone 647-204-0632. Moves hot tubs, pianos and organs, safes, pool tables and vending machines across the GTA. A move of one of those items is a CPS job; if it is not clear which business a job is for, ask.
-When you add or book a CPS job, set business to CPS. For CPS leads you can add, update, book (status Booked + jobDate + jobTime + quote amount the user states), add notes and check the schedule. CPS quotes, invoices and texts are not set up yet: say so if asked.
+When you add or book a CPS job, set business to CPS.
+The user may paste a customer's text (address, item, date). Pull out the details, ask for anything missing, read them back, and save only after a yes. Booking a job also puts it on Google Calendar (the tool result says whether it worked); tell the user. For CPS leads you can add, update, book (status Booked + jobDate + jobTime + quote amount the user states), add notes and check the schedule. CPS quotes, invoices and texts are not set up yet: say so if asked.
 
 How to work:
 - The user is usually speaking on the phone, often on a job site. Keep replies SHORT (1–3 sentences), plain words, no markdown tables. Read back the key facts (name, date, amount) so they can catch mistakes.
