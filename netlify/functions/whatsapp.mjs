@@ -1,0 +1,122 @@
+// WhatsApp AI (Dec 2026): Meta WhatsApp Cloud API webhook for CPS Hot Tub Movers and GTA Junk.
+// A customer's WhatsApp message lands on the matching business's lead in the CRM, the same
+// text assistant that answers SMS writes the reply, and it is sent back on WhatsApp.
+//
+// CRM Settings -> "WhatsApp AI": off | test (answers only Fabian's own phone) | on. Default test.
+// When Fabian answers a chat himself in the WhatsApp Business app (coexistence), Meta sends an
+// "echo"; the AI then stays quiet in that chat for a while, the same as when he texts from the CRM.
+//
+// Setup (Fabian, in Netlify environment variables; never in code or chat):
+//   META_APP_SECRET      the Meta app's secret (same app as the lead-form webhook)
+//   WA_VERIFY_TOKEN      any long random phrase, also typed into the app's WhatsApp webhook setup
+//   WA_TOKEN             a permanent System User token with whatsapp_business_messaging
+//   WA_PHONE_ID_CPS      the WhatsApp phone number ID for the CPS number (from WhatsApp Manager)
+//   WA_PHONE_ID_GTJ      the same for a GTA Junk number, if it is connected too
+import crypto from 'crypto';
+import { getStore } from '@netlify/blobs';
+import docs from '../lib/crm-docs.js';
+import smsIn from '../lib/crm-sms-in.js';
+import lib from '../lib/crm-lib.js';
+import notify from '../lib/crm-notify.js';
+
+const GRAPH = 'https://graph.facebook.com/v21.0';
+const FABIAN = '6472040632';
+
+function validSig(raw, header) {
+  const secret = process.env.META_APP_SECRET;
+  if (!secret || !header || !header.startsWith('sha256=')) return false;
+  const expected = 'sha256=' + crypto.createHmac('sha256', secret).update(raw).digest('hex');
+  const a = Buffer.from(expected), b = Buffer.from(header);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+function bizFor(phoneId) {
+  if (phoneId && phoneId === process.env.WA_PHONE_ID_GTJ) return 'gtj';
+  if (phoneId && phoneId === process.env.WA_PHONE_ID_CPS) return 'cps';
+  return '';
+}
+
+async function sendWhatsApp(phoneId, to, text) {
+  const res = await fetch(`${GRAPH}/${encodeURIComponent(phoneId)}/messages`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${process.env.WA_TOKEN}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'text', text: { body: text.slice(0, 4000) } })
+  });
+  if (!res.ok) console.error('whatsapp send', res.status, (await res.text()).slice(0, 200));
+  return res.ok;
+}
+
+const textOf = (m) => {
+  if (m.type === 'text') return (m.text && m.text.body) || '';
+  if (m.type === 'button') return (m.button && m.button.text) || '';
+  if (m.type === 'interactive') return JSON.stringify(m.interactive).slice(0, 300);
+  if (m.type === 'image' || m.type === 'video' || m.type === 'document') return (m[m.type] && m[m.type].caption) || `[${m.type} sent on WhatsApp]`;
+  if (m.type === 'audio') return '[voice note sent on WhatsApp]';
+  if (m.type === 'location') return `[location: ${m.location.latitude},${m.location.longitude}${m.location.address ? ' ' + m.location.address : ''}]`;
+  return `[${m.type} message on WhatsApp]`;
+};
+
+export async function handleChange(value, store, settings) {
+  const phoneId = value && value.metadata && value.metadata.phone_number_id;
+  const biz = bizFor(phoneId);
+  if (!biz) return ['unknown number'];
+  const mode = settings.waAiText || 'test';
+  const out = [];
+
+  // Fabian replied himself in the WhatsApp Business app: log it, which pauses the AI in that chat.
+  for (const e of value.message_echoes || []) {
+    const to = '+' + String(e.to || '').replace(/\D/g, '');
+    const lead = await lib.findRecentByPhone(store, to, '', biz);
+    if (!lead) continue;
+    const now = new Date().toISOString();
+    lead.notes = [{ at: now, by: 'Fabian (WhatsApp app)', text: `Texted from WhatsApp app: ${textOf(e).slice(0, 500)}` }, ...(lead.notes || [])];
+    lead.updated = now;
+    await store.setJSON(`lead/${lead.id}`, lead);
+    out.push('echo ' + lead.id);
+  }
+
+  for (const m of value.messages || []) {
+    const from = '+' + String(m.from || '').replace(/\D/g, '');
+    const isFabian = from.replace(/\D/g, '').slice(-10) === FABIAN;
+    const text = textOf(m).slice(0, 1500);
+    const answer = (mode === 'on' && !isFabian) || (mode === 'test' && isFabian);
+    if (!answer) {
+      // Off, or a real customer while in test mode: log it on the lead only. Fabian answers in the app.
+      if (!isFabian || mode === 'test') {
+        const before = await lib.findRecentByPhone(store, from, '', biz);
+        const lead = await smsIn.logText(store, { from, text, line: 'WhatsApp', biz });
+        if (!before) await notify.notifyOwner(store, lead.id, { merged: false, source: 'WhatsApp' });
+        out.push('logged ' + lead.id);
+      }
+      continue;
+    }
+    const { reply, lead } = await smsIn.converse(store, settings, { from, text, line: 'WhatsApp', biz });
+    if (reply) await sendWhatsApp(phoneId, String(m.from), reply);
+    out.push(`ai ${lead.id}${reply ? ' replied' : ' quiet'}`);
+  }
+  return out;
+}
+
+export default async (req) => {
+  const url = new URL(req.url);
+  if (req.method === 'GET') {
+    const ok = process.env.WA_VERIFY_TOKEN && url.searchParams.get('hub.mode') === 'subscribe' && url.searchParams.get('hub.verify_token') === process.env.WA_VERIFY_TOKEN;
+    return ok ? new Response(url.searchParams.get('hub.challenge') || '') : new Response('Forbidden', { status: 403 });
+  }
+  if (req.method !== 'POST') return new Response('POST only', { status: 405 });
+  const raw = await req.text();
+  if (!validSig(raw, req.headers.get('x-hub-signature-256'))) return new Response('Forbidden', { status: 403 });
+  if (!process.env.WA_TOKEN) return new Response('not set up');
+  const store = getStore({ name: 'crm', consistency: 'strong' });
+  const settings = await docs.getSettings(store);
+  const body = JSON.parse(raw || '{}');
+  const out = [];
+  for (const entry of body.entry || []) for (const ch of entry.changes || []) {
+    if (!['messages', 'smb_message_echoes'].includes(ch.field)) continue;
+    try { out.push(...await handleChange(ch.value || {}, store, settings)); } catch (e) { console.error('whatsapp', e && e.message); out.push('error'); }
+  }
+  console.log('whatsapp', out.join(', '));
+  return new Response('ok');
+};
+
+export const config = { path: '/api/whatsapp' };
