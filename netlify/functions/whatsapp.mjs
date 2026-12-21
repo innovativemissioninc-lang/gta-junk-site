@@ -11,7 +11,7 @@
 //   WA_VERIFY_TOKEN      any long random phrase, also typed into the app's WhatsApp webhook setup
 //   WA_TOKEN             a permanent System User token with whatsapp_business_messaging
 //   WA_PHONE_ID_CPS      the WhatsApp phone number ID for the CPS number (from WhatsApp Manager)
-//   WA_PHONE_ID_GTJ      the same for a GTA Junk number, if it is connected too
+//   WA_PHONE_ID_GTJ      optional: GTA Junk 416-659-5401 defaults to 1540893692433363
 import crypto from 'crypto';
 import { getStore } from '@netlify/blobs';
 import docs from '../lib/crm-docs.js';
@@ -30,8 +30,11 @@ function validSig(raw, header) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
+// GTA Junk 416-659-5401 is already in the GTJ WhatsApp Business Account (phone number ID below).
+const GTJ_PHONE_ID = process.env.WA_PHONE_ID_GTJ || '1540893692433363';
+
 function bizFor(phoneId) {
-  if (phoneId && phoneId === process.env.WA_PHONE_ID_GTJ) return 'gtj';
+  if (phoneId && phoneId === GTJ_PHONE_ID) return 'gtj';
   if (phoneId && phoneId === process.env.WA_PHONE_ID_CPS) return 'cps';
   return '';
 }
