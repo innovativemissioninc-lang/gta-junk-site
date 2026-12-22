@@ -1,6 +1,6 @@
 // CPS Hot Tub Movers texting number (365) 517-6300 -> Fabian's 647-204-0632.
 // Twilio calls this when someone calls or texts the CPS Twilio number.
-//   Voice:  forwards the call to 647-204-0632.
+//   Voice:  logs the caller on a CPS lead in the CRM, then forwards the call to 647-204-0632.
 //   SMS:    forwards the text to 647-204-0632 as "CPS reply from <number>: <text>".
 // Customers only ever deal with 647-204-0632; this number exists only because
 // carriers let Twilio text from numbers it owns.
@@ -87,6 +87,18 @@ exports.handler = async (event) => {
     return xml(`<Message to="${FABIAN}">${esc(text.slice(0, 1500))}</Message>${reply ? `<Message>${esc(reply)}</Message>` : ''}`);
   }
 
-  // Voice call: ring Fabian; caller ID stays the customer's own number.
+  // Voice call: log it on a CPS lead (the 365 number is on the CPS Facebook call
+  // ads from Dec 22 2026), then ring Fabian; caller ID stays the customer's own.
+  // Logging never blocks the call: errors are swallowed and time is capped.
+  if (/^\+?\d{10,11}$/.test(String(params.From || '').replace(/[^\d+]/g, '')) && String(params.From).replace(/\D/g, '').slice(-10) !== FABIAN.slice(-10)) {
+    try {
+      if (blobs.connectLambda) blobs.connectLambda(event);
+      const store = blobs.getStore({ name: 'crm', consistency: 'strong' });
+      await Promise.race([
+        smsIn.logCall(store, { from: params.From, line: 'CPS (365) 517-6300', biz: 'cps', source: 'CPS call (365 line: Facebook call ads)' }),
+        new Promise((r) => setTimeout(r, 4000)),
+      ]);
+    } catch (e) { console.error('cps-forward call log', e && e.message); }
+  }
   return xml(`<Dial timeout="30">${FABIAN}</Dial>`);
 };
