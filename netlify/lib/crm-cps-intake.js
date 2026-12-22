@@ -18,7 +18,7 @@ const CPS_FROM = process.env.CPS_SMS_FROM || '+13655176300';
 const first = (n) => String(n || '').trim().split(/\s+/)[0] || '';
 
 const OPENER = (name) => `Hi${first(name) ? ' ' + first(name) : ''}, this is the AI assistant for CPS Hot Tub Movers. Thanks for reaching out! What are you looking to move, and from which city to which city? Reply STOP to opt out.`;
-const NUDGE_1 = (name) => `Hi${first(name) ? ' ' + first(name) : ''}, just checking in from CPS Hot Tub Movers. If you still need something moved, tell us what it is and a couple of photos, and Fabian will text you one flat price.`;
+const NUDGE_1 = (name) => `Hi${first(name) ? ' ' + first(name) : ''}, just checking in from CPS Hot Tub Movers. If you still need something moved, tell us what it is and where it's going, and Fabian will text you one flat price.`;
 const NUDGE_2 = () => `Last note from CPS Hot Tub Movers: whenever you're ready, text us here or call 647-204-0632. Have a great day!`;
 
 // Toronto hour, so nudges never go out at night.
