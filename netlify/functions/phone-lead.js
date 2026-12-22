@@ -362,6 +362,8 @@ exports.handler = async (event) => {
 
   const name = field(results, 'gtj_caller_name');
   const summary = field(results, 'gtj_summary') || (data.analysis && data.analysis.transcript_summary) || '';
+  const allTurns = Array.isArray(data.transcript) ? data.transcript : [];
+  const hungUp = allTurns.length > 0 && !allTurns.some((t) => t && t.role === 'user' && String(t.message || '').trim());
   const isJunkCall = /sales call|robocall|wrong number|spam/i.test(summary) && !field(results, 'gtj_job');
 
   const lead = {
@@ -371,7 +373,7 @@ exports.handler = async (event) => {
     job: field(results, 'gtj_job'),
     town: field(results, 'gtj_town'),
     timing: field(results, 'gtj_timing'),
-    summary,
+    summary: hungUp ? 'Caller hung up without speaking.' : summary,
     text_sent: '',
     call_length: data.metadata && data.metadata.call_duration_secs ? `${data.metadata.call_duration_secs}s` : '',
     conversation: convId ? `https://elevenlabs.io/app/agents/history/${convId}` : ''

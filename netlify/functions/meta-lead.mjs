@@ -44,31 +44,35 @@ export default async (req) => {
 
   const store = getStore({ name: 'crm', consistency: 'strong' });
   const body = JSON.parse(raw || '{}');
-  const out = [];
+  const out = []; let failed = false;
   for (const entry of body.entry || []) {
     for (const ch of entry.changes || []) {
       if (ch.field !== 'leadgen' || !ch.value || !ch.value.leadgen_id) continue;
       if (String(ch.value.page_id || entry.id) !== CPS_PAGE_ID) { out.push('other page'); continue; }
+      // Meta retries on a non-200, so failures below answer 500 and each lead is saved once.
+      const seen = `fb-lead/${String(ch.value.leadgen_id).replace(/\W/g, '')}`;
+      if (await store.get(seen)) { out.push('duplicate'); continue; }
       try {
         const res = await fetch(`https://graph.facebook.com/v21.0/${encodeURIComponent(ch.value.leadgen_id)}?fields=field_data,ad_name,campaign_name,created_time&access_token=${encodeURIComponent(token)}`);
         const fb = await res.json();
-        if (!res.ok) { console.error('meta-lead fetch', res.status, fb.error && fb.error.message); out.push('fetch failed'); continue; }
+        if (!res.ok) { console.error('meta-lead fetch', res.status, fb.error && fb.error.message); out.push('fetch failed'); failed = true; continue; }
         const name = field(fb, 'full_name', 'first_name', 'name');
         const phone = field(fb, 'phone_number', 'phone');
         const r = await lib.addInboundLead(store, {
           biz: 'cps', source: 'Facebook lead form', name, phone, email: field(fb, 'email'),
           note: `Facebook lead form${fb.campaign_name ? ` (${fb.campaign_name}${fb.ad_name ? ' / ' + fb.ad_name : ''})` : ''}.`
         });
+        await store.set(seen, r.id);
         await notify.notifyOwner(store, r.id, { merged: r.merged, source: 'Facebook lead form' });
         const s = await intake.start(store, r.id);
         out.push(`${r.id} ${s.sent ? 'texted' : s.reason}`);
       } catch (e) {
-        console.error('meta-lead', e && e.message); out.push('error');
+        console.error('meta-lead', e && e.message); out.push('error'); failed = true;
       }
     }
   }
   console.log('meta-lead', out.join(', '));
-  return new Response('ok');
+  return failed ? new Response('retry', { status: 500 }) : new Response('ok');
 };
 
 export const config = { path: '/api/meta-lead' };

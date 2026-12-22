@@ -63,7 +63,7 @@ async function nudge(store, now = new Date()) {
   for (const l of leads) {
     const replied = (l.notes || []).some((n) => n.in && n.at > l.intake.opener);
     if (mode === 'test' && digits(l.phone).slice(-10) !== own) continue;
-    if (replied || (l.checks && l.checks.optOut) || ['Booked', 'Done', 'Lost'].includes(l.status)) continue;
+    if (replied || (l.checks && l.checks.optOut) || (l.status || 'New') !== 'New') continue; // Fabian has moved it on: he has it
     const age = now - Date.parse(l.intake.opener);
     if (!l.intake.nudge1 && age >= 3 * 3600e3) { await text(store, l, NUDGE_1(l.name), 'nudge1'); sent++; }
     else if (l.intake.nudge1 && !l.intake.nudge2 && age >= 22 * 3600e3) { await text(store, l, NUDGE_2(l.name), 'nudge2'); sent++; }
