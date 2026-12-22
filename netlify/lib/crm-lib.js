@@ -92,4 +92,4 @@ async function addInboundLead(store, data) {
   return { id: lead.id, merged: false };
 }
 
-module.exports = { STATUSES, BUSINESSES, bizOf, newId, digits, prettyPhone, clean, listRecords, addInboundLead };
+module.exports = { STATUSES, BUSINESSES, bizOf, findRecentByPhone, newId, digits, prettyPhone, clean, listRecords, addInboundLead };
