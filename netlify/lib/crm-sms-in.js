@@ -40,6 +40,22 @@ async function logText(store, { from, text, media = [], line = '', biz = 'gtj' }
   return lead;
 }
 
+// A phone call to a business line (Dec 22 2026): the CPS (365) number is shown
+// on the CPS Facebook call ads, so a call there is logged as a CPS lead.
+async function logCall(store, { from, line = '', biz = 'cps', source = 'CPS phone call' }) {
+  const now = new Date().toISOString();
+  const d = digits(from);
+  const leads = await listRecords(store, 'lead/');
+  let lead = leads.filter((l) => digits(l.phone) === d && bizOf(l) === biz).sort((a, b) => (b.updated || b.created).localeCompare(a.updated || a.created))[0];
+  if (!lead) {
+    lead = { id: newId('L'), ...(biz === 'cps' ? { biz: 'cps' } : {}), created: now, status: 'New', source, name: prettyPhone(from), phone: prettyPhone(from), notes: [], links: [], checks: {} };
+  }
+  lead.notes = [{ at: now, by: 'Phone call', text: `Called ${line || 'the business line'} (forwarded to Fabian's cell)`, in: true }, ...(lead.notes || [])];
+  lead.unread = true; lead.updated = now;
+  await store.setJSON(`lead/${lead.id}`, lead);
+  return lead;
+}
+
 // Summary email to Fabian via the hidden "text-lead" form (Netlify emails form
 // submissions to the inbox; the CRM intake ignores this form, so no duplicate lead).
 async function emailSummary(fields) {
@@ -110,4 +126,4 @@ async function handle({ url, params, signature, store }) {
   return { status: 200, body: `<?xml version="1.0" encoding="UTF-8"?><Response>${msgs.join('')}</Response>` };
 }
 
-module.exports = { handle, converse, validSignature, logText };
+module.exports = { logCall, handle, converse, validSignature, logText };
