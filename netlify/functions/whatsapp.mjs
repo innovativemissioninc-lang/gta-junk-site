@@ -49,6 +49,17 @@ async function sendWhatsApp(phoneId, to, text) {
   return res.ok;
 }
 
+// Meta re-sends a webhook when we are slow or fail. Each message id is claimed once, so a
+// customer never gets two replies to one message. A failed message is released for the retry.
+async function claim(store, id) {
+  if (!id) return true;
+  const key = `wa-seen/${String(id).replace(/[^\w.=-]/g, '_')}`;
+  if (await store.get(key)) return false;
+  await store.set(key, new Date().toISOString());
+  return true;
+}
+const release = (store, id) => (id ? store.delete(`wa-seen/${String(id).replace(/[^\w.=-]/g, '_')}`).catch(() => {}) : null);
+
 const textOf = (m) => {
   if (m.type === 'text') return (m.text && m.text.body) || '';
   if (m.type === 'button') return (m.button && m.button.text) || '';
@@ -79,6 +90,8 @@ export async function handleChange(value, store, settings) {
   }
 
   for (const m of value.messages || []) {
+    if (!await claim(store, m.id)) { out.push('duplicate'); continue; }
+    try {
     const from = '+' + String(m.from || '').replace(/\D/g, '');
     const isFabian = from.replace(/\D/g, '').slice(-10) === FABIAN;
     const text = textOf(m).slice(0, 1500);
@@ -96,6 +109,7 @@ export async function handleChange(value, store, settings) {
     const { reply, lead } = await smsIn.converse(store, settings, { from, text, line: 'WhatsApp', biz });
     if (reply) await sendWhatsApp(phoneId, String(m.from), reply);
     out.push(`ai ${lead.id}${reply ? ' replied' : ' quiet'}`);
+    } catch (e) { await release(store, m.id); throw e; }
   }
   return out;
 }
@@ -113,13 +127,13 @@ export default async (req) => {
   const store = getStore({ name: 'crm', consistency: 'strong' });
   const settings = await docs.getSettings(store);
   const body = JSON.parse(raw || '{}');
-  const out = [];
+  const out = []; let failed = false;
   for (const entry of body.entry || []) for (const ch of entry.changes || []) {
     if (!['messages', 'smb_message_echoes'].includes(ch.field)) continue;
-    try { out.push(...await handleChange(ch.value || {}, store, settings)); } catch (e) { console.error('whatsapp', e && e.message); out.push('error'); }
+    try { out.push(...await handleChange(ch.value || {}, store, settings)); } catch (e) { console.error('whatsapp', e && e.message); out.push('error'); failed = true; }
   }
   console.log('whatsapp', out.join(', '));
-  return new Response('ok');
+  return failed ? new Response('retry', { status: 500 }) : new Response('ok');
 };
 
 export const config = { path: '/api/whatsapp' };

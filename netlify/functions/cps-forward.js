@@ -95,7 +95,7 @@ exports.handler = async (event) => {
       if (blobs.connectLambda) blobs.connectLambda(event);
       const store = blobs.getStore({ name: 'crm', consistency: 'strong' });
       await Promise.race([
-        smsIn.logCall(store, { from: params.From, line: 'CPS (365) 517-6300', biz: 'cps', source: 'CPS call (365 line: Facebook call ads)' }),
+        smsIn.logCall(store, { from: params.From, line: 'CPS (365) 517-6300', biz: 'cps', source: 'CPS call to 365 (likely Facebook ad)' }),
         new Promise((r) => setTimeout(r, 4000)),
       ]);
     } catch (e) { console.error('cps-forward call log', e && e.message); }

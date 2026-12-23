@@ -27,6 +27,8 @@ const SOURCES = {
   'partner-referral': 'Partner referral'
 };
 
+const ONTARIO = new Set(['416', '647', '437', '942', '905', '289', '365', '742', '519', '226', '548', '382', '705', '249', '683', '613', '343', '753', '807']);
+
 function pick(d, ...keys) {
   for (const k of keys) if (d[k] && String(d[k]).trim() && !/^\(not given\)$/i.test(String(d[k]).trim())) return String(d[k]).trim();
   return '';
@@ -83,6 +85,13 @@ exports.handle = async (body, store) => {
 
     const source = SOURCES[form];
     if (!source) return { statusCode: 200, body: `ignored form ${form}` };
+
+    // Robocalls: someone outside Ontario who hung up on the AI without a word is not a lead.
+    // The email alert still arrives. A local hang-up stays: that may be a customer to call back.
+    if (form === 'phone-lead' && /^Caller hung up without speaking/i.test(pick(d, 'summary'))) {
+      const area = digits(pick(d, 'phone', 'caller_id')).slice(-10).slice(0, 3);
+      if (!ONTARIO.has(area)) return { statusCode: 200, body: 'silent out-of-area call, no lead' };
+    }
 
     const links = [];
     if (d.conversation) links.push(d.conversation);
