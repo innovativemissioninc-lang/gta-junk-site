@@ -13,6 +13,7 @@ const docs = require('./crm-docs');
 const { runAssistant } = require('./crm-assistant');
 const walkthrough = require('./crm-walkthrough');
 const cards = require('./crm-cards');
+const shots = require('./crm-shots');
 const gcal = require('./crm-gcal');
 const playbook = require('../../crm/playbook.js');
 const CHECK_KEYS = new Set([...playbook.STEPS.map((x) => x[0]), 'photosAsked', 'depositAsked', 'followup1', 'followup2', 'followup3', 'payReminders', 'optOut']);
@@ -303,6 +304,10 @@ exports.handle = async (event, store) => {
       return json(200, { partner: p });
     }
 
+    if (a === 'scanLead') {
+      const r = await shots.readShots(body.images);
+      return json(r.error ? 400 : 200, r);
+    }
     if (a === 'scanCard') {
       const r = await cards.readCard(body.images);
       if (r.error) return json(400, { error: r.error });

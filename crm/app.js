@@ -125,7 +125,8 @@
         <div class="stat" data-go="#/calendar"><b>${jobsT.length}</b><span>Jobs today</span></div>
         <div class="stat"><b>${money(revenue) || '$0'}</b><span>Done this month (${won.length})</span></div>
       </div>
-      <button class="btn full" data-go="#/walk" data-newwalk style="margin-bottom:6px">🎥 New video estimate</button>
+      <button class="btn full" data-go="#/shot" data-newshot style="margin-bottom:6px">📸 Add lead from screenshot</button>
+      <button class="btn full ghost" data-go="#/walk" data-newwalk style="margin-bottom:6px">🎥 New video estimate</button>
       ${(() => { const ts = allTasks(); S.tasks = ts; return ts.length ? `<h2>To do now (${ts.length})</h2><div class="list">${ts.slice(0, 25).map(taskCard).join('')}</div>` : '<div class="empty">Nothing waiting. Every customer is up to date ✓</div>'; })()}
       ${sec('Jobs today', jobsT, leadCard)}
       ${sec('Jobs tomorrow', jobsTm, leadCard)}
@@ -145,6 +146,7 @@
       return true;
     });
     shell('Leads', `
+      <button class="btn full ghost" data-go="#/shot" data-newshot style="margin-bottom:8px">📸 Add lead from screenshot</button>
       <input class="search" id="q" placeholder="Search name, phone, town, job" value="${esc(S.q)}">
       <div class="chips">${[['', 'Both businesses'], ['gtj', 'GTA Junk'], ['cps', 'CPS']].map(([v, t]) => `<button class="chip ${(S.biz || '') === v ? 'on' : ''}" data-biz="${v}">${t}</button>`).join('')}</div>
       <div class="chips">${filters.map((f) => `<button class="chip ${S.filter === f ? 'on' : ''}" data-filter="${f}">${f}${f === 'New' ? ' (' + S.leads.filter((l) => l.status === 'New').length + ')' : ''}</button>`).join('')}</div>
@@ -470,7 +472,7 @@
     const tpl = (key, label) => `<a class="btn ghost" href="${smsHref(l.phone, T[key](l))}" data-tpl="${key}">${label}</a>`;
     const f = (name, label, type = 'text', extra = '') => `<label class="f">${label}</label><input class="in" name="${name}" type="${type}" value="${esc(l[name] || '')}" ${extra}>`;
     shell(isNew ? 'New lead' : l.name, `
-      ${isNew ? '' : `
+      ${isNew ? '<button class="btn full ghost" data-go="#/shot" data-newshot style="margin-bottom:8px">📸 Fill this in from a screenshot</button>' : `
       <div class="actions">
         <a class="act ${ph ? '' : 'dis'}" href="tel:${ph}"><span class="ic">📞</span>Call</a>
         <a class="act ${ph ? '' : 'dis'}" href="${smsHref(l.phone, '')}"><span class="ic">💬</span>Text</a>
@@ -655,6 +657,102 @@
       } catch (err) { toast(err.message); sv.disabled = false; }
     };
   }
+
+  // ---------- lead from screenshots ----------
+  // Text must stay readable, so the width is kept and long screenshots are cut into pieces.
+  async function shotPieces(file) {
+    const img = new Image(); const url = URL.createObjectURL(file); img.src = url;
+    try { await once(img, 'load'); } catch (e) { URL.revokeObjectURL(url); throw new Error('That file is not a picture this phone can open.'); }
+    const cut = (sy, sh, k, q) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(sh * k)); const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, sy, img.naturalWidth, sh, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', q); };
+    const W = img.naturalWidth, H = img.naturalHeight, k = Math.min(1, (W > H ? 1500 : 1000) / W), step = Math.round(1450 / k), lap = Math.round(80 / k), pieces = [];
+    for (let y = 0; y < H; y += step - lap) { pieces.push(cut(y, Math.min(step, H - y), k, 0.78)); if (y + step >= H) break; }
+    const keep = cut(0, H, Math.min(1, 1800 / Math.max(W, H)), 0.7);
+    URL.revokeObjectURL(url); return { pieces, keep };
+  }
+  function viewShot() {
+    const C = S.shot || (S.shot = { files: [], lead: null, busy: '', biz: '' });
+    const c = C.lead;
+    const fld = (k, label, type = 'text', extra = '') => `<label class="f">${label}</label><input class="in" data-sf="${k}" type="${type}" value="${esc((c || {})[k] || '')}" ${extra}>`;
+    const hits = c && c.biz ? S.leads.filter((x) => (x.biz === 'cps' ? 'cps' : 'gtj') === c.biz && ((digits(c.phone).length === 10 && digits(x.phone) === digits(c.phone)) || (c.email && x.email && x.email.toLowerCase() === c.email.toLowerCase()))) : [];
+    const same = hits.find(isOpen) || null, past = same ? null : hits[0] || null; // a finished customer coming back is a new lead
+    const missing = c ? [!c.phone && !c.email && 'a phone number or email', !c.name && 'a name', !c.job && 'the job'].filter(Boolean) : [];
+    shell('Lead from screenshot', `
+      <div class="btns"><label class="btn ${c ? 'ghost' : 'dark'}">📸 ${C.files.length ? 'Add another screenshot' : 'Choose screenshots'}<input type="file" accept="image/*" multiple id="sfile" hidden></label></div>
+      <div class="muted small" style="margin-top:8px">${C.files.length ? 'All of these are read as one customer.' : 'Pick one or more screenshots of the same customer: texts, Messenger, WhatsApp, Marketplace or email. On a computer you can also paste one.'}</div>
+      ${C.files.length ? `<div class="thumbs">${C.files.map((s, i) => `<div class="pth" style="background-image:url(${s.keep});background-size:cover;background-position:top"><button class="shot-x" data-sdel="${i}" aria-label="Remove screenshot ${i + 1}">✕</button></div>`).join('')}</div>` : ''}
+      ${C.busy ? `<div class="card muted" role="status">${esc(C.busy)}</div>` : ''}
+      ${c && !C.busy ? `<h2>Check the details</h2>
+        ${c.confidence === 'low' || c.warning ? `<div class="card overdue small">${esc(c.warning || 'This one was hard to read. Check every field.')}</div>` : ''}
+        ${same ? `<div class="card"><div class="title" style="white-space:normal">${esc(same.name)} is already in the CRM</div><div class="muted small">${esc([same.phone, same.job, same.status].filter(Boolean).join(' · '))}</div></div>` : past ? `<div class="card muted small">Past lead: ${esc([past.name, past.job, past.status].filter(Boolean).join(' · '))}. This will be saved as a new one.</div>` : ''}
+        <label class="f">Business</label><select class="in" data-sf="biz"><option value="" ${c.biz ? '' : 'selected'}>Choose the business</option><option value="gtj" ${c.biz === 'gtj' ? 'selected' : ''}>GTA Junk</option><option value="cps" ${c.biz === 'cps' ? 'selected' : ''}>CPS Hot Tub Movers</option></select>
+        ${fld('name', 'Name')}
+        <div class="two"><div>${fld('phone', 'Phone', 'tel')}</div><div>${fld('email', 'Email', 'email')}</div></div>
+        ${fld('address', 'Address')}
+        <div class="two"><div>${fld('town', 'Town')}</div><div>${fld('job', 'Job')}</div></div>
+        <label class="f">Details</label><textarea class="in" rows="5" data-sf="details">${esc(c.details)}</textarea>
+        ${fld('timing', 'When they want it')}
+        <label class="f">Status</label><select class="in" data-sf="status">${['New', 'Contacted', 'Quoted', 'Booked'].map((x) => `<option ${c.status === x ? 'selected' : ''}>${x}</option>`).join('')}</select>
+        <div class="two"><div>${fld('jobDate', 'Job date', 'date')}</div><div>${fld('jobTime', 'Job time', 'time')}</div></div>
+        <div class="two"><div>${fld('quote', 'Quote ($)', 'text', 'inputmode="decimal"')}</div><div>${fld('source', 'Source')}</div></div>
+        ${missing.length ? `<div class="muted small" style="margin-top:8px">Not in the screenshot: ${missing.join(', ')}.</div>` : ''}
+        <div class="btns">${same ? `<button class="btn full" id="sadd">Add to ${esc(same.name)}</button><button class="btn full ghost" id="ssave">Save as a new lead</button>` : '<button class="btn full" id="ssave">Save lead</button>'}</div>
+        <div class="muted small" style="margin-top:6px">Nothing is saved until you tap the button, and nothing is sent to the customer.</div>` : ''}
+    `, { tab: 'leads', back: true });
+    const show = () => { if ((location.hash || '').startsWith('#/shot') && S.shot === C) viewShot(); };
+    const read = async () => {
+      if (!C.files.length) { C.lead = null; return show(); }
+      const all = C.files.flatMap((x) => x.pieces), pieces = []; let size = 0;
+      for (const p of all) { if (pieces.length >= 8 || size + p.length > 5000000) break; pieces.push(p); size += p.length; } // server limit
+      C.busy = 'Reading the screenshot…'; show();
+      try { const r = await api('scanLead', { images: pieces }); C.lead = r.lead; if (pieces.length < all.length) C.lead.warning = 'Only the first part was read, because the screenshots are very long. ' + (C.lead.warning || ''); }
+      catch (err) { toast(err.message); if (!C.lead) C.lead = { biz: '', status: 'New', details: '', confidence: 'low', warning: 'The screenshot could not be read. Type the details in, or remove it and try again.' }; }
+      C.busy = ''; show();
+    };
+    const add = async (list) => {
+      list = [...list].filter((x) => /^image\//.test(x.type)).slice(0, 6 - C.files.length);
+      if (!list.length) return toast(C.files.length >= 6 ? 'Six screenshots is the limit' : 'Choose a picture');
+      C.busy = 'Opening…'; show();
+      for (const x of list) { try { C.files.push(await shotPieces(x)); } catch (e) { toast(e.message); } }
+      C.busy = ''; read();
+    };
+    const inp = document.getElementById('sfile'); if (inp) { inp.disabled = !!C.busy; inp.onchange = () => add(inp.files); }
+    S.shotPaste = (e) => { const fs = [...((e.clipboardData || {}).files || [])]; if (fs.length && !C.busy) { e.preventDefault(); add(fs); } };
+    $app.querySelectorAll('[data-sdel]').forEach((b) => b.onclick = () => { if (C.busy) return; C.files.splice(+b.dataset.sdel, 1); read(); });
+    $app.querySelectorAll('[data-sf]').forEach((i) => { i.oninput = () => { c[i.dataset.sf] = i.value; }; i.onchange = () => { c[i.dataset.sf] = i.value; if (['biz', 'phone', 'email'].includes(i.dataset.sf)) show(); }; });
+    const save = async (into) => {
+      if (!c.biz) return toast('Choose the business first');
+      if (!c.name && !c.phone && !c.email) return toast('Add a name or phone number first');
+      if (c.status === 'Booked' && !c.jobDate) return toast('Add the job date first');
+      $app.querySelectorAll('#ssave,#sadd').forEach((b) => { b.disabled = true; });
+      const src = c.source ? c.source + ' (screenshot)' : 'Screenshot';
+      try {
+        let id;
+        if (into) {
+          // Existing customer: fill blanks only; everything read goes in a note.
+          const fill = { id: into.id };
+          for (const k of ['email', 'address', 'town', 'job', 'details', 'timing']) if (!into[k] && c[k]) fill[k] = c[k];
+          if (/^\(no name\)$/.test(into.name || '') && c.name) fill.name = c.name;
+          if (c.status === 'Booked' && c.jobDate && confirm(`Book ${into.name} for ${fmtDay(c.jobDate)}${c.jobTime ? ' at ' + c.jobTime : ''}?`)) Object.assign(fill, { status: 'Booked', jobDate: c.jobDate, jobTime: c.jobTime || '' });
+          upsert(S.leads, (await api('saveLead', { lead: fill })).lead); id = into.id;
+        } else {
+          const f = {}; for (const k of ['biz', 'name', 'phone', 'email', 'address', 'town', 'job', 'details', 'timing', 'status', 'jobDate', 'jobTime', 'quote']) f[k] = c[k] || '';
+          f.name = f.name || '(no name)'; f.source = src;
+          const r = await api('saveLead', { lead: f }); upsert(S.leads, r.lead); id = r.lead.id;
+        }
+        S.shot = null;
+        // The lead is safe now; the note and pictures are extras, so a failure here only warns.
+        let lost = 0;
+        const facts = [['Job', c.job], ['Details', c.details], ['When', c.timing], ['Address', [c.address, c.town].filter(Boolean).join(', ')], ['Price', c.quote && '$' + c.quote]].filter((x) => x[1]).map((x) => `${x[0]}: ${x[1]}`).join('\n');
+        try { upsert(S.leads, (await api('note', { id, text: `From ${src}.${into && facts ? '\n' + facts : ''}` })).record); } catch (e) { lost++; }
+        for (const x of C.files) { try { upsert(S.leads, (await api('addPhoto', { leadId: id, kind: 'other', data: x.keep })).lead); } catch (e) { lost++; } }
+        toast(lost ? 'Saved, but a screenshot could not be attached' : into ? 'Added ✓' : 'Lead saved ✓');
+        go('#/lead/' + id, true);
+      } catch (err) { toast(err.message); $app.querySelectorAll('#ssave,#sadd').forEach((b) => { b.disabled = false; }); }
+    };
+    const sv = document.getElementById('ssave'); if (sv) sv.onclick = () => save(null);
+    const ad = document.getElementById('sadd'); if (ad) ad.onclick = () => save(same);
+  }
+  document.addEventListener('paste', (e) => { if ((location.hash || '').startsWith('#/shot') && S.shotPaste) S.shotPaste(e); });
 
   function viewPartners() {
     const q = S.pq.toLowerCase();
@@ -855,6 +953,7 @@
     if (view === 'partners') return viewPartners();
     if (view === 'partner') return viewPartner(id);
     if (view === 'scan') return viewScan();
+    if (view === 'shot') return viewShot();
     if (view === 'more') return viewMore();
     return viewToday();
   }
@@ -865,7 +964,7 @@
   }
   window.addEventListener('hashchange', render);
   document.addEventListener('click', (e) => {
-    const g = e.target.closest('[data-go]'); if (g) { e.preventDefault(); if (g.hasAttribute('data-newwalk')) S.walk = null; return go(g.dataset.go); }
+    const g = e.target.closest('[data-go]'); if (g) { e.preventDefault(); if (g.hasAttribute('data-newwalk')) S.walk = null; if (g.hasAttribute('data-newshot')) S.shot = null; return go(g.dataset.go); }
     if (e.target.closest('[data-back]')) return history.length > 1 ? history.back() : go('#/today');
     const bz = e.target.closest('[data-biz]'); if (bz) { S.biz = bz.dataset.biz; return viewLeads(); }
     const fl = e.target.closest('[data-filter]'); if (fl) { S.filter = fl.dataset.filter; return location.hash === '#/leads' ? viewLeads() : go('#/leads'); }
