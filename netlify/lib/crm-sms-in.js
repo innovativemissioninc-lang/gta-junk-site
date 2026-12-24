@@ -24,21 +24,29 @@ function validSignature(url, params, sig) {
 }
 const xmlEsc = (s) => String(s || '').replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' }[c]));
 
+// The lead for this customer: by WhatsApp ID, then phone, then WhatsApp username (saved from an
+// old chat, before we knew the ID). A customer without a phone number never matches a lead without one.
+function matchLead(leads, { from, wa, biz = 'gtj' }) {
+  const d = digits(from), mine = leads.filter((l) => bizOf(l) === biz).sort((a, b) => (b.updated || b.created).localeCompare(a.updated || a.created));
+  const u = String((wa && wa.username) || '').toLowerCase();
+  return (wa && wa.uid && mine.find((l) => l.wa && l.wa.uid === wa.uid))
+    || (d.length >= 8 && mine.find((l) => digits(l.phone) === d))
+    || (u && mine.find((l) => !(l.wa && l.wa.uid) && String(l.waUser || '').toLowerCase() === u)) || null;
+}
+const findWaLead = async (store, who) => matchLead(await listRecords(store, 'lead/'), who);
+
 // Log one customer text on the matching lead (or a new lead). Returns the lead.
 // biz: 'gtj' (default) or 'cps'. A text only lands on a lead of the same business.
 async function logText(store, { from, text, media = [], line = '', biz = 'gtj', photos = [], wa = null }) {
   const now = new Date().toISOString();
-  const d = digits(from);
-
-  const leads = await listRecords(store, 'lead/');
-  let lead = leads.filter((l) => digits(l.phone) === d && bizOf(l) === biz).sort((a, b) => (b.updated || b.created).localeCompare(a.updated || a.created))[0];
+  let lead = matchLead(await listRecords(store, 'lead/'), { from, wa, biz });
   if (!lead) {
-    lead = { id: newId('L'), ...(biz === 'cps' ? { biz: 'cps' } : {}), created: now, status: 'New', source: biz === 'cps' ? 'CPS text message' : 'Text message', name: prettyPhone(from), phone: prettyPhone(from), notes: [], links: [], checks: {} };
+    lead = { id: newId('L'), ...(biz === 'cps' ? { biz: 'cps' } : {}), created: now, status: 'New', source: biz === 'cps' ? 'CPS text message' : 'Text message', name: prettyPhone(from) || (wa && (wa.name || (wa.username && '@' + wa.username))) || '(no name)', phone: prettyPhone(from), notes: [], links: [], checks: {} };
   }
   lead.notes = [{ at: now, by: 'Customer (text' + (line ? ' to ' + line : '') + ')', text: text + (media.length ? `\n[${media.length} photo${media.length > 1 ? 's' : ''}]` : ''), in: true }, ...(lead.notes || [])];
   if (media.length) lead.links = [...(lead.links || []), ...media].slice(-20);
   if (photos.length) lead.photos = [...(lead.photos || []), ...photos].slice(-60);
-  if (wa) lead.wa = wa;
+  if (wa) { const { name, ...chat } = wa; lead.wa = { ...(lead.wa || {}), ...chat }; if (wa.username) lead.waUser = wa.username; }
   lead.unread = true; lead.unreadReply = true; lead.updated = now;
   if (/^\s*(stop|unsubscribe|cancel|end|quit)\s*$/i.test(text)) { lead.checks = { ...(lead.checks || {}), optOut: now.slice(0, 10) }; lead.unreadReply = false; }
   await store.setJSON(`lead/${lead.id}`, lead);
@@ -109,7 +117,7 @@ async function converse(store, settings, { from, text, media = [], line = '', bi
   const ownerBefore = ownerMsgs(lead);
   let aiRan = false;
   let reply = '', aiDone = false, aiFallback = false, aiExtra = {};
-  if (!optedOut && d.length >= 10 && !alreadyBooked && (withFabian || (!handedOver && !smsAi.ownerActive(lead)))) {
+  if (!optedOut && (d.length >= 10 || (wa && wa.uid)) && !alreadyBooked && (withFabian || (!handedOver && !smsAi.ownerActive(lead)))) {
     aiRan = true;
     // Wait for both before reading the lead again, so nothing Fabian types meanwhile is overwritten.
     const [ai] = await Promise.all([smsAi.aiReply(lead, withFabian ? smsAi.WITH_FABIAN : booksJobs ? booking.promptFor() : '', withFabian), dealRead]);
@@ -155,7 +163,7 @@ async function converse(store, settings, { from, text, media = [], line = '', bi
     const photos = (lead.links || []).length + (lead.photos || []).filter((p) => p.kind === 'customer' || p.kind === 'video').length;
     summary = [aiFallback ? `${tag} TEXT (AI offline, reply yourself)` : `${tag} ${booked && booked.booked ? 'JOB BOOKED' : 'TEXT LEAD READY'}`,
       `Name: ${lead.name && lead.name !== lead.phone ? lead.name : 'not given'}`,
-      `Phone: ${prettyPhone(from)}`,
+      `Phone: ${prettyPhone(from) || lead.phone || 'hidden, reply on WhatsApp from the CRM'}`,
       line ? `Texted: ${line}` : '',
       lead.town ? `Town: ${lead.town}` : '',
       lead.job ? `Job: ${lead.job}` : (aiFallback ? `Said: "${text}"` : ''),
@@ -190,4 +198,4 @@ async function handle({ url, params, signature, store }) {
   return { status: 200, body: `<?xml version="1.0" encoding="UTF-8"?><Response>${msgs.join('')}</Response>` };
 }
 
-module.exports = { logCall, logCallResult, handle, converse, validSignature, logText };
+module.exports = { findWaLead, logCall, logCallResult, handle, converse, validSignature, logText };

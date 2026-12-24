@@ -13,6 +13,10 @@ const mimeOfKey = (key) => MIME[String(key).split('.').pop()] || 'image/jpeg';
 const TRANSIENT = [1, 2, 131000, 131016, 133004];
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Customers with a WhatsApp username can hide their number. Meta then gives an ID like
+// "CA.1349...", which is written to with "recipient" instead of "to".
+const address = (to) => (/^\d+$/.test(String(to)) ? { to } : { recipient_type: 'individual', recipient: to });
+
 // Retries twice when Meta itself is having a short outage.
 async function send(phoneId, to, text) {
   let r;
@@ -30,7 +34,7 @@ async function sendOnce(phoneId, to, text) {
     const res = await fetch(`${GRAPH}/${encodeURIComponent(phoneId)}/messages`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${process.env.WA_TOKEN}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'text', text: { body: String(text).slice(0, 4000) } })
+      body: JSON.stringify({ messaging_product: 'whatsapp', ...address(to), type: 'text', text: { body: String(text).slice(0, 4000) } })
     });
     if (res.ok) return { ok: true };
     const raw = await res.text();

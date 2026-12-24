@@ -290,6 +290,25 @@ exports.handle = async (event, store) => {
       await store.setJSON(`lead/${lead.id}`, lead);
       return json(200, { lead, calendar: cal.action });
     }
+    // Copy an older WhatsApp chat (from the phone app) onto its lead, so the AI and Fabian see what was said.
+    if (a === 'importChat') {
+      if (me.role !== 'owner') return json(403, { error: 'Only the owner can import chats.' });
+      const key = `lead/${clean(body.leadId, 60)}`;
+      const l = await store.get(key, { type: 'json' });
+      if (!l) return json(404, { error: 'Lead not found' });
+      const have = new Set((l.notes || []).map((n) => n.at + n.text));
+      const add = (Array.isArray(body.messages) ? body.messages : []).slice(0, 80).map((m) => {
+        const t = clean(m.text, 1500), at = new Date(m.at);
+        if (!t || isNaN(at) || at > new Date()) return null;
+        return m.from === 'me' ? { at: at.toISOString(), by: `${me.name} (WhatsApp app)`, text: `Texted from WhatsApp app: "${t}"`, out: true } : { at: at.toISOString(), by: 'Customer (WhatsApp app)', text: t, in: true };
+      }).filter((n) => n && !have.has(n.at + n.text));
+      // Newest first, and messages from the same minute keep the order they were given in.
+      l.notes = [...(l.notes || []), ...add.reverse()].sort((x, y) => y.at.localeCompare(x.at));
+      if (body.waUser) l.waUser = clean(body.waUser, 60).replace(/^@/, '');
+      l.waOld = true;
+      await store.setJSON(key, l);
+      return json(200, { lead: l, added: add.length });
+    }
     if (a === 'note') {
       const key = `${body.kind === 'partner' ? 'partner' : 'lead'}/${body.id}`;
       const rec = await store.get(key, { type: 'json' });

@@ -52,6 +52,9 @@ async function claim(store, id) {
 }
 const release = (store, id) => (id ? store.delete(`wa-seen/${String(id).replace(/[^\w.=-]/g, '_')}`).catch(() => {}) : null);
 
+// "+16475550001", or '' when it is not a phone number (Meta's user IDs look like "CA.1349...").
+const phoneOf = (v) => (/^\+?\d{8,15}$/.test(String(v || '')) ? '+' + String(v).replace(/\D/g, '') : '');
+
 const textOf = (m) => {
   if (m.type === 'text') return (m.text && m.text.body) || '';
   if (m.type === 'button') return (m.button && m.button.text) || '';
@@ -71,8 +74,7 @@ export async function handleChange(value, store, settings) {
 
   // Fabian replied himself in the WhatsApp Business app: log it, which pauses the AI in that chat.
   for (const e of value.message_echoes || []) {
-    const to = '+' + String(e.to || '').replace(/\D/g, '');
-    const lead = await lib.findRecentByPhone(store, to, '', biz);
+    const lead = await smsIn.findWaLead(store, { from: phoneOf(e.to), wa: { uid: e.to_user_id || '' }, biz });
     if (!lead) continue;
     const now = new Date().toISOString();
     lead.notes = [{ at: now, by: 'Fabian (WhatsApp app)', text: `Texted from WhatsApp app: ${textOf(e).slice(0, 500)}` }, ...(lead.notes || [])];
@@ -84,14 +86,20 @@ export async function handleChange(value, store, settings) {
   for (const m of value.messages || []) {
     if (!await claim(store, m.id)) { out.push('duplicate'); continue; }
     try {
-    const from = '+' + String(m.from || '').replace(/\D/g, '');
+    // The phone number is missing when the customer uses a WhatsApp username: then Meta's ID identifies them.
+    const c = (value.contacts || []).find((x) => (m.from_user_id && x.user_id === m.from_user_id) || (m.from && x.wa_id === m.from)) || (value.contacts || [])[0] || {};
+    const from = phoneOf(m.from) || phoneOf(c.wa_id);
+    const uid = m.from_user_id || c.user_id || (m.from && !phoneOf(m.from) ? String(m.from) : '');
+    const chatId = from ? from.slice(1) : uid;
+    if (!chatId) { out.push('no sender'); continue; }
+    const profile = c.profile || {};
     const isFabian = from.replace(/\D/g, '').slice(-10) === FABIAN;
     const text = textOf(m).slice(0, 1500);
     // Remember which WhatsApp chat this is, so Fabian can answer it from the CRM.
-    const wa = { phoneId, id: String(m.from), last: new Date().toISOString() };
+    const wa = { phoneId, id: chatId, last: new Date().toISOString(), ...(uid ? { uid } : {}), ...(profile.username ? { username: String(profile.username).replace(/^@/, '').slice(0, 60) } : {}), ...(profile.name ? { name: String(profile.name).slice(0, 60) } : {}) };
     const media1 = await waLib.saveMedia(store, m);
     const photos = media1 ? [media1] : [];
-    const before = await lib.findRecentByPhone(store, from, '', biz);
+    const before = await smsIn.findWaLead(store, { from, wa, biz });
     const answer = (mode === 'on' && !isFabian) || (mode === 'test' && isFabian);
     if (!answer) {
       // Off, or a real customer while in test mode: log it on the lead only. Fabian answers in the app.
@@ -104,7 +112,7 @@ export async function handleChange(value, store, settings) {
       continue;
     }
     const { reply, lead, alerted } = await smsIn.converse(store, settings, { from, text, line: 'WhatsApp', biz, photos, wa });
-    const sent = reply ? await waLib.send(phoneId, String(m.from), reply) : { ok: false };
+    const sent = reply ? await waLib.send(phoneId, chatId, reply) : { ok: false };
     // Never let a blocked reply look delivered: say so on the lead, with Meta's reason.
     if (reply && !sent.ok) {
       const l = await store.get(`lead/${lead.id}`, { type: 'json' });
