@@ -56,6 +56,20 @@ async function logCall(store, { from, line = '', biz = 'cps', source = 'CPS phon
   return lead;
 }
 
+// How the forwarded call ended, added to the lead that logCall just made. Never makes a lead.
+async function logCallResult(store, { from, biz = 'cps', text }) {
+  const d = digits(from);
+  if (d.length < 10) return null;
+  const leads = await listRecords(store, 'lead/');
+  const lead = leads.filter((l) => digits(l.phone) === d && bizOf(l) === biz).sort((a, b) => (b.updated || b.created).localeCompare(a.updated || a.created))[0];
+  if (!lead) return null;
+  const now = new Date().toISOString();
+  lead.notes = [{ at: now, by: 'Phone call', text }, ...(lead.notes || [])];
+  lead.updated = now;
+  await store.setJSON(`lead/${lead.id}`, lead);
+  return lead;
+}
+
 // Summary email to Fabian via the hidden "text-lead" form (Netlify emails form
 // submissions to the inbox; the CRM intake ignores this form, so no duplicate lead).
 async function emailSummary(fields) {
@@ -126,4 +140,4 @@ async function handle({ url, params, signature, store }) {
   return { status: 200, body: `<?xml version="1.0" encoding="UTF-8"?><Response>${msgs.join('')}</Response>` };
 }
 
-module.exports = { logCall, handle, converse, validSignature, logText };
+module.exports = { logCall, logCallResult, handle, converse, validSignature, logText };

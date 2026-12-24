@@ -12,10 +12,12 @@ const { getSettings } = require('../lib/crm-docs.js');
 // CRM milestone 1 (Dec 2026): every CPS text is also logged on a CPS lead in
 // the shared CRM. A CRM problem never stops the forward to Fabian: any error
 // is logged and swallowed.
+// NOTE: this is a classic (event) function. Netlify Blobs has no "strong" reads here:
+// asking for them throws, which silently lost every call and text until Dec 23 2026.
 async function logToCrm(event, from, text, media) {
   try {
     if (blobs.connectLambda) blobs.connectLambda(event);
-    const store = blobs.getStore({ name: 'crm', consistency: 'strong' });
+    const store = blobs.getStore('crm');
     const settings = await getSettings(store);
     const d10 = (n) => String(n || '').replace(/\D/g, '').slice(-10);
     const isFabian = [settings.ownerMobile, FABIAN].map(d10).includes(d10(from));
@@ -87,18 +89,34 @@ exports.handler = async (event) => {
     return xml(`<Message to="${FABIAN}">${esc(text.slice(0, 1500))}</Message>${reply ? `<Message>${esc(reply)}</Message>` : ''}`);
   }
 
+  // The forwarded call ended: note on the lead whether Fabian's phone was answered.
+  if (params.DialCallStatus) {
+    const secs = Number(params.DialCallDuration || 0);
+    const result = params.DialCallStatus === 'completed'
+      ? `Call connected for ${Math.floor(secs / 60)}m ${secs % 60}s (you or your voicemail/AI picked up)`
+      : params.DialCallStatus === 'canceled' ? 'Caller hung up while your phone was ringing'
+      : `Call did not connect (${params.DialCallStatus})`;
+    console.log('cps-forward result:', params.DialCallStatus, secs + 's');
+    try {
+      if (blobs.connectLambda) blobs.connectLambda(event);
+      await smsIn.logCallResult(blobs.getStore('crm'), { from: params.From, biz: 'cps', text: result });
+    } catch (e) { console.error('cps-forward result', e && e.message); }
+    return xml('');
+  }
+
   // Voice call: log it on a CPS lead (the 365 number is on the CPS Facebook call
   // ads from Dec 22 2026), then ring Fabian; caller ID stays the customer's own.
   // Logging never blocks the call: errors are swallowed and time is capped.
   if (/^\+?\d{10,11}$/.test(String(params.From || '').replace(/[^\d+]/g, '')) && String(params.From).replace(/\D/g, '').slice(-10) !== FABIAN.slice(-10)) {
     try {
       if (blobs.connectLambda) blobs.connectLambda(event);
-      const store = blobs.getStore({ name: 'crm', consistency: 'strong' });
+      const store = blobs.getStore('crm');
       await Promise.race([
         smsIn.logCall(store, { from: params.From, line: 'CPS (365) 517-6300', biz: 'cps', source: 'CPS call to 365 (likely Facebook ad)' }),
         new Promise((r) => setTimeout(r, 4000)),
       ]);
     } catch (e) { console.error('cps-forward call log', e && e.message); }
   }
-  return xml(`<Dial timeout="30">${FABIAN}</Dial>`);
+  const back = 'https://' + event.headers.host + event.path + '?dial=1';
+  return xml(`<Dial timeout="30" action="${esc(back)}">${FABIAN}</Dial>`);
 };

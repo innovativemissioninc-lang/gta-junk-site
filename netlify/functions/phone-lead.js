@@ -40,7 +40,7 @@ const crmNotify = require('../lib/crm-notify.js');
 async function addCpsLead(event, lead) {
   try {
     if (blobs.connectLambda) blobs.connectLambda(event);
-    const store = blobs.getStore({ name: 'crm', consistency: 'strong' });
+    const store = blobs.getStore('crm'); // no "strong" reads in classic functions: they throw
     const res = await crmLib.addInboundLead(store, { ...lead, biz: 'cps' });
     await crmNotify.notifyOwner(store, res.id, { merged: res.merged, source: lead.source });
     return res.id;
