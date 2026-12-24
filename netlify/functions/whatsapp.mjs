@@ -103,7 +103,7 @@ export async function handleChange(value, store, settings) {
       }
       continue;
     }
-    const { reply, lead } = await smsIn.converse(store, settings, { from, text, line: 'WhatsApp', biz, photos, wa });
+    const { reply, lead, alerted } = await smsIn.converse(store, settings, { from, text, line: 'WhatsApp', biz, photos, wa });
     const sent = reply ? await waLib.send(phoneId, String(m.from), reply) : { ok: false };
     // Never let a blocked reply look delivered: say so on the lead, with Meta's reason.
     if (reply && !sent.ok) {
@@ -117,7 +117,7 @@ export async function handleChange(value, store, settings) {
     // The number is not on Fabian's phone, so tell him about new chats and any message the AI did not answer.
     if (!isFabian) {
       if (!before) await notify.notifyOwner(store, lead.id, { merged: false, source: 'WhatsApp' });
-      else if (!sent.ok) await notify.notifyMessage(store, lead.id, text);
+      else if (!sent.ok && !alerted) await notify.notifyMessage(store, lead.id, text);
     }
     out.push(`ai ${lead.id}${reply ? ' replied' : ' quiet'}`);
     } catch (e) { await release(store, m.id); throw e; }

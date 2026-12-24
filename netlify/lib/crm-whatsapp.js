@@ -9,7 +9,22 @@ const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'vi
 const MIME = Object.fromEntries(Object.entries(EXT).map(([m, e]) => [e, m]));
 const mimeOfKey = (key) => MIME[String(key).split('.').pop()] || 'image/jpeg';
 
+// Meta's "try again" errors: service unavailable, unknown error, rate or overload.
+const TRANSIENT = [1, 2, 131000, 131016, 133004];
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Retries twice when Meta itself is having a short outage.
 async function send(phoneId, to, text) {
+  let r;
+  for (const pause of [0, 1200, 2500]) {
+    if (pause) await wait(pause * (Number(process.env.WA_RETRY_SCALE) || 1));
+    r = await sendOnce(phoneId, to, text);
+    if (r.ok || !r.transient) return r;
+  }
+  return { ok: false, error: 'WhatsApp is having a short outage on Meta\'s side, so this was not sent. Wait a minute and try again.' };
+}
+
+async function sendOnce(phoneId, to, text) {
   if (!process.env.WA_TOKEN) return { ok: false, error: 'WhatsApp is not connected yet.' };
   try {
     const res = await fetch(`${GRAPH}/${encodeURIComponent(phoneId)}/messages`, {
@@ -20,8 +35,9 @@ async function send(phoneId, to, text) {
     if (res.ok) return { ok: true };
     const raw = await res.text();
     console.error('whatsapp send', res.status, raw.slice(0, 200));
-    let msg = ''; try { msg = JSON.parse(raw).error.message; } catch (e) {}
-    return { ok: false, error: `WhatsApp did not send it: ${msg || res.status}` };
+    let err = {}; try { err = JSON.parse(raw).error || {}; } catch (e) {}
+    const msg = err.message;
+    return { ok: false, transient: err.is_transient === true || TRANSIENT.includes(err.code), error: `WhatsApp did not send it: ${msg || res.status}` };
   } catch (e) { console.error('whatsapp send', e && e.message); return { ok: false, error: 'WhatsApp could not be reached. Try again.' }; }
 }
 

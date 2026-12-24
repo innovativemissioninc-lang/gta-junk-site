@@ -112,13 +112,30 @@ function ownerActive(lead) {
   return n && Date.now() - Date.parse(n.at) < PAUSE_MS;
 }
 
+// Fabian has written to this customer himself (any time in the last 14 days).
+const ownerWrote = (lead) => (lead.notes || []).some((x) => /^Texted from /.test(String(x.text || '')) && Date.now() - Date.parse(x.at) < 14 * 864e5);
+
+// WhatsApp only: Fabian is in the chat, or already has the details. The AI keeps helping without talking over him.
+const WITH_FABIAN = `
+
+FABIAN IS HANDLING THIS CUSTOMER NOW. These rules replace any rule above that conflicts with them.
+- Messages marked [Fabian texted] are from Fabian himself, the owner. Read them carefully. What he said about price, time or the job is final. Never repeat, change, question or contradict it, and never ask something he or the customer already answered.
+- Never write "[Fabian texted]" yourself and never speak as Fabian.
+- Give no prices of your own, not even published ones. If they ask about price or want to negotiate, say Fabian will answer them here.
+- If the customer accepts Fabian's price, day, time or visit: thank them, say you have passed it to Fabian, and set "confirmed" true. Never say the job is booked.
+- If they ask something you can answer from this chat, answer it in one short sentence. Otherwise say Fabian will reply here shortly. Do not say that twice in a row.
+- If nothing needs an answer ("ok", "thanks", a thumbs up), or the customer is plainly waiting on Fabian and was already told so, set "reply" to "".
+- "done" is false.
+Add this field to the JSON object: "confirmed":<true or false>`;
+
 // extra: more instructions for the prompt (booking mode). Empty = exactly the normal assistant.
-async function aiReply(lead, extra = '') {
+// quiet: an empty reply is allowed, and if the AI fails nothing is sent (Fabian is alerted instead of a canned opener mid-chat).
+async function aiReply(lead, extra = '', quiet = false) {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   const messages = history(lead);
   const cps = lead && lead.biz === 'cps';
   const FALLBACK = cps ? CPS_FALLBACK : GTJ_FALLBACK, SYSTEM = cps ? CPS_SYSTEM : GTJ_SYSTEM;
-  if (!apiKey || !messages.length) return { reply: FALLBACK, fallback: true };
+  if (!apiKey || !messages.length) return quiet ? { reply: '' } : { reply: FALLBACK, fallback: true };
   const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 9000);
   try {
     const res = await fetch('https://api.anthropic.com/v1/messages', {
@@ -132,12 +149,12 @@ async function aiReply(lead, extra = '') {
     const m = raw.match(/\{[\s\S]*\}/);
     const out = JSON.parse(m ? m[0] : raw);
     const reply = String(out.reply || '').trim().slice(0, 480);
-    if (!reply) throw new Error('empty reply');
+    if (!reply && !quiet) throw new Error('empty reply');
     return { ...out, reply };
   } catch (e) {
     console.error('sms-ai', e && e.message);
-    return { reply: FALLBACK, fallback: true };
+    return quiet ? { reply: '' } : { reply: FALLBACK, fallback: true };
   } finally { clearTimeout(timer); }
 }
 
-module.exports = { aiReply, ownerActive, FALLBACK: GTJ_FALLBACK, CPS_FALLBACK, CPS_SYSTEM, GTJ_SYSTEM };
+module.exports = { aiReply, ownerActive, ownerWrote, WITH_FABIAN, FALLBACK: GTJ_FALLBACK, CPS_FALLBACK, CPS_SYSTEM, GTJ_SYSTEM };

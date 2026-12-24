@@ -184,7 +184,7 @@ exports.handle = async (event, store) => {
       if (!r.ok) return json(502, { error: r.error });
       // Read again: the customer may have written while this was sending.
       const rec = await store.get(key, { type: 'json' });
-      // "Texted from ..." is what pauses the AI in this chat (see ownerActive).
+      // "Texted from ..." tells the AI that Fabian wrote this himself (see ownerWrote).
       rec.notes = [{ at: now, by: me.name, text: `Texted from WhatsApp: "${text}"`, out: true }, ...(rec.notes || [])];
       rec.updated = now; rec.unread = false; rec.unreadReply = false;
       rec.checks = rec.checks || {}; if (!rec.checks.replied) rec.checks.replied = now.slice(0, 10);

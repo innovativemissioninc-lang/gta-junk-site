@@ -95,14 +95,21 @@ async function converse(store, settings, { from, text, media = [], line = '', bi
   const optedOut = lead.checks && lead.checks.optOut;
   // The AI hands over once it has sent Fabian the summary (3 days), or while he is texting the customer from the CRM.
   const handedOver = lead.summarySent && Date.now() - Date.parse(lead.summarySent) < 3 * 864e5;
-  const booksJobs = biz === 'gtj' && settings.aiBooking === 'on';
+  // On WhatsApp the AI does not go silent (Fabian, Dec 24): it reads what he wrote and keeps helping around it.
+  const aiBooks = biz === 'gtj' && settings.aiBooking === 'on';
+  const withFabian = line === 'WhatsApp' && !(aiBooks && lead.status === 'Booked') && !!(handedOver || smsAi.ownerWrote(lead));
+  const booksJobs = aiBooks && !withFabian;
   // Already booked: questions, moves and cancellations go to Fabian. The AI never changes a booking.
   const alreadyBooked = booksJobs && lead.status === 'Booked';
-  let booked = null;
+  let booked = null, confirmed = false;
   let reply = '', aiDone = false, aiFallback = false, aiExtra = {};
-  if (!optedOut && d.length >= 10 && !handedOver && !alreadyBooked && !smsAi.ownerActive(lead)) {
-    const ai = await smsAi.aiReply(lead, booksJobs ? booking.promptFor() : '');
-    reply = ai.reply; aiDone = ai.done === true; aiFallback = !!ai.fallback;
+  if (!optedOut && d.length >= 10 && !alreadyBooked && (withFabian || (!handedOver && !smsAi.ownerActive(lead)))) {
+    const ai = await smsAi.aiReply(lead, withFabian ? smsAi.WITH_FABIAN : booksJobs ? booking.promptFor() : '', withFabian);
+    // Fabian may have written while the AI was thinking: keep his message, and let his answer stand alone.
+    const fresh = await store.get(`lead/${lead.id}`, { type: 'json' });
+    const wroteNow = !!fresh && (fresh.notes || []).filter((n) => /^Texted from /.test(String(n.text || ''))).length > (lead.notes || []).filter((n) => /^Texted from /.test(String(n.text || ''))).length;
+    if (fresh) { lead.notes = fresh.notes; lead.photos = fresh.photos; lead.status = fresh.status; lead.checks = fresh.checks; }
+    reply = wroteNow ? '' : ai.reply; confirmed = withFabian && ai.confirmed === true; aiDone = !withFabian && ai.done === true; aiFallback = !!ai.fallback;
     aiExtra = { special: clean(ai.special || '', 120), access: clean(ai.access || '', 120) };
     if (ai.optout === true) lead.checks = { ...(lead.checks || {}), optOut: new Date().toISOString().slice(0, 10) };
     const now = new Date().toISOString();
@@ -111,11 +118,11 @@ async function converse(store, settings, { from, text, media = [], line = '', bi
     if (ai.town && !lead.town) lead.town = clean(ai.town, 60);
     if (ai.job) lead.job = clean(ai.job, 200);
     if (ai.timing) lead.timing = clean(ai.timing, 100);
-    if (booksJobs && !ai.fallback) {
+    if (booksJobs && !ai.fallback && !wroteNow) {
       booked = await booking.step(store, settings, lead, ai, smsAi.GTJ_SYSTEM);
       reply = booked.reply; aiDone = !!(booked.booked || booked.handoff);
     }
-    lead.notes = [{ at: now, by: ai.fallback ? 'Auto-reply (text)' : 'AI (text)', text: reply }, ...(lead.notes || [])];
+    if (reply) lead.notes = [{ at: now, by: ai.fallback ? 'Auto-reply (text)' : 'AI (text)', text: reply }, ...(lead.notes || [])];
     lead.updated = now;
   }
   // One summary to Fabian when the AI has the details (or right away if the AI is down).
@@ -142,7 +149,9 @@ async function converse(store, settings, { from, text, media = [], line = '', bi
   if (summary && line === 'WhatsApp' && !(booked && booked.booked)) await notify.notifyReady(settings, lead, aiFallback);
   if (booked && booked.booked) await booking.tellFabian(settings, lead, booked.onCal);
   if (alreadyBooked && !optedOut) await notify.notifyMessage(store, lead.id, text, line || 'text');
-  return { reply, summary, lead };
+  // He is in this chat, so he hears about every answer. A confirmation always gets through at once.
+  if (withFabian && !optedOut) await notify.notifyMessage(store, lead.id, text, line, confirmed);
+  return { reply, summary, lead, alerted: withFabian };
 }
 
 async function handle({ url, params, signature, store }) {
