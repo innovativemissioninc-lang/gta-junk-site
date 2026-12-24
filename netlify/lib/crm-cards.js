@@ -5,7 +5,7 @@
  */
 const { clean } = require('./crm-lib');
 
-const MODEL = 'claude-sonnet-5-5';
+const MODEL = 'claude-sonnet-5-6';
 const TYPES = ['Realtor', 'Estate lawyer', 'Property manager', 'Restoration company', 'Senior living / downsizing', 'Contractor / builder', 'Storage facility', 'Other'];
 
 const PROMPT = `Read this business card (one or two photos: front and back). Return ONLY one JSON object, no markdown:
@@ -22,7 +22,7 @@ async function readCard(images) {
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-    body: JSON.stringify({ model: MODEL, max_tokens: 800, system: PROMPT, messages: [{ role: 'user', content }] })
+    body: JSON.stringify({ model: MODEL, max_tokens: 3000, system: PROMPT, messages: [{ role: 'user', content }] })
   });
   if (!res.ok) { console.error('card api', res.status, (await res.text()).slice(0, 300)); return { error: 'Could not read the card right now. Try again or type it in.' }; }
   const data = await res.json();

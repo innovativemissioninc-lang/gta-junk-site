@@ -10,7 +10,7 @@ const crypto = require('crypto');
 const { clean, newId } = require('./crm-lib');
 const { getSettings, num } = require('./crm-docs');
 
-const MODEL = 'claude-sonnet-5-5';
+const MODEL = 'claude-sonnet-5-6';
 const MAX_FRAMES = 20;
 
 const ESTIMATOR_DEFAULTS = {
@@ -106,7 +106,7 @@ async function analyze({ store, me, leadId, frames, notes, checklist }) {
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-    body: JSON.stringify({ model: MODEL, max_tokens: 2000, system: PROMPT, messages: [{ role: 'user', content }] })
+    body: JSON.stringify({ model: MODEL, max_tokens: 6000, system: PROMPT, messages: [{ role: 'user', content }] })
   });
   if (!res.ok) { console.error('walkthrough api', res.status, (await res.text()).slice(0, 300)); return { error: 'The AI could not read the video right now. Try again.' }; }
   const data = await res.json();

@@ -5,7 +5,7 @@
  */
 const { clean, digits, prettyPhone } = require('./crm-lib');
 
-const MODEL = 'claude-sonnet-5-5';
+const MODEL = 'claude-sonnet-5-6';
 const MAX_IMAGES = 8;
 // Our own numbers: they show up in chats and must never become the customer's phone.
 const OURS = new Set(['4166595401', '6472040632', '3655176300']);
@@ -42,7 +42,7 @@ async function readShots(images) {
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-    body: JSON.stringify({ model: MODEL, max_tokens: 1200, system: prompt(today), messages: [{ role: 'user', content }] })
+    body: JSON.stringify({ model: MODEL, max_tokens: 4000, system: prompt(today), messages: [{ role: 'user', content }] })
   });
   if (!res.ok) { console.error('shot api', res.status, (await res.text()).slice(0, 300)); return { error: 'Could not read the screenshot right now. Try again, or type it in.' }; }
   const data = await res.json();

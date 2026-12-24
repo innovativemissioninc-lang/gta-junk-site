@@ -9,7 +9,7 @@ const { STATUSES, clean, prettyPhone, listRecords, newId, bizOf } = require('./c
 const { getSettings, saveDoc, docUrl } = require('./crm-docs');
 const gcal = require('./crm-gcal');
 
-const MODEL = 'claude-sonnet-5-5';
+const MODEL = 'claude-sonnet-5-6';
 const MAX_TURNS = 8;
 
 function torontoNow() {
@@ -204,7 +204,7 @@ async function runAssistant({ store, me, history }) {
     const res = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-      body: JSON.stringify({ model: MODEL, max_tokens: 1200, system: systemPrompt(me, settings, now), tools: TOOLS, messages })
+      body: JSON.stringify({ model: MODEL, max_tokens: 4000, system: systemPrompt(me, settings, now), tools: TOOLS, messages })
     });
     if (!res.ok) { const t = await res.text(); console.error('assistant api', res.status, t.slice(0, 300)); return { reply: 'Sorry, the assistant had a problem. Try again in a moment.', pending: ctx.pending, docs: ctx.docs, changed: ctx.changed }; }
     const data = await res.json();

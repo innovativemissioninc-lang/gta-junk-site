@@ -277,8 +277,8 @@ async function analyseFrames(frames, apiKey) {
       'anthropic-version': '2023-06-01'
     },
     body: JSON.stringify({
-      model: 'claude-sonnet-5',
-      max_tokens: 2000,
+      model: 'claude-sonnet-5-6',
+      max_tokens: 6000, // thinking counts toward this
       system: SYSTEM_PROMPT,
       messages: [{ role: 'user', content: content }]
     })
