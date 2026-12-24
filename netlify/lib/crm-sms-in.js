@@ -138,6 +138,8 @@ async function converse(store, settings, { from, text, media = [], line = '', bi
       town: lead.town || '', job: lead.job || '', timing: lead.timing || '', summary, crm_link: CRM + lead.id });
   }
   await store.setJSON(`lead/${lead.id}`, lead);
+  // WhatsApp chats are not on Fabian's phone, so also text him when the AI has the details and the job is his to price.
+  if (summary && line === 'WhatsApp' && !(booked && booked.booked)) await notify.notifyReady(settings, lead, aiFallback);
   if (booked && booked.booked) await booking.tellFabian(settings, lead, booked.onCal);
   if (alreadyBooked && !optedOut) await notify.notifyMessage(store, lead.id, text, line || 'text');
   return { reply, summary, lead };

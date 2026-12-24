@@ -39,4 +39,17 @@ async function notifyMessage(store, leadId, text, line = 'WhatsApp') {
   } catch (e) { console.error('notifyMessage', e && e.message); return { ok: false }; }
 }
 
-module.exports = { notifyOwner, notifyMessage };
+// The AI has collected the job details: time for Fabian to review and price it.
+async function notifyReady(settings, l, aiDown) {
+  try {
+    if (settings.leadAlerts === 'off' || !settings.ownerMobile || !settings.smsFrom) return { skipped: true };
+    const named = l.name && l.name !== '(no name)' && l.name !== l.phone;
+    const photos = (l.photos || []).filter((p) => p.kind === 'customer' || p.kind === 'video').length;
+    const body = [`${bizOf(l) === 'cps' ? 'CPS' : 'GTJ'}: ${aiDown ? 'AI IS DOWN, reply yourself' : 'READY TO REVIEW AND PRICE'}`,
+      [named ? l.name : '', l.phone].filter(Boolean).join(', '), l.job && `Job: ${l.job}`, l.town && `Town: ${l.town}`, l.timing && `When: ${l.timing}`,
+      `Photos: ${photos || 'none yet'}`, `Open: ${CRM}${l.id}`].filter(Boolean).join('\n').slice(0, 700);
+    return await sendSms(settings.ownerMobile, body, settings.smsFrom);
+  } catch (e) { console.error('notifyReady', e && e.message); return { ok: false }; }
+}
+
+module.exports = { notifyOwner, notifyMessage, notifyReady };
