@@ -102,7 +102,7 @@ async function converse(store, settings, { from, text, media = [], line = '', bi
   const booksJobs = aiBooks && !withFabian;
   // Already booked: questions, moves and cancellations go to Fabian. The AI never changes a booking.
   const alreadyBooked = booksJobs && lead.status === 'Booked';
-  let booked = null, confirmed = false, deal = null;
+  let booked = null, confirmed = false, deal = null, missing = [];
   // Fabian is in this chat: see if this message settles the price, day and time (read alongside the AI's answer, so nobody waits longer).
   const dealRead = !optedOut && dealWatch.watching(settings, lead) ? dealWatch.detect(JSON.parse(JSON.stringify(lead))) : null;
   const ownerMsgs = (l) => (l.notes || []).filter((n) => /^Texted from /.test(String(n.text || ''))).length;
@@ -117,7 +117,7 @@ async function converse(store, settings, { from, text, media = [], line = '', bi
     const fresh = await store.get(`lead/${lead.id}`, { type: 'json' });
     const wroteNow = !!fresh && (fresh.notes || []).filter((n) => /^Texted from /.test(String(n.text || ''))).length > (lead.notes || []).filter((n) => /^Texted from /.test(String(n.text || ''))).length;
     if (fresh) { lead.notes = fresh.notes; lead.photos = fresh.photos; lead.status = fresh.status; lead.checks = fresh.checks; }
-    reply = wroteNow ? '' : ai.reply; confirmed = withFabian && ai.confirmed === true; aiDone = !withFabian && ai.done === true; aiFallback = !!ai.fallback;
+    reply = wroteNow || (withFabian && smsAi.ownerLive(lead)) ? '' : ai.reply; confirmed = withFabian && ai.confirmed === true; aiDone = !withFabian && ai.done === true; aiFallback = !!ai.fallback;
     aiExtra = { special: clean(ai.special || '', 120), access: clean(ai.access || '', 120) };
     if (ai.optout === true) lead.checks = { ...(lead.checks || {}), optOut: new Date().toISOString().slice(0, 10) };
     const now = new Date().toISOString();
@@ -135,6 +135,7 @@ async function converse(store, settings, { from, text, media = [], line = '', bi
   }
   if (dealRead && !(booked && booked.booked)) {
     const found = await dealRead;
+    if (found && found.deal !== true && Array.isArray(found.missing)) missing = ['price', 'day', 'start time'].filter((k) => found.missing.includes(k));
     const fresh = !aiRan || (found && found.deal === true) ? await store.get(`lead/${lead.id}`, { type: 'json' }) : null;
     if (fresh && !aiRan) { lead.notes = fresh.notes; lead.photos = fresh.photos; lead.status = fresh.status; lead.checks = fresh.checks; }
     if (found && found.deal === true) {
@@ -174,7 +175,7 @@ async function converse(store, settings, { from, text, media = [], line = '', bi
   if (alreadyBooked && !optedOut) await notify.notifyMessage(store, lead.id, text, line || 'text');
   // He is in this chat, so he hears about every answer. A confirmation always gets through at once.
   if (deal) await dealWatch.tellFabian(settings, lead, deal);
-  else if (withFabian && !optedOut) await notify.notifyMessage(store, lead.id, text, line, confirmed);
+  else if (withFabian && !optedOut) await notify.notifyMessage(store, lead.id, text, line, confirmed, { urgent: !reply && /\?/.test(text), missing: confirmed ? missing : [] });
   return { reply, summary, lead, alerted: withFabian };
 }
 

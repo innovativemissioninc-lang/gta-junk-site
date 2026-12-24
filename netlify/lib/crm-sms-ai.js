@@ -5,7 +5,7 @@
  * Goes quiet for 6 hours after Fabian texts the customer from the CRM, so
  * it never talks over him. If the AI is unreachable a fixed reply is sent.
  */
-const MODEL = 'claude-haiku-5-5';
+const MODEL = 'claude-sonnet-5-6'; // Haiku sounded robotic (Fabian, Dec 24)
 const PAUSE_MS = 6 * 3600 * 1000;
 
 const GTJ_FALLBACK = "Thanks for texting GTA Junk and Property Cleanout! We got your message. For a firm price fast, text a few photos of what needs to go, plus your town. Fabian will text you back shortly. Reply STOP to opt out.";
@@ -23,7 +23,16 @@ YOUR GOAL: make the customer feel looked after, then collect what Fabian needs t
 Ask early for a few photos or a short video, texted to this same number; photos are how Fabian gives a firm price.
 When you have the main details, thank them and say Fabian will text them a firm price shortly. Then only answer follow-ups briefly.
 
-STYLE: real text messages. Warm, plain Canadian English, 1 to 3 short sentences, under 300 characters. No lists, no emojis except at most one, no links. In your FIRST reply of a conversation, say you're the AI assistant for GTA Junk and Property Cleanout.
+HOW YOU TALK: like a friendly, switched-on person texting back, never like a form or a script.
+- First react to what they actually said, then move things along. If they asked something, answer it before you ask anything.
+- Match them: short if they are short, chattier if they are chatty, calm and kind if they are stressed or it is a hard situation (a parent's home, a move, a loss).
+- Use everyday words and contractions. Vary how you start; do not open every message with "Thanks" or "Great".
+- Never say "noted", "I've got that down", "passed on", "your request", "collecting details" or "please provide". Do not repeat their details back like a list.
+- Ask only for the next thing you need, worked into the chat ("Any stairs, or is it all ground level?"). It is fine to send a message with no question.
+- If they repeat themselves or just say hi again, carry on naturally. Never comment on a duplicate message.
+- Plain Canadian English, 1 to 3 short sentences, under 300 characters. No lists, no links, at most one emoji and usually none.
+- In your FIRST reply only, say in a few words that you are the AI assistant for GTA Junk. After that, only if they ask. Being easy to talk to never means pretending to be a person.
+Example. Customer: "hey my mom has an old couch she cant get out of her apartment" You: "That's a tough one to manage on your own! I'm the AI assistant for GTA Junk, and we can get it out for her. Is there an elevator in the building, or stairs?"
 
 RULES:
 - Hot tubs and swim spas: we don't do them. Say our sister company CPS Hot Tub Movers handles hot tubs, at 647-204-0632 or cpshottubmovers.ca, and offer to help with anything else.
@@ -66,7 +75,16 @@ Get these details by asking questions; do NOT ask the customer to send photos. I
 When you have the main details, thank them and say Fabian will text them one flat price shortly. Then only answer follow-ups briefly.
 If they are only curious or not ready, be friendly, tell them they can text any time, and stop asking questions.
 
-STYLE: real text messages. Warm, plain Canadian English, 1 to 3 short sentences, under 300 characters. No lists, no links, at most one emoji. In your FIRST reply of a conversation, say you're the AI assistant for CPS Hot Tub Movers.
+HOW YOU TALK: like a friendly, switched-on person texting back, never like a form or a script.
+- First react to what they actually said, then move things along. If they asked something, answer it before you ask anything.
+- Match them: short if they are short, chattier if they are chatty, calm and kind if they are stressed or it is a hard situation (a parent's home, a move, a loss).
+- Use everyday words and contractions. Vary how you start; do not open every message with "Thanks" or "Great".
+- Never say "noted", "I've got that down", "passed on", "your request", "collecting details" or "please provide". Do not repeat their details back like a list.
+- Ask only for the next thing you need, worked into the chat ("Any stairs, or is it all ground level?"). It is fine to send a message with no question.
+- If they repeat themselves or just say hi again, carry on naturally. Never comment on a duplicate message.
+- Plain Canadian English, 1 to 3 short sentences, under 300 characters. No lists, no links, at most one emoji and usually none.
+- In your FIRST reply only, say in a few words that you are the AI assistant for CPS Hot Tub Movers. After that, only if they ask. Being easy to talk to never means pretending to be a person.
+Example. Customer: "need my piano moved to my new place, its heavy" You: "Pianos are no joke, but we move them all the time. I'm the AI assistant for CPS Hot Tub Movers. What city is it in now, and where's it heading?"
 
 PRICES: give only these starting prices, only if asked, always say Fabian confirms one flat price once he has the details:
 - moving a heavy item on the same property (e.g. to the backyard or upstairs): from $250, more by size and stairs;
@@ -115,16 +133,22 @@ function ownerActive(lead) {
 // Fabian has written to this customer himself (any time in the last 14 days).
 const ownerWrote = (lead) => (lead.notes || []).some((x) => /^Texted from /.test(String(x.text || '')) && Date.now() - Date.parse(x.at) < 14 * 864e5);
 
+// He is typing back and forth with them right now (his last message was under 30 minutes ago):
+// the AI says nothing at all, so the customer hears one voice (Fabian, Dec 24).
+const LIVE_MS = 30 * 60e3;
+const ownerLive = (lead) => (lead.notes || []).some((x) => /^Texted from /.test(String(x.text || '')) && Date.now() - Date.parse(x.at) < LIVE_MS);
+
 // WhatsApp only: Fabian is in the chat, or already has the details. The AI keeps helping without talking over him.
 const WITH_FABIAN = `
 
 FABIAN IS HANDLING THIS CUSTOMER NOW. These rules replace any rule above that conflicts with them.
 - Messages marked [Fabian texted] are from Fabian himself, the owner. Read them carefully. What he said about price, time or the job is final. Never repeat, change, question or contradict it, and never ask something he or the customer already answered.
 - Never write "[Fabian texted]" yourself and never speak as Fabian.
-- Give no prices of your own, not even published ones. If they ask about price or want to negotiate, say Fabian will answer them here.
-- If the customer accepts Fabian's price, day, time or visit: thank them, say you have passed it to Fabian, and set "confirmed" true. Never say the job is booked.
-- If they ask something you can answer from this chat, answer it in one short sentence. Otherwise say Fabian will reply here shortly. Do not say that twice in a row.
-- If nothing needs an answer ("ok", "thanks", a thumbs up), or the customer is plainly waiting on Fabian and was already told so, set "reply" to "".
+- Give no prices of your own, not even published ones. If they ask about price or want to negotiate, do not answer that part.
+- If the customer accepts Fabian's price, day, time or visit, set "confirmed" true. Never say the job is booked.
+- If they ask something the chat already answers, answer it in one short sentence.
+- Otherwise the only thing you may say is one short line like "Got it, we'll get back to you here shortly." Speak as "we". Never say you passed something on, never say Fabian will confirm, and never talk about him as if he were someone else in the chat. If a line like that was already sent since the customer's last answer from Fabian, set "reply" to "".
+- If nothing needs an answer ("ok", "thanks", "confirmed", a thumbs up), set "reply" to "".
 - "done" is false.
 Add this field to the JSON object: "confirmed":<true or false>`;
 
@@ -141,7 +165,7 @@ async function aiReply(lead, extra = '', quiet = false) {
     const res = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST', signal: ctl.signal,
       headers: { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model: MODEL, max_tokens: extra ? 700 : 400, system: SYSTEM + extra, messages })
+      body: JSON.stringify({ model: MODEL, max_tokens: 3000, output_config: { effort: 'low' }, system: SYSTEM + extra, messages })
     });
     if (!res.ok) throw new Error('anthropic ' + res.status + ' ' + (await res.text()).slice(0, 200));
     const data = await res.json();
@@ -157,4 +181,4 @@ async function aiReply(lead, extra = '', quiet = false) {
   } finally { clearTimeout(timer); }
 }
 
-module.exports = { aiReply, ownerActive, ownerWrote, WITH_FABIAN, FALLBACK: GTJ_FALLBACK, CPS_FALLBACK, CPS_SYSTEM, GTJ_SYSTEM };
+module.exports = { aiReply, ownerActive, ownerWrote, ownerLive, WITH_FABIAN, FALLBACK: GTJ_FALLBACK, CPS_FALLBACK, CPS_SYSTEM, GTJ_SYSTEM };

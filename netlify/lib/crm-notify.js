@@ -27,15 +27,16 @@ async function notifyOwner(store, leadId, { merged, source } = {}) {
 
 // A customer message nobody has answered (AI off, paused or failed). At most one alert per lead every 3 minutes.
 // confirmed: the customer accepted Fabian's price or time, so it skips the 3-minute limit.
-async function notifyMessage(store, leadId, text, line = 'WhatsApp', confirmed = false) {
+// urgent: a question the AI left for him, also right away. missing: what still has to be agreed before the job can be booked.
+async function notifyMessage(store, leadId, text, line = 'WhatsApp', confirmed = false, { urgent = false, missing = [] } = {}) {
   try {
     const settings = await getSettings(store);
     if (settings.leadAlerts === 'off' || !settings.ownerMobile || !settings.smsFrom) return { skipped: true };
     const l = await store.get('lead/' + leadId, { type: 'json' });
-    if (!l || (!confirmed && l.msgAlertAt && Date.now() - Date.parse(l.msgAlertAt) < 3 * 60e3)) return { skipped: true };
+    if (!l || (!confirmed && !urgent && l.msgAlertAt && Date.now() - Date.parse(l.msgAlertAt) < 3 * 60e3)) return { skipped: true };
     l.msgAlertAt = new Date().toISOString();
     await store.setJSON('lead/' + leadId, l);
-    const body = `${bizOf(l) === 'cps' ? 'CPS' : 'GTJ'} ${confirmed ? 'CUSTOMER CONFIRMED:' : line.toUpperCase() + ' from'} ${l.name || l.phone}: ${String(text).slice(0, 300)}\nReply: ${CRM}${l.id}`;
+    const body = `${bizOf(l) === 'cps' ? 'CPS' : 'GTJ'} ${confirmed ? 'CUSTOMER CONFIRMED:' : line.toUpperCase() + ' from'} ${l.name || l.phone}: ${String(text).slice(0, 300)}${missing.length ? `\nTo book it, still agree on: ${missing.join(', ')}` : ''}\nReply: ${CRM}${l.id}`;
     return await sendSms(settings.ownerMobile, body, settings.smsFrom);
   } catch (e) { console.error('notifyMessage', e && e.message); return { ok: false }; }
 }
