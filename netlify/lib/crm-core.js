@@ -10,6 +10,7 @@
 const crypto = require('crypto');
 const { STATUSES, newId, clean, prettyPhone, listRecords, bizOf } = require('./crm-lib');
 const docs = require('./crm-docs');
+const waLib = require('./crm-whatsapp');
 const { runAssistant } = require('./crm-assistant');
 const walkthrough = require('./crm-walkthrough');
 const cards = require('./crm-cards');
@@ -172,6 +173,25 @@ exports.handle = async (event, store) => {
       if (m) { const d = await store.get(`doc/${m[1]}`, { type: 'json' }); if (d && d.status === 'Draft') { d.status = 'Sent'; d.sentAt = now; await store.setJSON(`doc/${d.id}`, d); } }
       return json(200, { ok: true });
     }
+    if (a === 'sendWa') {
+      const key = `lead/${clean(body.leadId, 60)}`;
+      const text = clean(body.body, 3000);
+      const target = await store.get(key, { type: 'json' });
+      if (!target || !target.wa) return json(400, { error: 'This customer has not messaged on WhatsApp.' });
+      if (!text) return json(400, { error: 'Type a message first.' });
+      if (!waLib.windowOpen(target)) return json(400, { error: 'WhatsApp only allows a reply within 24 hours of their last message. Call or text them instead.' });
+      const r = await waLib.send(target.wa.phoneId, target.wa.id, text);
+      if (!r.ok) return json(502, { error: r.error });
+      // Read again: the customer may have written while this was sending.
+      const rec = await store.get(key, { type: 'json' });
+      // "Texted from ..." is what pauses the AI in this chat (see ownerActive).
+      rec.notes = [{ at: now, by: me.name, text: `Texted from WhatsApp: "${text}"`, out: true }, ...(rec.notes || [])];
+      rec.updated = now; rec.unread = false; rec.unreadReply = false;
+      rec.checks = rec.checks || {}; if (!rec.checks.replied) rec.checks.replied = now.slice(0, 10);
+      if (rec.status === 'New') rec.status = 'Contacted';
+      await store.setJSON(key, rec);
+      return json(200, { lead: rec });
+    }
     if (a === 'walkthrough') {
       const r = await walkthrough.analyze({ store, me, leadId: clean(body.leadId, 60), frames: body.frames, notes: body.notes, checklist: body.checklist });
       if (r.error) return json(400, { error: r.error });
@@ -203,7 +223,10 @@ exports.handle = async (event, store) => {
       if (!key.startsWith('media/')) return json(400, { error: 'bad key' });
       const buf = await store.get(key, { type: 'arrayBuffer' });
       if (!buf) return json(404, { error: 'Not found' });
-      return json(200, { src: 'data:image/jpeg;base64,' + Buffer.from(buf).toString('base64') });
+      // Sent in parts: a function response is limited to about 6 MB and customer videos can be bigger.
+      const PART = 3 * 1024 * 1024, all = Buffer.from(buf), i = Math.max(0, parseInt(body.part, 10) || 0);
+      const mime = waLib.mimeOfKey(key);
+      return json(200, { src: `data:${mime};base64,` + all.subarray(i * PART, (i + 1) * PART).toString('base64'), parts: Math.ceil(all.length / PART) || 1, mime });
     }
     if (a === 'walks') {
       const all = await listRecords(store, 'walk/');

@@ -9,6 +9,8 @@ const crypto = require('crypto');
 const { clean, digits, prettyPhone, listRecords, newId, bizOf } = require('./crm-lib');
 const { getSettings } = require('./crm-docs');
 const smsAi = require('./crm-sms-ai');
+const booking = require('./crm-ai-booking');
+const notify = require('./crm-notify');
 const CRM = 'https://gtajunkandpropertycleanout.ca/crm/#/lead/';
 
 function validSignature(url, params, sig) {
@@ -23,7 +25,7 @@ const xmlEsc = (s) => String(s || '').replace(/[<>&"']/g, (c) => ({ '<': '&lt;',
 
 // Log one customer text on the matching lead (or a new lead). Returns the lead.
 // biz: 'gtj' (default) or 'cps'. A text only lands on a lead of the same business.
-async function logText(store, { from, text, media = [], line = '', biz = 'gtj' }) {
+async function logText(store, { from, text, media = [], line = '', biz = 'gtj', photos = [], wa = null }) {
   const now = new Date().toISOString();
   const d = digits(from);
 
@@ -34,6 +36,8 @@ async function logText(store, { from, text, media = [], line = '', biz = 'gtj' }
   }
   lead.notes = [{ at: now, by: 'Customer (text' + (line ? ' to ' + line : '') + ')', text: text + (media.length ? `\n[${media.length} photo${media.length > 1 ? 's' : ''}]` : ''), in: true }, ...(lead.notes || [])];
   if (media.length) lead.links = [...(lead.links || []), ...media].slice(-20);
+  if (photos.length) lead.photos = [...(lead.photos || []), ...photos].slice(-60);
+  if (wa) lead.wa = wa;
   lead.unread = true; lead.unreadReply = true; lead.updated = now;
   if (/^\s*(stop|unsubscribe|cancel|end|quit)\s*$/i.test(text)) { lead.checks = { ...(lead.checks || {}), optOut: now.slice(0, 10) }; lead.unreadReply = false; }
   await store.setJSON(`lead/${lead.id}`, lead);
@@ -84,16 +88,20 @@ async function emailSummary(fields) {
 
 // Core conversation step for one incoming customer text, on either line.
 // Returns { reply, summary, lead }; the caller sends the reply. The summary is emailed here.
-async function converse(store, settings, { from, text, media = [], line = '', biz = 'gtj' }) {
+async function converse(store, settings, { from, text, media = [], line = '', biz = 'gtj', photos: waPhotos = [], wa = null }) {
   const d = digits(from);
-  const lead = await logText(store, { from, text, media, line, biz });
+  const lead = await logText(store, { from, text, media, line, biz, photos: waPhotos, wa });
   const tag = biz === 'cps' ? 'CPS' : 'GTJ';
   const optedOut = lead.checks && lead.checks.optOut;
   // The AI hands over once it has sent Fabian the summary (3 days), or while he is texting the customer from the CRM.
   const handedOver = lead.summarySent && Date.now() - Date.parse(lead.summarySent) < 3 * 864e5;
+  const booksJobs = biz === 'gtj' && settings.aiBooking === 'on';
+  // Already booked: questions, moves and cancellations go to Fabian. The AI never changes a booking.
+  const alreadyBooked = booksJobs && lead.status === 'Booked';
+  let booked = null;
   let reply = '', aiDone = false, aiFallback = false, aiExtra = {};
-  if (!optedOut && d.length >= 10 && !handedOver && !smsAi.ownerActive(lead)) {
-    const ai = await smsAi.aiReply(lead);
+  if (!optedOut && d.length >= 10 && !handedOver && !alreadyBooked && !smsAi.ownerActive(lead)) {
+    const ai = await smsAi.aiReply(lead, booksJobs ? booking.promptFor() : '');
     reply = ai.reply; aiDone = ai.done === true; aiFallback = !!ai.fallback;
     aiExtra = { special: clean(ai.special || '', 120), access: clean(ai.access || '', 120) };
     if (ai.optout === true) lead.checks = { ...(lead.checks || {}), optOut: new Date().toISOString().slice(0, 10) };
@@ -103,14 +111,18 @@ async function converse(store, settings, { from, text, media = [], line = '', bi
     if (ai.town && !lead.town) lead.town = clean(ai.town, 60);
     if (ai.job) lead.job = clean(ai.job, 200);
     if (ai.timing) lead.timing = clean(ai.timing, 100);
+    if (booksJobs && !ai.fallback) {
+      booked = await booking.step(store, settings, lead, ai, smsAi.GTJ_SYSTEM);
+      reply = booked.reply; aiDone = !!(booked.booked || booked.handoff);
+    }
     lead.notes = [{ at: now, by: ai.fallback ? 'Auto-reply (text)' : 'AI (text)', text: reply }, ...(lead.notes || [])];
     lead.updated = now;
   }
   // One summary to Fabian when the AI has the details (or right away if the AI is down).
   let summary = '';
   if (settings.leadAlerts !== 'off' && reply && (aiDone || aiFallback)) {
-    const photos = (lead.links || []).length;
-    summary = [aiFallback ? `${tag} TEXT (AI offline, reply yourself)` : `${tag} TEXT LEAD READY`,
+    const photos = (lead.links || []).length + (lead.photos || []).filter((p) => p.kind === 'customer' || p.kind === 'video').length;
+    summary = [aiFallback ? `${tag} TEXT (AI offline, reply yourself)` : `${tag} ${booked && booked.booked ? 'JOB BOOKED' : 'TEXT LEAD READY'}`,
       `Name: ${lead.name && lead.name !== lead.phone ? lead.name : 'not given'}`,
       `Phone: ${prettyPhone(from)}`,
       line ? `Texted: ${line}` : '',
@@ -126,6 +138,8 @@ async function converse(store, settings, { from, text, media = [], line = '', bi
       town: lead.town || '', job: lead.job || '', timing: lead.timing || '', summary, crm_link: CRM + lead.id });
   }
   await store.setJSON(`lead/${lead.id}`, lead);
+  if (booked && booked.booked) await booking.tellFabian(settings, lead, booked.onCal);
+  if (alreadyBooked && !optedOut) await notify.notifyMessage(store, lead.id, text, line || 'text');
   return { reply, summary, lead };
 }
 

@@ -18,8 +18,8 @@ import docs from '../lib/crm-docs.js';
 import smsIn from '../lib/crm-sms-in.js';
 import lib from '../lib/crm-lib.js';
 import notify from '../lib/crm-notify.js';
+import waLib from '../lib/crm-whatsapp.js';
 
-const GRAPH = 'https://graph.facebook.com/v21.0';
 const FABIAN = '6472040632';
 
 function validSig(raw, header) {
@@ -37,16 +37,6 @@ function bizFor(phoneId) {
   if (phoneId && phoneId === GTJ_PHONE_ID) return 'gtj';
   if (phoneId && phoneId === process.env.WA_PHONE_ID_CPS) return 'cps';
   return '';
-}
-
-async function sendWhatsApp(phoneId, to, text) {
-  const res = await fetch(`${GRAPH}/${encodeURIComponent(phoneId)}/messages`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${process.env.WA_TOKEN}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'text', text: { body: text.slice(0, 4000) } })
-  });
-  if (!res.ok) console.error('whatsapp send', res.status, (await res.text()).slice(0, 200));
-  return res.ok;
 }
 
 // Meta re-sends a webhook when we are slow or fail. Each message id is claimed once, so a
@@ -95,19 +85,29 @@ export async function handleChange(value, store, settings) {
     const from = '+' + String(m.from || '').replace(/\D/g, '');
     const isFabian = from.replace(/\D/g, '').slice(-10) === FABIAN;
     const text = textOf(m).slice(0, 1500);
+    // Remember which WhatsApp chat this is, so Fabian can answer it from the CRM.
+    const wa = { phoneId, id: String(m.from), last: new Date().toISOString() };
+    const media1 = await waLib.saveMedia(store, m);
+    const photos = media1 ? [media1] : [];
+    const before = await lib.findRecentByPhone(store, from, '', biz);
     const answer = (mode === 'on' && !isFabian) || (mode === 'test' && isFabian);
     if (!answer) {
       // Off, or a real customer while in test mode: log it on the lead only. Fabian answers in the app.
       if (!isFabian || mode === 'test') {
-        const before = await lib.findRecentByPhone(store, from, '', biz);
-        const lead = await smsIn.logText(store, { from, text, line: 'WhatsApp', biz });
+        const lead = await smsIn.logText(store, { from, text, line: 'WhatsApp', biz, photos, wa });
         if (!before) await notify.notifyOwner(store, lead.id, { merged: false, source: 'WhatsApp' });
+        else if (!isFabian) await notify.notifyMessage(store, lead.id, text);
         out.push('logged ' + lead.id);
       }
       continue;
     }
-    const { reply, lead } = await smsIn.converse(store, settings, { from, text, line: 'WhatsApp', biz });
-    if (reply) await sendWhatsApp(phoneId, String(m.from), reply);
+    const { reply, lead } = await smsIn.converse(store, settings, { from, text, line: 'WhatsApp', biz, photos, wa });
+    const sent = reply ? await waLib.send(phoneId, String(m.from), reply) : { ok: false };
+    // The number is not on Fabian's phone, so tell him about new chats and any message the AI did not answer.
+    if (!isFabian) {
+      if (!before) await notify.notifyOwner(store, lead.id, { merged: false, source: 'WhatsApp' });
+      else if (!sent.ok) await notify.notifyMessage(store, lead.id, text);
+    }
     out.push(`ai ${lead.id}${reply ? ' replied' : ' quiet'}`);
     } catch (e) { await release(store, m.id); throw e; }
   }

@@ -476,10 +476,13 @@
       <div class="actions">
         <a class="act ${ph ? '' : 'dis'}" href="tel:${ph}"><span class="ic">📞</span>Call</a>
         <a class="act ${ph ? '' : 'dis'}" href="${smsHref(l.phone, '')}"><span class="ic">💬</span>Text</a>
-        <a class="act ${ph ? '' : 'dis'}" href="https://wa.me/${ph.replace('+', '')}" target="_blank" rel="noopener"><span class="ic">🟢</span>WhatsApp</a>
+        ${l.wa ? '<a class="act" href="javascript:void 0" id="wago"><span class="ic">🟢</span>WhatsApp</a>' : `<a class="act ${ph ? '' : 'dis'}" href="https://wa.me/${ph.replace('+', '')}" target="_blank" rel="noopener"><span class="ic">🟢</span>WhatsApp</a>`}
         <a class="act ${addr ? '' : 'dis'}" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(addr)}" target="_blank" rel="noopener"><span class="ic">🧭</span>Directions</a>
       </div>
       <div class="card"><dl class="kv"><dt>Source</dt><dd>${esc(l.source)}</dd><dt>Came in</dt><dd>${new Date(l.created).toLocaleString('en-CA', { dateStyle: 'medium', timeStyle: 'short' })}</dd>${l.email ? `<dt>Email</dt><dd><a href="mailto:${esc(l.email)}">${esc(l.email)}</a></dd>` : ''}${l.timing ? `<dt>Timing</dt><dd>${esc(l.timing)}</dd>` : ''}${l.status === 'Booked' && l.jobDate ? `<dt>Calendar</dt><dd>${l.gcalLink ? `<a href="${esc(l.gcalLink)}" target="_blank" rel="noopener">✅ On Google Calendar</a>` : `<a href="${gcalLink(l)}" target="_blank" rel="noopener">📅 Add to Google Calendar</a>`}</dd>` : ''}${(l.links || []).map((u, i) => `<dt>${i ? '' : 'Links'}</dt><dd><a href="${esc(u)}" target="_blank" rel="noopener">${esc(/elevenlabs/.test(u) ? 'Call recording & transcript' : 'Open attachment')}</a></dd>`).join('')}</dl></div>`}
+      ${!isNew && l.wa ? (() => { const left = Date.parse(l.wa.last) + 864e5 - Date.now(); return `<h2 id="wabox">WhatsApp ${esc(first(l.name))}</h2>
+      <div class="card">${(l.notes || []).filter((n) => n.in || n.out || /^(AI|Auto-reply) \(text\)$/.test(n.by)).slice(0, 6).reverse().map((n) => `<div class="note ${n.in ? 'msg-in' : 'msg-out'}"><div class="meta">${esc(n.by)} · ${new Date(n.at).toLocaleString('en-CA', { dateStyle: 'medium', timeStyle: 'short' })}</div><p>${esc(n.text)}</p></div>`).join('')}
+        ${left > 0 ? `<textarea class="in" id="watext" rows="3" placeholder="Write your WhatsApp reply"></textarea><div class="btns"><button class="btn" id="wasend" type="button">Send on WhatsApp</button></div><div class="muted small">You can reply for another ${left > 36e5 ? Math.floor(left / 36e5) + ' h' : Math.ceil(left / 6e4) + ' min'}. Your reply pauses the AI in this chat.</div>` : '<div class="muted small">More than 24 hours since their last message, so WhatsApp won\'t allow a reply here. Call or text them instead.</div>'}</div>`; })() : ''}
       <form id="lf">
         <label class="f">Status</label>
         <div class="seg">${S.statuses.map((s) => `<button type="button" class="${l.status === s ? 'on' : ''}" data-status="${s}">${s}</button>`).join('')}</div>
@@ -536,6 +539,13 @@
       catch (err) { toast(err.message); btn.disabled = false; }
     });
     if (isNew) return;
+    const wago = document.getElementById('wago'); if (wago) wago.onclick = (e) => { e.preventDefault(); document.getElementById('wabox').scrollIntoView({ behavior: 'smooth' }); };
+    const wasend = document.getElementById('wasend'); if (wasend) wasend.onclick = async () => {
+      const t = document.getElementById('watext').value.trim(); if (!t) return toast('Type a message first');
+      if ((l.checks || {}).optOut && !confirm(l.name + ' asked for no more messages. Send anyway?')) return;
+      wasend.disabled = true;
+      try { const r = await api('sendWa', { leadId: l.id, body: t }); upsert(S.leads, r.lead); toast('Sent on WhatsApp ✓'); viewLead(l.id); } catch (err) { toast(err.message); wasend.disabled = false; }
+    };
     document.getElementById('addnote').addEventListener('click', async () => {
       const t = document.getElementById('nt').value.trim(); if (!t) return;
       try { const r = await api('note', { id: l.id, text: t }); upsert(S.leads, r.record); viewLead(l.id); } catch (err) { toast(err.message); }
@@ -558,7 +568,18 @@
       toast('Photos saved ✓'); viewLead(l.id);
     });
     const thumbs = [...$app.querySelectorAll('.pth')];
-    (async () => { for (const t of thumbs) { try { const r = (S.mediaCache && S.mediaCache[t.dataset.key]) || (await api('media', { key: t.dataset.key })).src; (S.mediaCache = S.mediaCache || {})[t.dataset.key] = r; t.style.backgroundImage = `url(${r})`; t.onclick = () => { const w = window.open(); if (w) w.document.write(`<img src="${r}" style="max-width:100%">`); }; } catch (e) {} } })();
+    const media = async (key) => {
+      S.mediaCache = S.mediaCache || {}; if (S.mediaCache[key]) return S.mediaCache[key];
+      const r = await api('media', { key }); let src = r.src;
+      if (r.parts > 1) { const bits = [r.src]; for (let i = 1; i < r.parts; i++) bits.push((await api('media', { key, part: i })).src);
+        src = URL.createObjectURL(new Blob(bits.map((b) => Uint8Array.from(atob(b.split(',')[1]), (c) => c.charCodeAt(0))), { type: r.mime })); }
+      return (S.mediaCache[key] = src);
+    };
+    const openMedia = (html) => { const w = window.open(); if (w) w.document.write(html); };
+    (async () => { for (const t of thumbs) {
+      const key = t.dataset.key, video = /\.(mp4|3gp)$/.test(key), audio = /\.(ogg|mp3|m4a|aac|amr)$/.test(key);
+      if (video || audio) { t.classList.add('pth-play'); t.onclick = async () => { toast('Loading…'); try { const src = await media(key); const box = document.createElement('div'); box.className = 'sheet-bg'; box.innerHTML = `<div class="sheet"><${video ? 'video' : 'audio'} controls autoplay playsinline src="${src}" style="width:100%;max-height:70vh"></${video ? 'video' : 'audio'}><div class="btns"><button class="btn ghost" type="button">Close</button></div></div>`; box.querySelector('button').onclick = () => box.remove(); document.body.appendChild(box); } catch (e) { toast(e.message); } }; continue; }
+      try { const r = await media(key); t.style.backgroundImage = `url(${r})`; t.onclick = () => openMedia(`<img src="${r}" style="max-width:100%">`); } catch (e) {} } })();
   }
 
   // ---------- partner outreach: thank-you emails, referral link, card scan ----------
@@ -870,6 +891,7 @@
         <div class="two"><div><label class="f">Your cell (replies forwarded + morning brief)</label><input class="in" name="ownerMobile" type="tel" value="${esc(S.settings.ownerMobile || '')}"></div><div><label class="f">Morning to-do text</label><select class="in" name="dailyBrief"><option value="on" ${S.settings.dailyBrief === 'on' ? 'selected' : ''}>On (7:30 AM)</option><option value="off" ${S.settings.dailyBrief !== 'on' ? 'selected' : ''}>Off</option></select></div></div>
         <label class="f">CPS AI texting (answers CPS texts, texts new CPS form leads first)</label><select class="in" name="cpsAiText">${[['off', 'Off'], ['test', 'Test: answers only your own phone'], ['on', 'On: answers every customer']].map(([v, t]) => `<option value="${v}" ${(S.settings.cpsAiText || 'test') === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
         <label class="f">WhatsApp AI (answers WhatsApp chats for CPS and GTA Junk)</label><select class="in" name="waAiText">${[['off', 'Off'], ['test', 'Test: answers only your own phone'], ['on', 'On: answers every customer']].map(([v, t]) => `<option value="${v}" ${(S.settings.waAiText || 'test') === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
+        <label class="f">AI booking, GTA Junk (gives a rough price, then books the job once the customer agrees to the price and a time)</label><select class="in" name="aiBooking">${[['off', 'Off'], ['on', 'On']].map(([v, t]) => `<option value="${v}" ${(S.settings.aiBooking || 'off') === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
         <label class="f">Google review link</label><input class="in" name="reviewUrl" value="${esc(S.settings.reviewUrl || '')}">
         <div class="btns"><button class="btn dark" type="submit">Save business settings</button></div></form>
       <h2>Estimating rates (video estimates)</h2>

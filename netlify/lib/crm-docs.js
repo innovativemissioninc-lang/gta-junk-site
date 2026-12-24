@@ -24,7 +24,8 @@ const DEFAULT_SETTINGS = {
   ownerMobile: '+16472040632', // customer replies are forwarded here; daily brief goes here
   dailyBrief: 'on',
   cpsAiText: 'test',        // CPS AI texting: off | test (answers only Fabian's own phone) | on (every customer)
-  waAiText: 'test'          // WhatsApp AI (both businesses): off | test | on
+  waAiText: 'test',         // WhatsApp AI (both businesses): off | test | on
+  aiBooking: 'off'          // GTA Junk AI gives a rough price and books agreed jobs: off | on
 };
 
 async function getSettings(store) {

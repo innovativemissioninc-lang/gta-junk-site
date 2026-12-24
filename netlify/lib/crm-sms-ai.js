@@ -112,7 +112,8 @@ function ownerActive(lead) {
   return n && Date.now() - Date.parse(n.at) < PAUSE_MS;
 }
 
-async function aiReply(lead) {
+// extra: more instructions for the prompt (booking mode). Empty = exactly the normal assistant.
+async function aiReply(lead, extra = '') {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   const messages = history(lead);
   const cps = lead && lead.biz === 'cps';
@@ -123,7 +124,7 @@ async function aiReply(lead) {
     const res = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST', signal: ctl.signal,
       headers: { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model: MODEL, max_tokens: 400, system: SYSTEM, messages })
+      body: JSON.stringify({ model: MODEL, max_tokens: extra ? 700 : 400, system: SYSTEM + extra, messages })
     });
     if (!res.ok) throw new Error('anthropic ' + res.status + ' ' + (await res.text()).slice(0, 200));
     const data = await res.json();
@@ -139,4 +140,4 @@ async function aiReply(lead) {
   } finally { clearTimeout(timer); }
 }
 
-module.exports = { aiReply, ownerActive, FALLBACK: GTJ_FALLBACK, CPS_FALLBACK, CPS_SYSTEM };
+module.exports = { aiReply, ownerActive, FALLBACK: GTJ_FALLBACK, CPS_FALLBACK, CPS_SYSTEM, GTJ_SYSTEM };

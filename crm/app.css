@@ -122,3 +122,6 @@ header.top .hlogo{width:34px;height:34px;flex:none;display:block}
 .biz-cps { display: inline-block; font-size: 11px; font-weight: 800; letter-spacing: .04em; padding: 1px 6px; border-radius: 6px; background: #0b5394; color: #fff; vertical-align: 2px; }
 .cps-note { border-left: 4px solid #0b5394; }
 .shot-x{position:absolute;top:4px;right:4px;width:32px;height:32px;border:0;border-radius:50%;background:rgba(15,26,46,.85);color:#fff;font-size:14px;cursor:pointer}
+
+.pth-play::before{content:'▶';position:absolute;inset:0;display:grid;place-items:center;font-size:26px;color:#fff;background:#0c1a30;border-radius:inherit}
+.pth-play span{z-index:1}
