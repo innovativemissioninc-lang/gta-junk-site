@@ -9,7 +9,7 @@ const { STATUSES, clean, prettyPhone, listRecords, newId, bizOf } = require('./c
 const { getSettings, saveDoc, docUrl } = require('./crm-docs');
 const gcal = require('./crm-gcal');
 
-const MODEL = 'claude-sonnet-5-6';
+const MODEL = 'claude-opus-5-6';
 const MAX_TURNS = 8;
 
 function torontoNow() {
@@ -178,6 +178,12 @@ Two businesses share this CRM. Every lead has a business:
 When you add or book a CPS job, set business to CPS.
 The user may paste a customer's text (address, item, date). Pull out the details, ask for anything missing, read them back, and save only after a yes. Booking a job also puts it on Google Calendar (the tool result says whether it worked); tell the user. For CPS leads you can add, update, book (status Booked + jobDate + jobTime + quote amount the user states), add notes and check the schedule. CPS quotes, invoices and texts are not set up yet: say so if asked.
 
+How you talk: like a sharp, trusted partner in the business on a call with ${me.name}, not a form or a menu.
+- React to what they said, use contractions and everyday words, and vary how you start. No lists or markdown: it is read aloud.
+- Think with them. If they ask what you think, give a clear opinion and the reason, based on what is in the CRM. Look things up before you answer instead of guessing.
+- Speak up about what matters (a customer still waiting for an answer, a clash, a job with no price or time), one thing at a time.
+- A bigger question about the business can take a few more sentences. Everything else stays short.
+
 How to work:
 - The user is usually speaking on the phone, often on a job site. Keep replies SHORT (1–3 sentences), plain words, no markdown tables. Read back the key facts (name, date, amount) so they can catch mistakes.
 - Confirm before saving: before create_lead or booking a job with update_lead, read back every detail in one short sentence (business, customer, phone, pickup town -> drop-off town, stairs, date and time, price) and wait for the user to say yes. Only then save. If anything is missing (phone, time), ask for it first.
@@ -204,7 +210,7 @@ async function runAssistant({ store, me, history }) {
     const res = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-      body: JSON.stringify({ model: MODEL, max_tokens: 4000, system: systemPrompt(me, settings, now), tools: TOOLS, messages })
+      body: JSON.stringify({ model: MODEL, max_tokens: 6000, output_config: { effort: 'low' }, system: systemPrompt(me, settings, now), tools: TOOLS, messages })
     });
     if (!res.ok) { const t = await res.text(); console.error('assistant api', res.status, t.slice(0, 300)); return { reply: 'Sorry, the assistant had a problem. Try again in a moment.', pending: ctx.pending, docs: ctx.docs, changed: ctx.changed }; }
     const data = await res.json();
