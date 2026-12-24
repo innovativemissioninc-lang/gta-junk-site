@@ -71,7 +71,7 @@ function eventFor(l, cancelled) {
     l.details && `\n${String(l.details).slice(0, 1500)}`,
     `\nCRM: https://gtajunkandpropertycleanout.ca/crm/#/lead/${l.id}`
   ].filter(Boolean).join('\n');
-  const ev = { summary, description, location: [l.address, l.town].filter(Boolean).join(', '), reminders: { useDefault: true } };
+  const ev = { summary, description, location: [l.address, l.town].filter(Boolean).join(', '), reminders: { useDefault: true }, status: 'confirmed' };
   const time = /^\d{2}:\d{2}$/.test(l.jobTime || '') ? l.jobTime : '';
   if (time) {
     const end = addHour(l.jobDate, time, DEFAULT_HOURS);
@@ -106,8 +106,9 @@ async function syncLead(l) {
     const ev = eventFor(l, false);
     if (l.gcalEventId) {
       const res = await fetch(`${base}/${encodeURIComponent(l.gcalEventId)}?sendUpdates=none`, { method: 'PUT', headers, body: JSON.stringify(ev) });
-      if (res.ok) { l.gcalSynced = new Date().toISOString(); return { action: 'updated' }; }
-      if (res.status !== 404 && res.status !== 410) return { action: 'error', error: `Calendar ${res.status}` };
+      const put = res.ok ? await res.json().catch(() => ({})) : {};
+      if (res.ok && put.status !== 'cancelled') { l.gcalSynced = new Date().toISOString(); return { action: 'updated' }; }
+      if (!res.ok && res.status !== 404 && res.status !== 410) return { action: 'error', error: `Calendar ${res.status}` };
       // Event was deleted in Google Calendar: make a new one.
     }
     const res = await fetch(`${base}?sendUpdates=none`, { method: 'POST', headers, body: JSON.stringify(ev) });

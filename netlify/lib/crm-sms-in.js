@@ -10,6 +10,7 @@ const { clean, digits, prettyPhone, listRecords, newId, bizOf } = require('./crm
 const { getSettings } = require('./crm-docs');
 const smsAi = require('./crm-sms-ai');
 const booking = require('./crm-ai-booking');
+const dealWatch = require('./crm-deal-watch');
 const notify = require('./crm-notify');
 const CRM = 'https://gtajunkandpropertycleanout.ca/crm/#/lead/';
 
@@ -101,10 +102,17 @@ async function converse(store, settings, { from, text, media = [], line = '', bi
   const booksJobs = aiBooks && !withFabian;
   // Already booked: questions, moves and cancellations go to Fabian. The AI never changes a booking.
   const alreadyBooked = booksJobs && lead.status === 'Booked';
-  let booked = null, confirmed = false;
+  let booked = null, confirmed = false, deal = null;
+  // Fabian is in this chat: see if this message settles the price, day and time (read alongside the AI's answer, so nobody waits longer).
+  const dealRead = !optedOut && dealWatch.watching(settings, lead) ? dealWatch.detect(JSON.parse(JSON.stringify(lead))) : null;
+  const ownerMsgs = (l) => (l.notes || []).filter((n) => /^Texted from /.test(String(n.text || ''))).length;
+  const ownerBefore = ownerMsgs(lead);
+  let aiRan = false;
   let reply = '', aiDone = false, aiFallback = false, aiExtra = {};
   if (!optedOut && d.length >= 10 && !alreadyBooked && (withFabian || (!handedOver && !smsAi.ownerActive(lead)))) {
-    const ai = await smsAi.aiReply(lead, withFabian ? smsAi.WITH_FABIAN : booksJobs ? booking.promptFor() : '', withFabian);
+    aiRan = true;
+    // Wait for both before reading the lead again, so nothing Fabian types meanwhile is overwritten.
+    const [ai] = await Promise.all([smsAi.aiReply(lead, withFabian ? smsAi.WITH_FABIAN : booksJobs ? booking.promptFor() : '', withFabian), dealRead]);
     // Fabian may have written while the AI was thinking: keep his message, and let his answer stand alone.
     const fresh = await store.get(`lead/${lead.id}`, { type: 'json' });
     const wroteNow = !!fresh && (fresh.notes || []).filter((n) => /^Texted from /.test(String(n.text || ''))).length > (lead.notes || []).filter((n) => /^Texted from /.test(String(n.text || ''))).length;
@@ -124,6 +132,21 @@ async function converse(store, settings, { from, text, media = [], line = '', bi
     }
     if (reply) lead.notes = [{ at: now, by: ai.fallback ? 'Auto-reply (text)' : 'AI (text)', text: reply }, ...(lead.notes || [])];
     lead.updated = now;
+  }
+  if (dealRead && !(booked && booked.booked)) {
+    const found = await dealRead;
+    const fresh = !aiRan || (found && found.deal === true) ? await store.get(`lead/${lead.id}`, { type: 'json' }) : null;
+    if (fresh && !aiRan) { lead.notes = fresh.notes; lead.photos = fresh.photos; lead.status = fresh.status; lead.checks = fresh.checks; }
+    if (found && found.deal === true) {
+      if (fresh && ownerMsgs(fresh) === ownerBefore) {
+        lead.status = fresh.status;
+        const draft = reply ? lead.notes[0] : null;
+        if (draft) lead.notes = lead.notes.slice(1);
+        deal = await dealWatch.apply(store, lead, found);
+        if (deal) { reply = dealWatch.customerText(lead); confirmed = false; aiDone = false; aiFallback = false; lead.notes = [{ at: new Date().toISOString(), by: 'AI (text)', text: reply }, ...lead.notes]; }
+        else if (draft) lead.notes = [draft, ...lead.notes];
+      }
+    }
   }
   // One summary to Fabian when the AI has the details (or right away if the AI is down).
   let summary = '';
@@ -150,7 +173,8 @@ async function converse(store, settings, { from, text, media = [], line = '', bi
   if (booked && booked.booked) await booking.tellFabian(settings, lead, booked.onCal);
   if (alreadyBooked && !optedOut) await notify.notifyMessage(store, lead.id, text, line || 'text');
   // He is in this chat, so he hears about every answer. A confirmation always gets through at once.
-  if (withFabian && !optedOut) await notify.notifyMessage(store, lead.id, text, line, confirmed);
+  if (deal) await dealWatch.tellFabian(settings, lead, deal);
+  else if (withFabian && !optedOut) await notify.notifyMessage(store, lead.id, text, line, confirmed);
   return { reply, summary, lead, alerted: withFabian };
 }
 

@@ -16,6 +16,7 @@ const walkthrough = require('./crm-walkthrough');
 const cards = require('./crm-cards');
 const shots = require('./crm-shots');
 const gcal = require('./crm-gcal');
+const dealWatch = require('./crm-deal-watch');
 const playbook = require('../../crm/playbook.js');
 const CHECK_KEYS = new Set([...playbook.STEPS.map((x) => x[0]), 'photosAsked', 'depositAsked', 'followup1', 'followup2', 'followup3', 'payReminders', 'optOut']);
 
@@ -171,7 +172,8 @@ exports.handle = async (event, store) => {
       // A quote/invoice link inside the text marks that document Sent.
       const m = text.match(/\/crm\/doc\/\?id=([A-Z0-9-]+)/);
       if (m) { const d = await store.get(`doc/${m[1]}`, { type: 'json' }); if (d && d.status === 'Draft') { d.status = 'Sent'; d.sentAt = now; await store.setJSON(`doc/${d.id}`, d); } }
-      return json(200, { ok: true });
+      const deal = body.leadId ? await dealWatch.check(store, settings, clean(body.leadId, 60)) : null;
+      return json(200, { ok: true, booked: !!deal });
     }
     if (a === 'sendWa') {
       const key = `lead/${clean(body.leadId, 60)}`;
@@ -190,7 +192,8 @@ exports.handle = async (event, store) => {
       rec.checks = rec.checks || {}; if (!rec.checks.replied) rec.checks.replied = now.slice(0, 10);
       if (rec.status === 'New') rec.status = 'Contacted';
       await store.setJSON(key, rec);
-      return json(200, { lead: rec });
+      const deal = await dealWatch.check(store, await docs.getSettings(store), rec.id);
+      return json(200, { lead: deal || rec, booked: !!deal });
     }
     if (a === 'walkthrough') {
       const r = await walkthrough.analyze({ store, me, leadId: clean(body.leadId, 60), frames: body.frames, notes: body.notes, checklist: body.checklist });

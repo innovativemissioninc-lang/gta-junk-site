@@ -199,7 +199,7 @@
     wrap.querySelector('#smsCancel').onclick = () => wrap.remove();
     wrap.querySelector('#smsSend').onclick = async (e) => {
       e.target.disabled = true;
-      try { await api('sendSms', { ...msg, body: wrap.querySelector('#smsBody').value }); wrap.remove(); toast('Text sent ✓'); load(true).catch(() => {}); if (onSent) onSent(); }
+      try { const r = await api('sendSms', { ...msg, body: wrap.querySelector('#smsBody').value }); wrap.remove(); toast(r.booked ? 'Sent ✓ Job booked' : 'Text sent ✓'); load(true).catch(() => {}); if (onSent) onSent(); }
       catch (err) { toast(err.message); e.target.disabled = false; }
     };
   }
@@ -544,7 +544,7 @@
       const t = document.getElementById('watext').value.trim(); if (!t) return toast('Type a message first');
       if ((l.checks || {}).optOut && !confirm(l.name + ' asked for no more messages. Send anyway?')) return;
       wasend.disabled = true;
-      try { const r = await api('sendWa', { leadId: l.id, body: t }); upsert(S.leads, r.lead); toast('Sent on WhatsApp ✓'); viewLead(l.id); } catch (err) { toast(err.message); wasend.disabled = false; }
+      try { const r = await api('sendWa', { leadId: l.id, body: t }); upsert(S.leads, r.lead); toast(r.booked ? 'Sent ✓ Job booked' : 'Sent on WhatsApp ✓'); viewLead(l.id); } catch (err) { toast(err.message); wasend.disabled = false; }
     };
     document.getElementById('addnote').addEventListener('click', async () => {
       const t = document.getElementById('nt').value.trim(); if (!t) return;
@@ -891,7 +891,7 @@
         <div class="two"><div><label class="f">Your cell (replies forwarded + morning brief)</label><input class="in" name="ownerMobile" type="tel" value="${esc(S.settings.ownerMobile || '')}"></div><div><label class="f">Morning to-do text</label><select class="in" name="dailyBrief"><option value="on" ${S.settings.dailyBrief === 'on' ? 'selected' : ''}>On (7:30 AM)</option><option value="off" ${S.settings.dailyBrief !== 'on' ? 'selected' : ''}>Off</option></select></div></div>
         <label class="f">CPS AI texting (answers CPS texts, texts new CPS form leads first)</label><select class="in" name="cpsAiText">${[['off', 'Off'], ['test', 'Test: answers only your own phone'], ['on', 'On: answers every customer']].map(([v, t]) => `<option value="${v}" ${(S.settings.cpsAiText || 'test') === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
         <label class="f">WhatsApp AI (answers WhatsApp chats for CPS and GTA Junk)</label><select class="in" name="waAiText">${[['off', 'Off'], ['test', 'Test: answers only your own phone'], ['on', 'On: answers every customer']].map(([v, t]) => `<option value="${v}" ${(S.settings.waAiText || 'test') === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
-        <label class="f">AI booking, GTA Junk (gives a rough price, then books the job once the customer agrees to the price and a time)</label><select class="in" name="aiBooking">${[['off', 'Off'], ['on', 'On']].map(([v, t]) => `<option value="${v}" ${(S.settings.aiBooking || 'off') === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
+        <label class="f">AI booking (puts the job in the CRM and your Google Calendar)</label><select class="in" name="aiBooking">${[['off', 'Off'], ['agreed', 'When you and the customer agree on price, day and time in the chat'], ['on', 'Also let the AI give rough prices and book by itself (GTA Junk)']].map(([v, t]) => `<option value="${v}" ${(S.settings.aiBooking || 'agreed') === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
         <label class="f">Google review link</label><input class="in" name="reviewUrl" value="${esc(S.settings.reviewUrl || '')}">
         <div class="btns"><button class="btn dark" type="submit">Save business settings</button></div></form>
       <h2>Estimating rates (video estimates)</h2>

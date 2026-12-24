@@ -1,5 +1,5 @@
 /**
- * AI booking for GTA Junk texts and WhatsApp (Settings: aiBooking = 'on', default 'off').
+ * AI booking for GTA Junk texts and WhatsApp (Settings: aiBooking = 'on').
  * The AI collects details, gives a rough published price and asks for a day and time.
  * This file, not the AI, decides whether a price may be sent and whether a job gets booked.
  */
@@ -97,4 +97,4 @@ async function tellFabian(settings, lead, onCal) {
   try { await sendSms(settings.ownerMobile, body, settings.smsFrom); } catch (e) { console.error('booking text', e && e.message); }
 }
 
-module.exports = { promptFor, step, tellFabian, slotProblem, pricesOk, torontoNow };
+module.exports = { promptFor, step, tellFabian, slotProblem, sayWhen, pricesOk, torontoNow };
