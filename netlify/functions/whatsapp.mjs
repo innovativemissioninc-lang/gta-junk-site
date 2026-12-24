@@ -105,6 +105,15 @@ export async function handleChange(value, store, settings) {
     }
     const { reply, lead } = await smsIn.converse(store, settings, { from, text, line: 'WhatsApp', biz, photos, wa });
     const sent = reply ? await waLib.send(phoneId, String(m.from), reply) : { ok: false };
+    // Never let a blocked reply look delivered: say so on the lead, with Meta's reason.
+    if (reply && !sent.ok) {
+      const l = await store.get(`lead/${lead.id}`, { type: 'json' });
+      if (l) {
+        l.notes = [{ at: new Date().toISOString(), by: 'WhatsApp', text: `NOT SENT: the customer did not get the AI's last reply. ${sent.error}`, out: true }, ...(l.notes || [])];
+        l.unread = true; l.unreadReply = true;
+        await store.setJSON(`lead/${l.id}`, l);
+      }
+    }
     // The number is not on Fabian's phone, so tell him about new chats and any message the AI did not answer.
     if (!isFabian) {
       if (!before) await notify.notifyOwner(store, lead.id, { merged: false, source: 'WhatsApp' });
