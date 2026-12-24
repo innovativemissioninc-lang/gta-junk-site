@@ -32,9 +32,11 @@ function validSig(raw, header) {
 
 // GTA Junk 416-659-5401 is already in the GTJ WhatsApp Business Account (phone number ID below).
 const GTJ_PHONE_ID = process.env.WA_PHONE_ID_GTJ || '1540893692433363';
+// Meta's free test number for the app (+1 555-649-2883): treated as GTA Junk, used before the 416 is moved.
+const GTJ_TEST_PHONE_ID = '1517185698150079';
 
 function bizFor(phoneId) {
-  if (phoneId && phoneId === GTJ_PHONE_ID) return 'gtj';
+  if (phoneId && [GTJ_PHONE_ID, GTJ_TEST_PHONE_ID].includes(phoneId)) return 'gtj';
   if (phoneId && phoneId === process.env.WA_PHONE_ID_CPS) return 'cps';
   return '';
 }
