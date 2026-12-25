@@ -89,6 +89,7 @@ nav.tabs .mic-tab.on .mic-ic{background:var(--navy)}
 .composer textarea{min-height:46px;max-height:140px}
 .micbtn{flex:none;width:52px;height:52px;border-radius:50%;border:0;background:var(--orange);color:#fff;font-size:22px;cursor:pointer;box-shadow:0 4px 12px rgba(244,124,32,.4)}
 .micbtn.on{background:var(--red);animation:pulse 1.2s infinite}
+.bpic{display:block;max-width:180px;max-height:220px;border-radius:10px;margin-bottom:6px}
 .micbtn.think{background:var(--navy)}
 .micbtn.speak{background:var(--green);animation:none}
 .live{display:flex;justify-content:space-between;align-items:center;gap:8px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:8px 14px;margin-top:10px;font-weight:600}

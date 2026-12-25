@@ -222,6 +222,13 @@ exports.handle = async (event, store) => {
       await store.setJSON(`lead/${l.id}`, l);
       return json(200, { lead: l });
     }
+    if (a === 'askPhoto') { // a photo or screenshot shown to the assistant
+      const data = String(body.data || '');
+      if (!data.startsWith('data:image/jpeg;base64,') || data.length > 3000000) return json(400, { error: 'Photo too large or not a JPEG' });
+      const key = `media/ask/${newId('A')}.jpg`;
+      await store.set(key, Buffer.from(data.split(',')[1], 'base64'));
+      return json(200, { key });
+    }
     if (a === 'media') {
       const key = clean(body.key, 200);
       if (!key.startsWith('media/')) return json(400, { error: 'bad key' });
