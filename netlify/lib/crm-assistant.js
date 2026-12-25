@@ -8,6 +8,7 @@
 const { STATUSES, clean, prettyPhone, listRecords, newId, bizOf } = require('./crm-lib');
 const { getSettings, saveDoc, docUrl } = require('./crm-docs');
 const gcal = require('./crm-gcal');
+const crew = require('./crm-crew');
 
 const MODEL = 'claude-opus-5-6';
 const MAX_TURNS = 8;
@@ -235,6 +236,7 @@ async function runAssistant({ store, me, history }) {
   if (!apiKey) return { reply: 'The assistant is not set up yet: the Anthropic API key is missing on Netlify.', pending: [], docs: [] };
   const settings = await getSettings(store);
   const now = torontoNow();
+  const isCrew = me.role !== 'owner'; // crews get their own small set of tools, never these
   const ctx = { store, me, settings, today: now.date, pending: [], docs: [], changed: {}, photos: [] };
   const messages = await withPhotos(store, (history || []).slice(-16), ctx);
   while (messages.length && messages[0].role !== 'user') messages.shift();
@@ -244,7 +246,7 @@ async function runAssistant({ store, me, history }) {
     const res = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-      body: JSON.stringify({ model: MODEL, max_tokens: 6000, output_config: { effort: 'low' }, system: [{ type: 'text', text: systemPrompt(me, settings, now), cache_control: { type: 'ephemeral' } }, { type: 'text', text: `Now: ${now.human} (Toronto). Today = ${now.date}.` }], tools: TOOLS, messages })
+      body: JSON.stringify({ model: MODEL, max_tokens: 6000, output_config: { effort: 'low' }, system: [{ type: 'text', text: isCrew ? crew.prompt(me) : systemPrompt(me, settings, now), cache_control: { type: 'ephemeral' } }, { type: 'text', text: `Now: ${now.human} (Toronto). Today = ${now.date}.` }], tools: isCrew ? crew.TOOLS : TOOLS, messages })
     });
     if (!res.ok) { const t = await res.text(); console.error('assistant api', res.status, t.slice(0, 300)); return { reply: 'Sorry, the assistant had a problem. Try again in a moment.', pending: ctx.pending, docs: ctx.docs, changed: ctx.changed }; }
     const data = await res.json();
@@ -257,7 +259,7 @@ async function runAssistant({ store, me, history }) {
     const results = [];
     for (const u of uses) {
       let out;
-      try { out = await runTool(u.name, u.input || {}, ctx); } catch (e) { console.error('tool', u.name, e && e.message); out = { error: 'Tool failed: ' + (e && e.message) }; }
+      try { out = await (isCrew ? crew.runTool : runTool)(u.name, u.input || {}, ctx); } catch (e) { console.error('tool', u.name, e && e.message); out = { error: 'Tool failed: ' + (e && e.message) }; }
       results.push({ type: 'tool_result', tool_use_id: u.id, content: JSON.stringify(out).slice(0, 12000) });
     }
     messages.push({ role: 'user', content: results });

@@ -38,7 +38,7 @@
     S.partners.sort((a, b) => (a.nextTouch || '9999').localeCompare(b.nextTouch || '9999'));
     if (!quiet) render(); else softRefresh();
   }
-  function logout() { S.token = null; S.me = null; try { localStorage.removeItem('gtjcrm_token'); } catch (e) {} renderLogin(); }
+  function logout() { S.token = null; S.me = null; S.chat = []; S.leads = []; S.partners = []; S.docs = []; S.pics = {}; try { sessionStorage.removeItem('gtjcrm_chat'); } catch (e) {} try { localStorage.removeItem('gtjcrm_token'); } catch (e) {} renderLogin(); }
   const lead = (id) => S.leads.find((l) => l.id === id);
   const partner = (id) => S.partners.find((p) => p.id === id);
   function upsert(list, rec) { const i = list.findIndex((x) => x.id === rec.id); if (i >= 0) list[i] = rec; else list.unshift(rec); }
@@ -54,14 +54,15 @@
   const smsHref = (phone, body) => `sms:${e164(phone) || ''}?&body=${encodeURIComponent(body)}`;
 
   // ---------- layout ----------
+  const isCrew = () => !!S.me && S.me.role !== 'owner';
   function shell(title, body, opts = {}) {
     const newCount = S.leads.filter((l) => l.unread).length;
     const tab = (id, ic, label, badge) => `<button data-go="#/${id}" class="${opts.tab === id ? 'on' : ''}"><span class="ic">${ic}</span>${label}${badge ? `<span class="badge">${badge}</span>` : ''}</button>`;
     $app.innerHTML = `
-      <header class="top">${opts.back ? `<button class="back" data-back>‹</button>` : '<img class="hlogo" src="/assets/logo-badge.svg" alt="GTA Junk">'}<h1>${esc(title)}</h1>${opts.hbtn || ''}${opts.tab !== 'more' ? '<button class="gear" data-go="#/more" aria-label="Settings">⚙️</button>' : ''}</header>
+      <header class="top">${opts.back ? `<button class="back" data-back>‹</button>` : '<img class="hlogo" src="/assets/logo-badge.svg" alt="GTA Junk">'}<h1>${esc(title)}</h1>${opts.hbtn || ''}${opts.tab !== 'more' && !isCrew() ? '<button class="gear" data-go="#/more" aria-label="Settings">⚙️</button>' : ''}</header>
       <main>${body}</main>
       ${opts.fab ? `<button class="fab" data-go="${opts.fab}" aria-label="Add">+</button>` : ''}
-      <nav class="tabs">${tab('today', '☀️', 'Today')}${tab('leads', '📋', 'Leads', newCount)}<button data-go="#/ask" class="mic-tab ${opts.tab === 'ask' ? 'on' : ''}"><span class="mic-ic">🎙️</span>Assistant</button>${tab('calendar', '📅', 'Schedule')}${tab('partners', '🤝', 'Partners')}</nav>`;
+      ${isCrew() ? `<nav class="tabs three">${tab('calendar', '📅', 'My jobs')}<button data-go="#/ask" class="mic-tab ${opts.tab === 'ask' ? 'on' : ''}"><span class="mic-ic">🎙️</span>Assistant</button>${tab('more', '👤', 'Me')}</nav>` : `<nav class="tabs">${tab('today', '☀️', 'Today')}${tab('leads', '📋', 'Leads', newCount)}<button data-go="#/ask" class="mic-tab ${opts.tab === 'ask' ? 'on' : ''}"><span class="mic-ic">🎙️</span>Assistant</button>${tab('calendar', '📅', 'Schedule')}${tab('partners', '🤝', 'Partners')}</nav>`}`;
     document.title = (newCount ? `(${newCount}) ` : '') + 'GTJ CRM';
   }
   function leadCard(l) {
@@ -125,6 +126,7 @@
         <div class="stat" data-go="#/calendar"><b>${jobsT.length}</b><span>Jobs today</span></div>
         <div class="stat"><b>${money(revenue) || '$0'}</b><span>Done this month (${won.length})</span></div>
       </div>
+      ${S.leads.filter((l) => l.issue).map((l) => `<div class="card issue" data-go="#/lead/${l.id}"><div class="title">⚠️ ${esc(l.issue.by)}: ${esc(l.job || l.name)}</div><div>${esc(l.issue.text)}</div><div class="muted small">${ago(l.issue.at)} · tap to open</div></div>`).join('')}
       <button class="btn full" data-go="#/shot" data-newshot style="margin-bottom:6px">📸 Add lead from screenshot</button>
       <button class="btn full ghost" data-go="#/walk" data-newwalk style="margin-bottom:6px">🎥 New video estimate</button>
       ${(() => { const ts = allTasks(); S.tasks = ts; return ts.length ? `<h2>To do now (${ts.length})</h2><div class="list">${ts.slice(0, 25).map(taskCard).join('')}</div>` : '<div class="empty">Nothing waiting. Every customer is up to date ✓</div>'; })()}
@@ -174,11 +176,51 @@
     }
     return out.sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
   }
+  const CREW_ST = { onway: '🚚 On the way', arrived: '📍 Arrived', problem: '⚠️ Problem' };
+  const crewTag = (l) => l.issue ? '<span class="tag bad">⚠️ Problem</span>' : l.status !== 'Done' && l.crewLog && l.crewLog[0] && CREW_ST[l.crewLog[0].kind] ? `<span class="tag live-tag">${CREW_ST[l.crewLog[0].kind]}</span>` : '';
   function stopCard({ l, kind, time }) {
     const addr = [l.address, l.town].filter(Boolean).join(', '), done = kind === 'job' && l.status === 'Done';
     return `<div class="card stop ${kind} ${done ? 'done' : ''}" data-go="#/lead/${l.id}"><div class="stime">${clock(time)}</div><div class="grow"><div class="title">${esc(l.job || l.name)}</div><div class="muted small">${esc(l.job ? l.name : '')}</div>
       <div class="small">${addr ? '📍 ' + esc(addr) : '<span class="overdue">No address yet</span>'}</div>
-      <div class="tags"><span class="tag">${kind === 'visit' ? 'Site visit' : done ? '✓ Done' : 'Job'}</span>${l.biz === 'cps' ? '<span class="tag">CPS</span>' : ''}${l.crew ? `<span class="tag">👷 ${esc(l.crew)}</span>` : ''}</div></div><span class="chev">›</span></div>`;
+      <div class="tags"><span class="tag">${kind === 'visit' ? 'Site visit' : done ? '✓ Done' : 'Job'}</span>${l.biz === 'cps' ? '<span class="tag">CPS</span>' : ''}${l.crew && !isCrew() ? `<span class="tag">👷 ${esc(l.crew)}</span>` : ''}${crewTag(l)}</div></div><span class="chev">›</span></div>`;
+  }
+  // ---------- crew screens: their own jobs only, no prices (the server never sends them) ----------
+  function viewCrewJob(id) {
+    const l = lead(id); if (!l) return go('#/calendar');
+    const ph = e164(l.phone), addr = [l.address, l.town].filter(Boolean).join(', '), log = l.crewLog || [], did = (k) => log.some((x) => x.kind === k), done = l.status === 'Done';
+    const pics = (k) => (l.photos || []).filter((p) => p.kind === k).length;
+    const LOG = { onway: '🚚 On the way', arrived: '📍 Arrived', done: '✓ Finished', problem: '⚠️ Problem' };
+    shell(l.job || l.name, `
+      <div class="card"><div class="title">${fmtDay(l.jobDate)} · ${clock(l.jobTime)}</div><div>${esc(l.name)}${l.biz === 'cps' ? ' <span class="biz-cps">CPS</span>' : ''}</div><div class="muted">${addr ? '📍 ' + esc(addr) : 'No address yet. Ask the office.'}</div>${l.details ? `<p style="white-space:pre-wrap;margin:10px 0 0">${esc(l.details)}</p>` : ''}</div>
+      <div class="actions" style="grid-template-columns:repeat(2,1fr)"><a class="act ${addr ? '' : 'dis'}" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(addr)}" target="_blank" rel="noopener"><span class="ic">🧭</span>Directions</a><a class="act ${ph ? '' : 'dis'}" href="tel:${ph}"><span class="ic">📞</span>Call customer</a></div>
+      ${done ? '<div class="card stop done"><b>✓ This job is finished</b></div>' : `<div class="steps">
+        <button class="btn full ${did('onway') ? 'ghost' : ''}" id="cway">🚚 ${did('onway') ? 'On the way sent ✓' : 'On our way'}</button>
+        <button class="btn full ${did('arrived') ? 'ghost' : did('onway') ? '' : 'ghost'}" id="carr">📍 ${did('arrived') ? 'Arrived ✓' : 'We’re here'}</button></div>`}
+      <div class="btns two-up"><label class="btn ghost">📷 Before${pics('before') ? ` (${pics('before')})` : ''}<input type="file" accept="image/*" multiple data-cp="before" hidden></label><label class="btn ghost">📷 After${pics('after') ? ` (${pics('after')})` : ''}<input type="file" accept="image/*" multiple data-cp="after" hidden></label></div>
+      ${done ? '' : '<button class="btn full dark" id="cdone" style="margin-top:10px">✓ Job finished</button>'}
+      <button class="btn full warn" id="cprob" style="margin-top:10px">⚠️ Report a problem</button>
+      ${log.length ? `<h2>Updates</h2><div class="card">${log.map((x) => `<div class="note"><div class="meta">${new Date(x.at).toLocaleString('en-CA', { dateStyle: 'medium', timeStyle: 'short' })}</div><p>${LOG[x.kind] || ''}${x.text ? ': ' + esc(x.text) : ''}</p></div>`).join('')}</div>` : ''}
+    `, { tab: 'calendar', back: true });
+    const sheet = (title, inner, okText, run) => {
+      const w = document.createElement('div'); w.className = 'sheet-bg'; w.innerHTML = `<div class="sheet"><div class="title">${title}</div>${inner}<div class="btns"><button class="btn" id="shOk">${okText}</button><button class="btn ghost" id="shNo">Cancel</button></div></div>`; document.body.appendChild(w);
+      w.querySelector('#shNo').onclick = () => w.remove();
+      w.querySelector('#shOk').onclick = async (e) => { e.target.disabled = true; try { const r = await api('crewUpdate', { leadId: l.id, ...run(w) }); upsert(S.leads, r.lead); w.remove(); toast(r.customerTexted ? 'Customer texted ✓' : r.ownerTexted ? 'Office told ✓' : 'Saved ✓'); viewCrewJob(l.id); } catch (err) { toast(err.message); e.target.disabled = false; } };
+    };
+    const on = (i, f) => { const b = document.getElementById(i); if (b) b.onclick = f; };
+    on('cway', () => sheet(`Text ${esc(l.name)} that you’re on the way?`, '<label class="f">Minutes away (optional)</label><input class="in" id="shMin" inputmode="numeric" placeholder="20">', 'Send text', (w) => ({ kind: 'onway', minutes: w.querySelector('#shMin').value })));
+    on('carr', async () => { try { const r = await api('crewUpdate', { leadId: l.id, kind: 'arrived' }); upsert(S.leads, r.lead); toast('Saved ✓'); viewCrewJob(l.id); } catch (e) { toast(e.message); } });
+    on('cdone', () => sheet('Is this job finished?', `<p class="muted">${pics('after') ? 'The office will be told.' : 'No after photos yet. Add them first if you can.'}</p>`, 'Yes, finished', () => ({ kind: 'done' })));
+    on('cprob', () => sheet('What’s the problem?', '<textarea class="in" rows="4" id="shTxt" placeholder="What happened, and who needs a call?"></textarea><p class="muted small">This texts the office right away.</p>', 'Send to office', (w) => ({ kind: 'problem', text: w.querySelector('#shTxt').value })));
+    $app.querySelectorAll('[data-cp]').forEach((inp) => inp.onchange = async () => {
+      const files = [...inp.files].slice(0, 12); if (!files.length) return; toast('Saving photos…'); let ok = 0;
+      for (const f of files) { try { const r = await api('addPhoto', { leadId: l.id, kind: inp.dataset.cp, data: await frameFromPhoto(f) }); upsert(S.leads, r.lead); ok++; } catch (e) { toast(e.message); } }
+      if (ok) toast(`${ok} photo${ok > 1 ? 's' : ''} saved ✓`); viewCrewJob(l.id);
+    });
+  }
+  function viewCrewMe() {
+    shell('Me', `<div class="card"><div class="title">${esc(S.me.name)}</div><div class="muted">Crew</div><div class="btns"><button class="btn ghost" id="refresh">↻ Refresh</button><button class="btn ghost" id="logout">Log out</button></div></div>`, { tab: 'more' });
+    document.getElementById('refresh').onclick = () => load().then(() => toast('Up to date ✓')).catch((e) => toast(e.message));
+    document.getElementById('logout').onclick = logout;
   }
   function viewCalendar() {
     const t = today(), day = S.calDay || t;
@@ -188,9 +230,9 @@
     const past = S.leads.filter((l) => l.status === 'Booked' && l.jobDate && l.jobDate < t);
     const undated = S.leads.filter((l) => l.status === 'Booked' && !l.jobDate);
     const calls = [...S.leads.filter((l) => isOpen(l) && l.status !== 'Booked' && l.followUp === day && l.visitDate !== day).map(leadCard), ...S.partners.filter((p) => p.nextTouch === day).map(partnerCard)];
-    const fold = (title, cards) => cards.length ? `<details class="fold"><summary>${title}</summary><div class="list">${cards.join('')}</div></details>` : '';
+    const fold = (title, cards) => cards.length && !isCrew() ? `<details class="fold"><summary>${title}</summary><div class="list">${cards.join('')}</div></details>` : '';
     const dt = (d, o) => new Date(d + 'T12:00:00').toLocaleDateString('en-CA', o);
-    shell('Schedule', `
+    shell(isCrew() ? 'My jobs' : 'Schedule', `
       <div class="wkhead"><button class="btn ghost" data-cal="-7" aria-label="Week before">‹</button><label class="mon">${dt(day, { month: 'long', year: 'numeric' })} ▾<input type="date" id="calDay" value="${day}" aria-label="Pick a date"></label>${day !== t ? '<button class="btn ghost" id="calToday">Today</button>' : ''}<button class="btn ghost" data-cal="7" aria-label="Week after">›</button></div>
       <div class="wk">${week.map((d) => `<button class="wd ${d === day ? 'on' : ''} ${d === t ? 'now' : ''}" data-day="${d}"><span>${dt(d, { weekday: 'short' }).slice(0, 3)}</span><b>${+d.slice(8)}</b><i class="${stopsOn(d).length ? 'has' : ''}"></i></button>`).join('')}</div>
       <h2>${fmtDay(day)}${stops.length ? ` · ${stops.length} stop${stops.length > 1 ? 's' : ''}` : ''}</h2>
@@ -389,18 +431,18 @@
   function bubble(m, i) {
     if (m.role === 'user') return `<div class="bub me">${(m.photos || []).map((k) => S.pics && S.pics[k] ? `<img class="bpic" src="${S.pics[k]}" alt="Photo you sent">` : '<div>📷 Photo</div>').join('')}${esc(m.text)}</div>`;
     const cards = (m.pending || []).map((p, j) => p.done ? `<div class="pcard done">✓ ${p.done === 'sent' ? 'Sent to' : 'Cancelled:'} ${esc(p.who || p.to)}</div>` :
-      `<div class="pcard"><div class="small muted">Text to <b>${esc(p.who || p.to)}</b> · ${esc(p.to)}</div><textarea class="in" rows="4" data-pb="${i}-${j}">${esc(p.body)}</textarea>
+      `<div class="pcard"><div class="small muted">Text to <b>${esc(p.who || p.to)}</b> · ${esc(p.to)}</div><textarea class="in" rows="4" data-pb="${i}-${j}" ${p.kind === 'onway' ? 'readonly' : ''}>${esc(p.body)}</textarea>
        <div class="btns"><button class="btn" data-psend="${i}-${j}">Send</button><button class="btn ghost" data-pcancel="${i}-${j}">Cancel</button></div></div>`).join('');
     const docs = (m.docs || []).map((d) => `<a class="btn ghost small-btn" href="${esc(d.link)}" target="_blank" rel="noopener">📄 Open ${d.type} ${esc(d.id)} (${money(d.total)})</a>`).join(' ');
     return `<div class="bub bot">${esc(m.text)}${docs ? '<div class="btns">' + docs + '</div>' : ''}</div>${cards}`;
   }
   function viewAssistant() {
-    const tips = ["What's on tomorrow?", 'Book Sarah for Tuesday at 9', 'Quote Sarah $2,400 for the basement and garage', 'Job done for Sarah, send the invoice', 'Text Tom we are 20 minutes away', 'Who do I need to follow up with?'];
+    const tips = isCrew() ? ["What's my next job?", "We're on our way, 20 minutes", "We're here", "There's a problem with this job", "We're finished"] : ["What's on tomorrow?", 'Book Sarah for Tuesday at 9', 'Quote Sarah $2,400 for the basement and garage', 'Job done for Sarah, send the invoice', 'Text Tom we are 20 minutes away', 'Who do I need to follow up with?'];
     shell('Assistant', `
       <div id="chat" class="chat">${S.chat.length ? S.chat.map(bubble).join('') : `<div class="empty">Tap the mic and talk, like:<br><br>${tips.map((t) => `<button class="chip" data-tip="${esc(t)}">${esc(t)}</button>`).join(' ')}</div>`}
       ${S.busy ? '<div class="bub bot typing">Working on it…</div>' : ''}</div>
       ${S.live ? `<div class="live"><span id="live">${LIVE_TEXT[S.liveState] || ''}</span><button class="linkbtn" id="liveEnd">End conversation</button></div>` : ''}
-      <div class="composer"><button class="btn ghost" data-go="#/walk" data-newwalk title="Video estimate" style="padding:12px">🎥</button><label class="btn ghost" title="Send a photo or screenshot" style="padding:12px">📷<input type="file" accept="image/*" multiple id="apic" hidden></label><button class="micbtn ${S.live ? 'on ' + (S.liveState || '') : ''}" id="mic" aria-label="${S.live ? 'Stop or cut in' : 'Start talking'}">${S.live ? (S.liveState === 'speak' ? '✋' : '■') : '🎙️'}</button>
+      <div class="composer">${isCrew() ? '' : '<button class="btn ghost" data-go="#/walk" data-newwalk title="Video estimate" style="padding:12px">🎥</button>'}<label class="btn ghost" title="Send a photo or screenshot" style="padding:12px">📷<input type="file" accept="image/*" multiple id="apic" hidden></label><button class="micbtn ${S.live ? 'on ' + (S.liveState || '') : ''}" id="mic" aria-label="${S.live ? 'Stop or cut in' : 'Start talking'}">${S.live ? (S.liveState === 'speak' ? '✋' : '■') : '🎙️'}</button>
         <textarea class="in grow" id="say" rows="1" placeholder="${Rec ? 'Tap the mic or type…' : 'Type, or use your keyboard mic…'}"></textarea><button class="btn" id="go">➤</button></div>
       <div class="row small muted" style="justify-content:space-between;margin-top:6px"><label><input type="checkbox" id="spk" ${S.speak ? 'checked' : ''}> Read replies out loud</label>${S.chat.length ? '<button class="linkbtn" id="clr">New conversation</button>' : ''}</div>
     `, { tab: 'ask' });
@@ -420,7 +462,7 @@
     $app.querySelectorAll('[data-psend]').forEach((b) => b.onclick = async () => {
       const [i, j] = b.dataset.psend.split('-').map(Number); const p = S.chat[i].pending[j];
       b.disabled = true;
-      try { await api('sendSms', { ...p, body: $app.querySelector(`[data-pb="${i}-${j}"]`).value }); p.done = 'sent'; saveChat(); toast('Text sent ✓'); load(true).catch(() => {}); viewAssistant(); }
+      try { if (p.kind === 'onway') await api('crewUpdate', { leadId: p.leadId, kind: 'onway', minutes: p.minutes }); else await api('sendSms', { ...p, body: $app.querySelector(`[data-pb="${i}-${j}"]`).value }); p.done = 'sent'; saveChat(); toast('Text sent ✓'); load(true).catch(() => {}); viewAssistant(); }
       catch (err) { toast(err.message); b.disabled = false; }
     });
     $app.querySelectorAll('[data-pcancel]').forEach((b) => b.onclick = () => { const [i, j] = b.dataset.pcancel.split('-').map(Number); S.chat[i].pending[j].done = 'cancelled'; saveChat(); viewAssistant(); });
@@ -680,6 +722,7 @@
     const f = (name, label, type = 'text', extra = '') => `<label class="f">${label}</label><input class="in" name="${name}" type="${type}" value="${esc(l[name] || '')}" ${extra}>`;
     shell(isNew ? 'New lead' : l.name, `
       ${isNew ? '<button class="btn full ghost" data-go="#/shot" data-newshot style="margin-bottom:8px">📸 Fill this in from a screenshot</button>' : `
+      ${l.issue ? `<div class="card issue"><div class="title">⚠️ Problem from ${esc(l.issue.by)}</div><div>${esc(l.issue.text)}</div><div class="muted small">${ago(l.issue.at)}</div><div class="btns"><button class="btn dark" type="button" id="fixed">Mark sorted</button></div></div>` : ''}
       <div class="actions">
         <a class="act ${ph ? '' : 'dis'}" href="tel:${ph}"><span class="ic">📞</span>Call</a>
         <a class="act ${ph ? '' : 'dis'}" href="${smsHref(l.phone, '')}"><span class="ic">💬</span>Text</a>
@@ -748,6 +791,7 @@
       catch (err) { toast(err.message); btn.disabled = false; }
     });
     if (isNew) return;
+    const fx = document.getElementById('fixed'); if (fx) fx.onclick = async () => { try { const r = await api('clearIssue', { leadId: l.id }); upsert(S.leads, r.lead); toast('Sorted ✓'); viewLead(l.id); } catch (e) { toast(e.message); } };
     const rem = document.getElementById('remind'); if (rem) rem.onclick = () => confirmSend({ to: l.phone, who: l.name, leadId: l.id, purpose: 'reminder', body: reminderText(l) });
     const wago = document.getElementById('wago'); if (wago) wago.onclick = (e) => { e.preventDefault(); document.getElementById('wabox').scrollIntoView({ behavior: 'smooth' }); };
     const wasend = document.getElementById('wasend'); if (wasend) wasend.onclick = async () => {
@@ -1176,6 +1220,7 @@
     if (!S.me) return load();
     const [, view, id] = (location.hash || '#/today').split('/');
     window.scrollTo(0, 0);
+    if (isCrew()) return view === 'ask' ? viewAssistant() : view === 'lead' ? viewCrewJob(id) : view === 'more' ? viewCrewMe() : viewCalendar();
     if (view === 'leads') return viewLeads();
     if (view === 'lead') return viewLead(id);
     if (view === 'jobs' || view === 'calendar') return viewCalendar();
