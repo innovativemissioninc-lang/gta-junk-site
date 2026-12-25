@@ -132,6 +132,7 @@ exports.handle = async (event, store) => {
         docs: allDocs.map((d) => ({ ...d, url: docs.docUrl(d) })), settings: { ...settings, estimator: walkthrough.estimatorFrom(settings) } });
     }
 
+    if (a === 'speak') return json(200, await require('./crm-voice').speak(store, body.text));
     if (a === 'assistant') {
       const out = await runAssistant({ store, me, history: body.history });
       return json(200, out);

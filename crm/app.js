@@ -207,9 +207,76 @@
   // ---------- assistant ----------
   const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
   function saveChat() { try { sessionStorage.setItem('gtjcrm_chat', JSON.stringify(S.chat.slice(-30))); } catch (e) {} }
-  function say(text) {
-    if (!S.speak || !window.speechSynthesis) return;
-    try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text.replace(/https?:\/\/\S+/g, 'the link')); u.lang = 'en-CA'; u.rate = 1.05; speechSynthesis.speak(u); } catch (e) {}
+  // One audio player, unlocked by the tap on the mic, so replies can play without another tap.
+  const player = new Audio();
+  const SILENCE = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+  let endSpeech = null; // finishes whatever is being said right now
+  function hush() { player.pause(); if (window.speechSynthesis) speechSynthesis.cancel(); if (endSpeech) endSpeech(); }
+  // The phone's own best voice, for when the natural voice is not available.
+  function phoneVoice() {
+    const score = (v) => (/natural|neural|online|enhanced|premium/i.test(v.name) ? 8 : 0) + (/google/i.test(v.name) ? 4 : 0) + (/en[-_]CA/i.test(v.lang) ? 2 : /en[-_](US|GB)/i.test(v.lang) ? 1 : 0);
+    return speechSynthesis.getVoices().filter((v) => /^en/i.test(v.lang)).sort((x, y) => score(y) - score(x))[0] || null;
+  }
+  // Reads a reply aloud. Resolves when it has finished, or was cut off by hush().
+  async function say(text) {
+    if (!S.speak) return;
+    hush();
+    let src = '', cut = false;
+    endSpeech = () => { cut = true; };
+    if (!S.voiceOff) { try { const r = await api('speak', { text }); if (r.src) src = r.src; else S.voiceOff = r.off || 'off'; } catch (e) { /* use the phone's voice */ } }
+    if (cut) return;
+    await new Promise((done) => {
+      let guard = 0;
+      const end = () => { clearTimeout(guard); if (endSpeech === end) endSpeech = null; player.onended = player.onerror = null; done(); };
+      endSpeech = end; guard = setTimeout(end, 90e3);
+      const phone = () => {
+        if (!window.speechSynthesis) return end();
+        const u = new SpeechSynthesisUtterance(text.replace(/https?:\/\/\S+/g, 'the link').replace(/[*_#`]/g, '')); const v = phoneVoice();
+        if (v) u.voice = v; u.lang = v ? v.lang : 'en-CA'; u.onend = u.onerror = end; speechSynthesis.speak(u);
+      };
+      if (!src) return phone();
+      player.onended = end; player.onerror = phone; player.src = src; player.play().catch(phone);
+    });
+  }
+
+  // ---------- hands-free conversation: it listens, answers out loud, then listens again ----------
+  const LIVE_TEXT = { listen: 'Listening… just talk', think: 'Thinking…', speak: 'Speaking. Tap the button to cut in' };
+  function liveState(st) {
+    S.liveState = st; const el = document.getElementById('live'); if (el) el.textContent = LIVE_TEXT[st] || '';
+    const mic = document.getElementById('mic'); if (mic) { mic.className = 'micbtn on ' + st; mic.textContent = st === 'speak' ? '✋' : '■'; }
+  }
+  async function startLive() {
+    if (!Rec) return toast('Use the mic on your keyboard to talk');
+    if (S.busy) return;
+    hush(); S.live = true; S.speak = true; S.quiet = 0;
+    player.src = SILENCE; player.play().catch(() => {});
+    try { S.wake = await navigator.wakeLock.request('screen'); } catch (e) {}
+    viewAssistant(); liveListen();
+  }
+  function stopLive(msg) {
+    if (!S.live) return;
+    S.live = false; S.liveState = '';
+    if (S.rec) { const r = S.rec; S.rec = null; r.onend = r.onresult = r.onerror = null; try { r.abort(); } catch (e) {} }
+    hush(); if (S.wake) { S.wake.release().catch(() => {}); S.wake = null; }
+    if (msg) toast(msg);
+    if ((location.hash || '').startsWith('#/ask')) viewAssistant();
+  }
+  const GOODBYE = /^(ok(ay)?[, ]+)?(stop( listening)?|that'?s (all|it)( for now)?|goodbye|bye|we'?re done|i'?m done)[.! ]*$/i;
+  function liveListen() {
+    if (!S.live || S.busy || S.rec) return;
+    liveState('listen');
+    const r = new Rec(); S.rec = r; r.lang = 'en-CA'; r.interimResults = true; r.continuous = false;
+    let heard = '';
+    r.onresult = (e) => { heard = ''; for (const res of e.results) heard += res[0].transcript; const box = document.getElementById('say'); if (box) box.value = heard; };
+    r.onerror = (e) => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { S.rec = null; stopLive('Allow the microphone for this app'); } };
+    r.onend = () => {
+      if (S.rec !== r) return; S.rec = null; if (!S.live) return;
+      const t = heard.trim();
+      if (!t) { if (++S.quiet >= 8) return stopLive('Stopped listening. Tap the mic to talk again'); return setTimeout(liveListen, 250); }
+      S.quiet = 0; if (GOODBYE.test(t)) return stopLive('Okay, stopped listening');
+      ask(t, true);
+    };
+    try { r.start(); } catch (e) { S.rec = null; setTimeout(liveListen, 600); }
   }
   function bubble(m, i) {
     if (m.role === 'user') return `<div class="bub me">${esc(m.text)}</div>`;
@@ -224,7 +291,8 @@
     shell('Assistant', `
       <div id="chat" class="chat">${S.chat.length ? S.chat.map(bubble).join('') : `<div class="empty">Tap the mic and talk, like:<br><br>${tips.map((t) => `<button class="chip" data-tip="${esc(t)}">${esc(t)}</button>`).join(' ')}</div>`}
       ${S.busy ? '<div class="bub bot typing">Working on it…</div>' : ''}</div>
-      <div class="composer"><button class="btn ghost" data-go="#/walk" data-newwalk title="Video estimate" style="padding:12px">🎥</button><button class="micbtn ${S.listening ? 'on' : ''}" id="mic" aria-label="Talk">${S.listening ? '■' : '🎙️'}</button>
+      ${S.live ? `<div class="live"><span id="live">${LIVE_TEXT[S.liveState] || ''}</span><button class="linkbtn" id="liveEnd">End conversation</button></div>` : ''}
+      <div class="composer"><button class="btn ghost" data-go="#/walk" data-newwalk title="Video estimate" style="padding:12px">🎥</button><button class="micbtn ${S.live ? 'on ' + (S.liveState || '') : ''}" id="mic" aria-label="${S.live ? 'Stop or cut in' : 'Start talking'}">${S.live ? (S.liveState === 'speak' ? '✋' : '■') : '🎙️'}</button>
         <textarea class="in grow" id="say" rows="1" placeholder="${Rec ? 'Tap the mic or type…' : 'Type, or use your keyboard mic…'}"></textarea><button class="btn" id="go">➤</button></div>
       <div class="row small muted" style="justify-content:space-between;margin-top:6px"><label><input type="checkbox" id="spk" ${S.speak ? 'checked' : ''}> Read replies out loud</label>${S.chat.length ? '<button class="linkbtn" id="clr">New conversation</button>' : ''}</div>
     `, { tab: 'ask' });
@@ -232,10 +300,11 @@
     chat.scrollTop = chat.scrollHeight; window.scrollTo(0, document.body.scrollHeight);
     document.getElementById('go').onclick = () => ask(box.value);
     box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(box.value); } });
-    document.getElementById('spk').onchange = (e) => { S.speak = e.target.checked; if (!S.speak && window.speechSynthesis) speechSynthesis.cancel(); };
+    document.getElementById('spk').onchange = (e) => { S.speak = e.target.checked; if (!S.speak) hush(); };
     const clr = document.getElementById('clr'); if (clr) clr.onclick = () => { S.chat = []; saveChat(); viewAssistant(); };
     $app.querySelectorAll('[data-tip]').forEach((b) => b.onclick = () => { box.value = b.dataset.tip; box.focus(); });
-    document.getElementById('mic').onclick = () => listen(box);
+    document.getElementById('mic').onclick = () => { if (!S.live) return startLive(); if (S.liveState === 'speak') return hush(); stopLive(); };
+    const le = document.getElementById('liveEnd'); if (le) le.onclick = () => stopLive();
     $app.querySelectorAll('[data-psend]').forEach((b) => b.onclick = async () => {
       const [i, j] = b.dataset.psend.split('-').map(Number); const p = S.chat[i].pending[j];
       b.disabled = true;
@@ -247,7 +316,7 @@
   function listen(box, onDone) {
     if (!Rec) return toast('Use the mic on your keyboard to talk');
     if (S.rec) { S.rec.stop(); return; }
-    if (window.speechSynthesis) speechSynthesis.cancel();
+    hush();
     const r = new Rec(); S.rec = r; r.lang = 'en-CA'; r.interimResults = true; r.continuous = false;
     let finalText = '';
     r.onerror = (e) => { if (e.error === 'not-allowed') toast('Allow the microphone for this app'); };
@@ -259,14 +328,18 @@
   }
   async function ask(text, spoken) {
     text = String(text || '').trim(); if (!text || S.busy) return;
-    S.chat.push({ role: 'user', text }); S.busy = true; saveChat(); viewAssistant();
+    S.chat.push({ role: 'user', text }); S.busy = true; if (S.live) S.liveState = 'think'; saveChat(); viewAssistant();
+    if (S.rec) { const r = S.rec; S.rec = null; try { r.abort(); } catch (e) {} }
+    let reply = '';
     try {
       const r = await api('assistant', { history: S.chat.map((m) => ({ role: m.role, text: m.text })) });
       S.chat.push({ role: 'assistant', text: r.reply, pending: r.pending || [], docs: r.docs || [] });
-      if (spoken || S.speak) say(r.reply);
+      reply = r.reply;
       if (r.changed && (r.changed.leads || r.changed.partners) || (r.docs || []).length) load(true).catch(() => {});
-    } catch (err) { S.chat.push({ role: 'assistant', text: 'Sorry: ' + err.message }); }
-    S.busy = false; saveChat(); if ((location.hash || '').startsWith('#/ask')) viewAssistant();
+    } catch (err) { S.chat.push({ role: 'assistant', text: 'Sorry: ' + err.message }); reply = 'Sorry, that did not work. Try again.'; }
+    S.busy = false; if (S.live) S.liveState = 'speak'; saveChat(); if ((location.hash || '').startsWith('#/ask')) viewAssistant();
+    if (reply && (location.hash || '').startsWith('#/ask')) await say(reply);
+    if (S.live) liveListen();
   }
 
   // ---------- video walkthrough estimate ----------
@@ -984,7 +1057,8 @@
     const v = (location.hash || '#/today').split('/')[1] || 'today';
     if (['today', 'leads', 'calendar', 'partners'].includes(v) && !document.activeElement.matches('input,textarea,select')) render();
   }
-  window.addEventListener('hashchange', render);
+  window.addEventListener('hashchange', () => { if (!(location.hash || '').startsWith('#/ask')) { stopLive(); hush(); } render(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stopLive(); });
   document.addEventListener('click', (e) => {
     const g = e.target.closest('[data-go]'); if (g) { e.preventDefault(); if (g.hasAttribute('data-newwalk')) S.walk = null; if (g.hasAttribute('data-newshot')) S.shot = null; return go(g.dataset.go); }
     if (e.target.closest('[data-back]')) return history.length > 1 ? history.back() : go('#/today');

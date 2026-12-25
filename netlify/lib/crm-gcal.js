@@ -22,7 +22,7 @@ const crypto = require('crypto');
 const TZ = 'America/Toronto';
 const SCOPE = 'https://www.googleapis.com/auth/calendar.events';
 const DEFAULT_HOURS = 2;
-let cached = { token: '', exp: 0 };
+const cache = {}; // one token per permission
 
 function account() {
   try {
@@ -33,11 +33,12 @@ function account() {
 }
 const configured = () => !!account();
 
-async function accessToken(sa) {
+async function accessToken(sa, scope = SCOPE) {
+  const cached = cache[scope] || {};
   if (cached.token && cached.exp > Date.now() + 60e3) return cached.token;
   const now = Math.floor(Date.now() / 1000);
   const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
-  const unsigned = `${b64({ alg: 'RS256', typ: 'JWT' })}.${b64({ iss: sa.client_email, scope: SCOPE, aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 })}`;
+  const unsigned = `${b64({ alg: 'RS256', typ: 'JWT' })}.${b64({ iss: sa.client_email, scope, aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 })}`;
   const sig = crypto.createSign('RSA-SHA256').update(unsigned).sign(sa.private_key, 'base64url');
   const res = await fetch('https://oauth2.googleapis.com/token', {
     method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -45,8 +46,8 @@ async function accessToken(sa) {
   });
   const j = await res.json().catch(() => ({}));
   if (!res.ok || !j.access_token) throw new Error('Google sign-in failed: ' + (j.error_description || j.error || res.status));
-  cached = { token: j.access_token, exp: Date.now() + (j.expires_in || 3600) * 1000 };
-  return cached.token;
+  cache[scope] = { token: j.access_token, exp: Date.now() + (j.expires_in || 3600) * 1000 };
+  return j.access_token;
 }
 
 function addHour(date, time, hours) {
@@ -122,4 +123,7 @@ async function syncLead(l) {
   }
 }
 
-module.exports = { syncLead, eventFor, configured };
+// A sign-in token for another Google service, or '' when the service account is not set up.
+const tokenFor = async (scope) => { const sa = account(); return sa ? accessToken(sa, scope) : ''; };
+
+module.exports = { tokenFor, syncLead, eventFor, configured };
