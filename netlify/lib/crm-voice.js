@@ -32,4 +32,38 @@ async function speak(store, text) {
     return { src: 'data:audio/mpeg;base64,' + j.audioContent };
   } catch (e) { console.error('voice', e && e.message); return { off: 'voice service problem' }; }
 }
-module.exports = { speak, spoken, MONTHLY_CAP };
+// Same split as the app: a short first piece, so the reply and its first words travel together.
+function firstPart(text) {
+  let cur = '';
+  for (const x of (String(text).match(/[^.!?]+(?:[.!?]+(?=\s|$)|[.!?]+|$)/g) || [String(text)])) { cur += x; if (/[.!?]\s*$/.test(cur) && cur.trim().length >= 25) break; }
+  return cur.trim();
+}
+
+/**
+ * Listening: Google Speech-to-Text v1. The first 60 minutes a month are free; this stops at 55
+ * and the app goes back to the phone's own listening. Only the words said are sent, never silence.
+ */
+const HEAR_CAP = 55 * 60;
+async function hear(store, body) {
+  const check = !!body.check;
+  const audio = check ? Buffer.alloc(16000).toString('base64') : String(body.audio || '');
+  if (!audio || audio.length > 2600000) return { text: '' };
+  const secs = Math.ceil(audio.length * 0.75 / 32000);
+  const key = 'voice-use/hear-' + new Date().toISOString().slice(0, 7);
+  try {
+    const used = ((await store.get(key, { type: 'json' })) || {}).secs || 0;
+    if (used + secs > HEAR_CAP) return { off: 'monthly free limit reached' };
+    const token = await gcal.tokenFor('https://www.googleapis.com/auth/cloud-platform');
+    if (!token) return { off: 'not set up' };
+    await store.setJSON(key, { secs: used + secs });
+    const hints = ['GTA Junk', 'CPS Hot Tub Movers', 'cleanout', 'site visit', 'hot tub', 'Davenport', 'Etobicoke', 'Scarborough', 'Markham', 'Vaughan', 'Mississauga', ...(Array.isArray(body.hints) ? body.hints.slice(0, 60).map((h) => String(h).slice(0, 60)) : [])];
+    const res = await fetch('https://speech.googleapis.com/v1/speech:recognize', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ config: { encoding: 'LINEAR16', sampleRateHertz: 16000, languageCode: 'en-US', model: 'latest_long', enableAutomaticPunctuation: true, speechContexts: [{ phrases: hints }] }, audio: { content: audio } })
+    });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) { const e = (j.error && j.error.message) || String(res.status); console.error('hear', e.slice(0, 200)); return { off: e.slice(0, 200) }; }
+    return { text: (j.results || []).map((r) => ((r.alternatives || [])[0] || {}).transcript || '').join(' ').replace(/\s+/g, ' ').trim() };
+  } catch (e) { console.error('hear', e && e.message); return { off: 'listening service problem' }; }
+}
+module.exports = { speak, spoken, firstPart, hear, MONTHLY_CAP, HEAR_CAP };

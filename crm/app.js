@@ -244,37 +244,79 @@
     if (S.voiceOff > Date.now()) return Promise.resolve('');
     return api('speak', { text }).then((r) => { if (r.src) return r.src; S.voiceOff = Date.now() + 5 * 60e3; return ''; }).catch(() => '');
   }
-  // While it is speaking in a conversation, hears you start to talk and stops, like a person would.
-  // The microphone is let go before the listening starts again: a phone lets only one of them use it.
-  function watchVoice(onVoice) {
-    if (!S.ac || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return () => {};
-    let off = false, stream = null, timer = 0, node = null;
-    const stop = () => { off = true; clearInterval(timer); if (node) node.disconnect(); if (stream) stream.getTracks().forEach((t) => t.stop()); stream = node = null; };
-    navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false } }).then((st) => {
-      stream = st; if (off) return stop();
-      node = S.ac.createMediaStreamSource(st); const an = S.ac.createAnalyser(); an.fftSize = 1024; node.connect(an);
-      const buf = new Float32Array(an.fftSize); let floor = 0, n = 0, hits = 0;
-      timer = setInterval(() => {
-        an.getFloatTimeDomainData(buf); let e = 0; for (const v of buf) e += v * v; const rms = Math.sqrt(e / buf.length);
-        // The first half second teaches it how loud its own voice is in the microphone.
-        if (++n <= 10) { floor = Math.max(floor, rms); return; }
-        if (rms > Math.max(0.03, floor * 2.2)) { if (++hits >= 5) { stop(); onVoice(); } } else { hits = Math.max(0, hits - 1); floor = Math.max(floor * 0.995, rms); }
-      }, 50);
-    }).catch(() => {});
-    return stop;
+  // ---------- the open microphone ----------
+  // One microphone stays on for the whole conversation, like a phone call: no beeps, no turning on and off.
+  // It notices when you start and stop talking, even over its own voice, and sends just those words to be read.
+  let M = null;
+  function wavOf(chunks, rate) {
+    let n = 0; for (const c of chunks) n += c.length;
+    const all = new Float32Array(n); n = 0; for (const c of chunks) { all.set(c, n); n += c.length; }
+    const step = rate / 16000, len = Math.floor(all.length / step), pcm = new Int16Array(len);
+    for (let i = 0; i < len; i++) { const a = Math.floor(i * step), b = Math.max(a + 1, Math.floor((i + 1) * step)); let v = 0; for (let k = a; k < b; k++) v += all[k]; pcm[i] = Math.max(-1, Math.min(1, v / (b - a))) * 32767; }
+    const bytes = new Uint8Array(pcm.buffer); let str = ''; for (let i = 0; i < bytes.length; i += 32768) str += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
+    return { audio: btoa(str), seconds: len / 16000 };
   }
+  async function openMic(onStart, onSpeech) {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    const ac = S.ac, src = ac.createMediaStreamSource(stream), proc = ac.createScriptProcessor(2048, 1, 1), mute = ac.createGain(); mute.gain.value = 0;
+    const ms = 2048 / ac.sampleRate * 1000;
+    const m = { stream, floor: 0.004, echo: 0, echoN: 0, pre: [], buf: null, voiced: 0, recent: [], quiet: 0, idle: 0, close() { proc.onaudioprocess = null; src.disconnect(); proc.disconnect(); mute.disconnect(); stream.getTracks().forEach((t) => t.stop()); } };
+    proc.onaudioprocess = (e) => {
+      const f = new Float32Array(e.inputBuffer.getChannelData(0)); let p = 0; for (const v of f) p += v * v; const rms = Math.sqrt(p / f.length);
+      if (S.picking) return;
+      if (!S.talking) { m.echo = 0; m.echoN = 0; }
+      if (S.talking && m.echoN < 10 && !m.buf) { m.echoN++; m.echo = Math.max(m.echo, rms); m.pre.push(f); if (m.pre.length > 12) m.pre.shift(); return; } // learns how loud its own voice comes back
+      const need = S.talking ? Math.max(0.03, m.floor * 3, m.echo * 2) : Math.max(0.01, m.floor * 3);
+      if (!m.buf) {
+        m.pre.push(f); if (m.pre.length > 12) m.pre.shift(); // half a second kept, so the first word is never lost
+        const loud = rms > need; m.recent.push(loud); if (m.recent.length > 6) m.recent.shift();
+        if (!loud) { m.floor = rms < m.floor ? m.floor * 0.8 + rms * 0.2 : Math.min(0.05, m.floor * 1.01 + 0.00002); }
+        if (m.recent.filter(Boolean).length >= (S.talking ? 4 : 3)) { m.buf = m.pre; m.pre = []; m.recent = []; m.voiced = 3; m.quiet = 0; m.idle = 0; onStart(); }
+        else if ((m.idle += ms) > 180e3 && !S.busy && !S.talking) stopLive('Stopped listening. Tap the mic to talk again');
+        return;
+      }
+      m.buf.push(f);
+      if (rms > Math.max(0.008, m.floor * 2.2)) { m.voiced++; m.quiet = 0; } else m.quiet += ms;
+      if (m.quiet > 850 || m.buf.length * ms > 50e3) { const b = m.buf, v = m.voiced; m.buf = null; m.recent = []; onSpeech(v >= 5 ? wavOf(b, ac.sampleRate) : null); }
+    };
+    src.connect(proc); proc.connect(mute); mute.connect(ac.destination);
+    return m;
+  }
+  // He started talking: go quiet right away. If it turns out to be a cough or a truck, carry on where it stopped.
+  function heardStart() {
+    if (S.talking) { S.held = true; player.pause(); if (window.speechSynthesis && speechSynthesis.speaking) hush(); }
+    if (!S.busy) liveState('hear');
+  }
+  function resumeTalk() { if (S.held) { S.held = false; if (S.talking) { liveState(S.busy ? 'think' : 'speak'); player.play().catch(() => hush()); return; } } if (!S.busy) liveState('listen'); }
+  let hearing = Promise.resolve();
+  function heardSpeech(w) {
+    if (!w) return resumeTalk();
+    if (!S.busy && !S.held) liveState('think');
+    hearing = hearing.then(async () => {
+      let t = ''; const names = S.leads.slice(0, 60).map((l) => l.name).filter((n) => n && !/\d/.test(n));
+      try { const r = await api('hear', { audio: w.audio, seconds: w.seconds, hints: names }); if (r.off) { S.hearOff = Date.now() + 10 * 60e3; closeMic(); hush(); if (S.live) { toast('Switched to your phone’s own listening'); liveListen(); } return; } t = (r.text || '').trim(); } catch (e) { toast('I missed that, say it again'); }
+      if (!S.live) return;
+      if (!t || (S.held && /^(mm+[- ]?hmm*|uh[- ]?huh)[.!]?$/i.test(t))) return resumeTalk();
+      if (S.held || S.talking) { S.held = false; hush(); }
+      if (GOODBYE.test(t)) return stopLive('Okay, stopped listening');
+      t = ((S.carry || '') + ' ' + t).trim(); S.carry = '';
+      if (UNFINISHED.test(t)) { S.carry = t; const box = document.getElementById('say'); if (box) box.value = t; if (!S.busy) liveState('listen'); return; }
+      if (S.busy) { S.next = ((S.next || '') + ' ' + t).trim(); return; } // said more while it was thinking
+      setTimeout(() => ask(t, true), 0);
+    });
+  }
+  function closeMic() { if (M) { M.close(); M = null; } S.held = false; S.carry = ''; }
   // Reads a reply aloud. Resolves when it has finished, or was cut off by hush().
-  async function say(text) {
+  async function say(text, first) {
     if (!S.speak) return;
-    hush();
+    hush(); S.talking = true; S.held = false;
     let cut = false, stopPart = null, wake; const cutWait = new Promise((r) => { wake = r; });
     const cutAll = () => { cut = true; wake(''); if (stopPart) stopPart(); };
     endSpeech = cutAll;
-    let unwatch = null; const parts = speechParts(text); let next = voiceSrc(parts[0]);
+    const parts = speechParts(text); let next = first && first.text === parts[0] ? Promise.resolve(first.src) : voiceSrc(parts[0]);
     for (let i = 0; i < parts.length && !cut; i++) {
       const src = await Promise.race([next, cutWait]); if (cut) break;
       next = parts[i + 1] ? voiceSrc(parts[i + 1]) : null;
-      if (src && S.live && !unwatch) unwatch = watchVoice(hush);
       await new Promise((done) => {
         let guard = 0;
         const end = () => { clearTimeout(guard); stopPart = null; player.onended = player.onerror = null; done(); };
@@ -285,31 +327,37 @@
           if (v) u.voice = v; u.lang = v ? v.lang : 'en-CA'; u.onend = u.onerror = end; speechSynthesis.speak(u);
         };
         if (!src) return phone();
-        player.onended = end; player.onerror = phone; player.src = src; player.play().catch(() => { if (stopPart === end) phone(); });
+        player.onended = end; player.onerror = phone; player.src = src; if (S.held) return; player.play().catch(() => { if (stopPart === end && !S.held) phone(); });
       });
     }
-    if (unwatch) unwatch();
-    if (endSpeech === cutAll) endSpeech = null;
+    if (endSpeech === cutAll) { endSpeech = null; S.talking = false; }
   }
 
   // ---------- hands-free conversation: it listens, answers out loud, then listens again ----------
-  const LIVE_TEXT = { listen: 'Listening… just talk', think: 'Thinking…', speak: 'Speaking. Just talk to cut in' };
+  const LIVE_TEXT = { listen: 'Listening… just talk', think: 'Thinking…', speak: 'Speaking', hear: 'I hear you…' };
   function liveState(st) {
-    S.liveState = st; const el = document.getElementById('live'); if (el) el.textContent = LIVE_TEXT[st] || '';
+    S.liveState = st; const el = document.getElementById('live'); if (el) el.textContent = (LIVE_TEXT[st] || '') + (st === 'speak' ? (M ? '. Just talk to cut in' : '. Tap the button to cut in') : '');
     const mic = document.getElementById('mic'); if (mic) { mic.className = 'micbtn on ' + st; mic.textContent = st === 'speak' ? '✋' : '■'; }
   }
   async function startLive() {
-    if (!Rec) return toast('Use the mic on your keyboard to talk');
+    if (!Rec && !navigator.mediaDevices) return toast('Use the mic on your keyboard to talk');
     if (S.busy) return;
-    hush(); S.live = true; S.speak = true; S.quiet = 0;
+    hush(); S.live = true; S.speak = true; S.quiet = 0; S.next = '';
     try { S.ac = S.ac || new (window.AudioContext || window.webkitAudioContext)(); S.ac.resume(); } catch (e) {}
     player.src = SILENCE; player.play().catch(() => {});
     try { S.wake = await navigator.wakeLock.request('screen'); } catch (e) {}
-    viewAssistant(); liveListen();
+    viewAssistant();
+    if (S.ac && navigator.mediaDevices && !(S.hearOff > Date.now())) {
+      try {
+        const [m, ok] = await Promise.all([openMic(heardStart, heardSpeech), S.hearOk || api('hear', { check: true }).then((r) => !r.off).catch(() => false)]);
+        if (ok && S.live) { S.hearOk = true; M = m; m.idle = 0; m.buf = null; } else { m.close(); if (!ok) S.hearOff = Date.now() + 10 * 60e3; }
+      } catch (e) { if (e && e.name === 'NotAllowedError') return stopLive('Allow the microphone for this app'); }
+    }
+    if (S.live) liveListen();
   }
   function stopLive(msg) {
     if (!S.live) return;
-    S.live = false; S.liveState = '';
+    S.live = false; S.liveState = ''; closeMic();
     if (S.rec) { const r = S.rec; S.rec = null; r.onend = r.onresult = r.onerror = null; try { r.abort(); } catch (e) {} }
     hush(); if (S.wake) { S.wake.release().catch(() => {}); S.wake = null; }
     if (msg) toast(msg);
@@ -321,6 +369,8 @@
   function liveListen(carry) {
     carry = typeof carry === 'string' ? carry : '';
     if (!S.live || S.busy || S.rec) return;
+    if (M) { if (S.ac.state !== 'running') S.ac.resume(); return liveState(M.buf ? 'hear' : 'listen'); }
+    if (!Rec) return stopLive('Use the mic on your keyboard to talk');
     liveState('listen');
     const r = new Rec(); S.rec = r; r.lang = 'en-CA'; r.interimResults = true; r.continuous = false;
     let heard = '';
@@ -410,18 +460,19 @@
     hush();
     S.chat.push({ role: 'user', text, ...(photos && photos.length ? { photos } : {}) }); S.busy = true; if (S.live) S.liveState = 'think'; saveChat(); viewAssistant();
     if (S.rec) { const r = S.rec; S.rec = null; try { r.abort(); } catch (e) {} }
-    let reply = '', filler = null;
+    let reply = '', filler = null, firstPart = null;
     // A long look-up gets a quick word, like a person would, instead of dead air.
-    const wait = setTimeout(() => { if (S.live && S.busy) filler = say(FILLERS[S.chat.length % FILLERS.length]); }, 3500);
+    const wait = setTimeout(() => { if (S.live && S.busy) filler = say(FILLERS[S.chat.length % FILLERS.length]); }, 3000);
     try {
-      const r = await api('assistant', { history: S.chat.map((m) => ({ role: m.role, text: m.text, photos: m.photos })) });
+      const r = await api('assistant', { history: S.chat.map((m) => ({ role: m.role, text: m.text, photos: m.photos })), voice: !!(S.live && !(S.voiceOff > Date.now())) });
       S.chat.push({ role: 'assistant', text: r.reply, pending: r.pending || [], docs: r.docs || [] });
-      reply = r.reply;
+      reply = r.reply; firstPart = r.first;
       if (r.changed && (r.changed.leads || r.changed.partners) || (r.docs || []).length) load(true).catch(() => {});
     } catch (err) { S.chat.push({ role: 'assistant', text: 'Sorry: ' + err.message }); reply = 'Sorry, that did not work. Try again.'; }
     clearTimeout(wait); if (filler) await filler;
     S.busy = false; if (S.live) S.liveState = 'speak'; saveChat(); if ((location.hash || '').startsWith('#/ask')) viewAssistant();
-    if (reply && (location.hash || '').startsWith('#/ask')) await say(reply);
+    if (S.live && S.next) { const more = S.next; S.next = ''; return ask(more, true); }
+    if (reply && (location.hash || '').startsWith('#/ask')) await say(reply, firstPart);
     if (S.live) liveListen();
   }
 

@@ -179,7 +179,7 @@ async function runTool(name, input, ctx) {
 function addDays(d, n) { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); }
 
 function systemPrompt(me, settings, now) {
-  return `You are the voice assistant inside the GTA Junk and Property Cleanout CRM, talking with ${me.name} (${me.role}). Now: ${now.human} (Toronto). Today = ${now.date}.
+  return `You are the voice assistant inside the GTA Junk and Property Cleanout CRM, talking with ${me.name} (${me.role}).
 The business: premium, white-glove junk removal, estate/property/garage/hoarding (non-biohazard) cleanouts, commercial cleanouts and light demolition across Toronto and the GTA. Phone ${settings.phone}. Published pricing: junk removal and garage cleanouts by finish level — The Clear-Out from $495, The Standard Reset from $795, The Pristine Transformation from $1,195; estate cleanouts have a $1,500 minimum charge (Signature $3,200, up to $7,000+); hot tub removal from $550 ($900 with deck); hoarding $4,000–12,000+; demolition $1,800–4,500. Prices are before HST, fixed in writing, never hourly. ${settings.depositPct}% deposit confirms a booking and comes off the final invoice. ${settings.hstNumber ? `HST ${settings.hstRate}% is charged (HST # ${settings.hstNumber}).` : 'No HST number is set in Settings yet, so quotes/invoices show no HST line — mention this once if the user creates a quote or invoice.'}
 
 Two businesses share this CRM. Every lead has a business:
@@ -244,7 +244,7 @@ async function runAssistant({ store, me, history }) {
     const res = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-      body: JSON.stringify({ model: MODEL, max_tokens: 6000, output_config: { effort: 'low' }, system: systemPrompt(me, settings, now), tools: TOOLS, messages })
+      body: JSON.stringify({ model: MODEL, max_tokens: 6000, output_config: { effort: 'low' }, system: [{ type: 'text', text: systemPrompt(me, settings, now), cache_control: { type: 'ephemeral' } }, { type: 'text', text: `Now: ${now.human} (Toronto). Today = ${now.date}.` }], tools: TOOLS, messages })
     });
     if (!res.ok) { const t = await res.text(); console.error('assistant api', res.status, t.slice(0, 300)); return { reply: 'Sorry, the assistant had a problem. Try again in a moment.', pending: ctx.pending, docs: ctx.docs, changed: ctx.changed }; }
     const data = await res.json();
