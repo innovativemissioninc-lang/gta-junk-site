@@ -24,7 +24,7 @@ const SETUP_HASH = 'c3851e25789d1e0f7c66a6cca6c814805c8d54da71111caf6dbcaaa7c6e9
 const TOKEN_DAYS = 60;
 
 const LEAD_FIELDS = ['name', 'phone', 'email', 'address', 'town', 'job', 'details', 'timing', 'source', 'status',
-  'quote', 'price', 'jobDate', 'jobTime', 'crew', 'followUp', 'partnerId', 'reviewAsked', 'lostReason', 'biz'];
+  'quote', 'price', 'visitDate', 'visitTime', 'jobDate', 'jobTime', 'crew', 'followUp', 'partnerId', 'reviewAsked', 'lostReason', 'biz'];
 const PARTNER_FIELDS = ['type', 'name', 'title', 'company', 'phone', 'mobile', 'email', 'website', 'address', 'area', 'stage', 'lastTouch', 'nextTouch', 'referrals', 'metBy', 'metAt', 'metWhere'];
 const PARTNER_STAGES = ['To visit', 'Card dropped', 'Talked', 'Interested', 'Referring', 'Not a fit'];
 

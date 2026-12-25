@@ -61,7 +61,7 @@
       <header class="top">${opts.back ? `<button class="back" data-back>‹</button>` : '<img class="hlogo" src="/assets/logo-badge.svg" alt="GTA Junk">'}<h1>${esc(title)}</h1>${opts.hbtn || ''}${opts.tab !== 'more' ? '<button class="gear" data-go="#/more" aria-label="Settings">⚙️</button>' : ''}</header>
       <main>${body}</main>
       ${opts.fab ? `<button class="fab" data-go="${opts.fab}" aria-label="Add">+</button>` : ''}
-      <nav class="tabs">${tab('today', '☀️', 'Today')}${tab('leads', '📋', 'Leads', newCount)}<button data-go="#/ask" class="mic-tab ${opts.tab === 'ask' ? 'on' : ''}"><span class="mic-ic">🎙️</span>Assistant</button>${tab('calendar', '📅', 'Calendar')}${tab('partners', '🤝', 'Partners')}</nav>`;
+      <nav class="tabs">${tab('today', '☀️', 'Today')}${tab('leads', '📋', 'Leads', newCount)}<button data-go="#/ask" class="mic-tab ${opts.tab === 'ask' ? 'on' : ''}"><span class="mic-ic">🎙️</span>Assistant</button>${tab('calendar', '📅', 'Schedule')}${tab('partners', '🤝', 'Partners')}</nav>`;
     document.title = (newCount ? `(${newCount}) ` : '') + 'GTJ CRM';
   }
   function leadCard(l) {
@@ -164,30 +164,46 @@
     return 'https://calendar.google.com/calendar/render?' + p.toString();
   };
   const reminderText = (l) => `Hi ${first(l.name)}, a reminder from ${BIZ}: we're booked for ${fmtDay(l.jobDate).replace('Tomorrow', 'tomorrow').replace('Today', 'today')}${l.jobTime ? ' at ' + l.jobTime : ''}${l.address ? ' at ' + l.address : ''}. Reply here if anything has changed. See you then!`;
-  function viewCalendar() {
-    const start = S.calStart || today();
-    const days = Array.from({ length: 14 }, (_, i) => addDays(start, i));
-    const overdue = S.leads.filter((l) => l.status === 'Booked' && l.jobDate && l.jobDate < today());
-    const undated = S.leads.filter((l) => l.status === 'Booked' && !l.jobDate);
-    let html = `<div class="row" style="margin-bottom:10px"><button class="btn ghost" data-cal="-7">‹ Week</button><input class="in grow" type="date" id="calStart" value="${start}"><button class="btn ghost" data-cal="7">Week ›</button></div>`;
-    if (overdue.length) html += `<div class="daygrp overdue">Past jobs not marked Done</div><div class="list">${overdue.map(leadCard).join('')}</div>`;
-    for (const d of days) {
-      const jobs = S.leads.filter((l) => l.status === 'Booked' && l.jobDate === d).sort((a, b) => (a.jobTime || '').localeCompare(b.jobTime || ''));
-      const fus = S.leads.filter((l) => isOpen(l) && l.status !== 'Booked' && l.followUp === d);
-      const pv = S.partners.filter((p) => p.nextTouch === d);
-      if (!jobs.length && !fus.length && !pv.length && d !== today()) continue;
-      html += `<div class="daygrp">${fmtDay(d)} <span class="muted small">${d}</span></div>`;
-      if (!jobs.length && !fus.length && !pv.length) html += '<div class="muted small" style="margin:0 2px 8px">Nothing booked — free day.</div>';
-      for (const l of jobs) html += `<div class="card"><div class="row" data-go="#/lead/${l.id}" style="cursor:pointer"><div class="grow"><div class="title">🚚 ${esc(l.jobTime || 'Any time')} · ${esc(l.name)}</div><div class="muted small">${esc([l.job, l.address || l.town].filter(Boolean).join(' · '))}</div></div><div style="text-align:right"><b>${money(l.quote)}</b><div class="muted small">${esc(l.crew || '')}</div></div></div>
-        <div class="btns" style="margin-top:8px"><button class="btn ghost small-btn" data-remind="${l.id}">💬 Text reminder</button>${l.gcalLink ? `<a class="btn ghost small-btn" href="${esc(l.gcalLink)}" target="_blank" rel="noopener">✅ On Google Calendar</a>` : `<a class="btn ghost small-btn" href="${gcalLink(l)}" target="_blank" rel="noopener">📅 Google Calendar</a>`}</div></div>`;
-      html += fus.map((l) => `<div class="card" data-go="#/lead/${l.id}" style="cursor:pointer"><div class="title">⏰ Follow up: ${esc(l.name)}</div><div class="muted small">${esc(l.status)} · ${esc(l.job || '')}</div></div>`).join('');
-      html += pv.map((p) => `<div class="card" data-go="#/partner/${p.id}" style="cursor:pointer"><div class="title">🤝 Visit: ${esc(p.name || p.company)}</div><div class="muted small">${esc([p.type, p.area].filter(Boolean).join(' · '))}</div></div>`).join('');
+  // One day at a time: pick a day on the week strip, see that day's jobs and visits. Nothing else.
+  const clock = (t) => { const m = /^(\d{1,2}):(\d{2})/.exec(t || ''); return m ? `${(+m[1] % 12) || 12}:${m[2]} ${+m[1] < 12 ? 'AM' : 'PM'}` : 'Any time'; };
+  function stopsOn(d) {
+    const out = [];
+    for (const l of S.leads) {
+      if (l.jobDate === d && ['Booked', 'Done'].includes(l.status)) out.push({ l, kind: 'job', time: l.jobTime || '' });
+      if (l.visitDate === d && l.status !== 'Lost') out.push({ l, kind: 'visit', time: l.visitTime || '' });
     }
-    if (undated.length) html += `<div class="daygrp">Booked, no date yet</div><div class="list">${undated.map(leadCard).join('')}</div>`;
-    shell('Calendar', html, { tab: 'calendar' });
-    $app.querySelectorAll('[data-cal]').forEach((b) => b.onclick = () => { S.calStart = addDays(start, +b.dataset.cal); viewCalendar(); });
-    document.getElementById('calStart').onchange = (e) => { S.calStart = e.target.value || today(); viewCalendar(); };
-    $app.querySelectorAll('[data-remind]').forEach((b) => b.onclick = () => { const l = lead(b.dataset.remind); confirmSend({ to: l.phone, who: l.name, leadId: l.id, purpose: 'reminder', body: reminderText(l) }); });
+    return out.sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
+  }
+  function stopCard({ l, kind, time }) {
+    const addr = [l.address, l.town].filter(Boolean).join(', '), done = kind === 'job' && l.status === 'Done';
+    return `<div class="card stop ${kind} ${done ? 'done' : ''}" data-go="#/lead/${l.id}"><div class="stime">${clock(time)}</div><div class="grow"><div class="title">${esc(l.job || l.name)}</div><div class="muted small">${esc(l.job ? l.name : '')}</div>
+      <div class="small">${addr ? '📍 ' + esc(addr) : '<span class="overdue">No address yet</span>'}</div>
+      <div class="tags"><span class="tag">${kind === 'visit' ? 'Site visit' : done ? '✓ Done' : 'Job'}</span>${l.biz === 'cps' ? '<span class="tag">CPS</span>' : ''}${l.crew ? `<span class="tag">👷 ${esc(l.crew)}</span>` : ''}</div></div><span class="chev">›</span></div>`;
+  }
+  function viewCalendar() {
+    const t = today(), day = S.calDay || t;
+    const sunday = addDays(day, -new Date(day + 'T12:00:00').getDay());
+    const week = Array.from({ length: 7 }, (_, i) => addDays(sunday, i));
+    const stops = stopsOn(day);
+    const past = S.leads.filter((l) => l.status === 'Booked' && l.jobDate && l.jobDate < t);
+    const undated = S.leads.filter((l) => l.status === 'Booked' && !l.jobDate);
+    const calls = [...S.leads.filter((l) => isOpen(l) && l.status !== 'Booked' && l.followUp === day && l.visitDate !== day).map(leadCard), ...S.partners.filter((p) => p.nextTouch === day).map(partnerCard)];
+    const fold = (title, cards) => cards.length ? `<details class="fold"><summary>${title}</summary><div class="list">${cards.join('')}</div></details>` : '';
+    const dt = (d, o) => new Date(d + 'T12:00:00').toLocaleDateString('en-CA', o);
+    shell('Schedule', `
+      <div class="wkhead"><button class="btn ghost" data-cal="-7" aria-label="Week before">‹</button><label class="mon">${dt(day, { month: 'long', year: 'numeric' })} ▾<input type="date" id="calDay" value="${day}" aria-label="Pick a date"></label>${day !== t ? '<button class="btn ghost" id="calToday">Today</button>' : ''}<button class="btn ghost" data-cal="7" aria-label="Week after">›</button></div>
+      <div class="wk">${week.map((d) => `<button class="wd ${d === day ? 'on' : ''} ${d === t ? 'now' : ''}" data-day="${d}"><span>${dt(d, { weekday: 'short' }).slice(0, 3)}</span><b>${+d.slice(8)}</b><i class="${stopsOn(d).length ? 'has' : ''}"></i></button>`).join('')}</div>
+      <h2>${fmtDay(day)}${stops.length ? ` · ${stops.length} stop${stops.length > 1 ? 's' : ''}` : ''}</h2>
+      ${stops.map(stopCard).join('') || '<div class="empty">Nothing booked this day</div>'}
+      ${fold(`Follow-ups (${calls.length})`, calls)}
+      ${fold(`Past jobs to mark Done (${past.length})`, past.map(leadCard))}
+      ${fold(`Booked, no date yet (${undated.length})`, undated.map(leadCard))}
+    `, { tab: 'calendar' });
+    const go = (d) => { S.calDay = d; viewCalendar(); };
+    $app.querySelectorAll('[data-cal]').forEach((b) => b.onclick = () => go(addDays(day, +b.dataset.cal)));
+    $app.querySelectorAll('[data-day]').forEach((b) => b.onclick = () => go(b.dataset.day));
+    const ct = document.getElementById('calToday'); if (ct) ct.onclick = () => go(t);
+    const pick = document.getElementById('calDay'); pick.onchange = (e) => go(e.target.value || t); pick.onclick = () => { try { pick.showPicker(); } catch (e) {} };
   }
 
   // ---------- send a text from the business number (always confirmed) ----------
@@ -619,6 +635,7 @@
         ${l.wa ? '<a class="act" href="javascript:void 0" id="wago"><span class="ic">🟢</span>WhatsApp</a>' : `<a class="act ${ph ? '' : 'dis'}" href="https://wa.me/${ph.replace('+', '')}" target="_blank" rel="noopener"><span class="ic">🟢</span>WhatsApp</a>`}
         <a class="act ${addr ? '' : 'dis'}" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(addr)}" target="_blank" rel="noopener"><span class="ic">🧭</span>Directions</a>
       </div>
+      ${l.status === 'Booked' && l.jobDate && !cps && ph ? '<div class="btns" style="margin:0 0 10px"><button class="btn ghost" type="button" id="remind">💬 Text a reminder</button></div>' : ''}
       <div class="card"><dl class="kv"><dt>Source</dt><dd>${esc(l.source)}</dd><dt>Came in</dt><dd>${new Date(l.created).toLocaleString('en-CA', { dateStyle: 'medium', timeStyle: 'short' })}</dd>${l.email ? `<dt>Email</dt><dd><a href="mailto:${esc(l.email)}">${esc(l.email)}</a></dd>` : ''}${l.timing ? `<dt>Timing</dt><dd>${esc(l.timing)}</dd>` : ''}${l.status === 'Booked' && l.jobDate ? `<dt>Calendar</dt><dd>${l.gcalLink ? `<a href="${esc(l.gcalLink)}" target="_blank" rel="noopener">✅ On Google Calendar</a>` : `<a href="${gcalLink(l)}" target="_blank" rel="noopener">📅 Add to Google Calendar</a>`}</dd>` : ''}${(l.links || []).map((u, i) => `<dt>${i ? '' : 'Links'}</dt><dd><a href="${esc(u)}" target="_blank" rel="noopener">${esc(/elevenlabs/.test(u) ? 'Call recording & transcript' : 'Open attachment')}</a></dd>`).join('')}</dl></div>`}
       ${!isNew && (l.wa || l.waOld) ? (() => { const left = l.wa ? Date.parse(l.wa.last) + 864e5 - Date.now() : 0; return `<h2 id="wabox">WhatsApp ${esc(first(l.name))}</h2>
       <div class="card">${(l.notes || []).filter((n) => n.in || n.out || /^(AI|Auto-reply) \(text\)$/.test(n.by)).slice(0, 12).reverse().map((n) => `<div class="note ${n.in ? 'msg-in' : 'msg-out'}"><div class="meta">${esc(n.by)} · ${new Date(n.at).toLocaleString('en-CA', { dateStyle: 'medium', timeStyle: 'short' })}</div><p>${esc(n.text)}</p></div>`).join('')}
@@ -634,6 +651,7 @@
         <div class="two"><div>${f('town', 'Town')}</div><div>${f('job', 'Job')}</div></div>
         <label class="f">Details</label><textarea class="in" name="details">${esc(l.details || '')}</textarea>
         <div class="two"><div>${f('quote', 'Quote ($)', 'text', 'inputmode="decimal"')}</div><div>${f('price', 'Final price ($)', 'text', 'inputmode="decimal"')}</div></div>
+        <div class="two"><div>${f('visitDate', 'Site visit date', 'date')}</div><div>${f('visitTime', 'Site visit time', 'time')}</div></div>
         <div class="two"><div>${f('jobDate', 'Job date', 'date')}</div><div>${f('jobTime', 'Job time', 'time')}</div></div>
         <div class="two"><div><label class="f">Crew lead</label><select class="in" name="crew">${crewOpts}</select></div><div>${f('followUp', 'Follow up on', 'date')}</div></div>
         <label class="f">Referred by partner</label><select class="in" name="partnerId">${partnerOpts}</select>
@@ -679,6 +697,7 @@
       catch (err) { toast(err.message); btn.disabled = false; }
     });
     if (isNew) return;
+    const rem = document.getElementById('remind'); if (rem) rem.onclick = () => confirmSend({ to: l.phone, who: l.name, leadId: l.id, purpose: 'reminder', body: reminderText(l) });
     const wago = document.getElementById('wago'); if (wago) wago.onclick = (e) => { e.preventDefault(); document.getElementById('wabox').scrollIntoView({ behavior: 'smooth' }); };
     const wasend = document.getElementById('wasend'); if (wasend) wasend.onclick = async () => {
       const t = document.getElementById('watext').value.trim(); if (!t) return toast('Type a message first');
@@ -1072,7 +1091,7 @@
 
   function csv(kind) {
     const rows = kind === 'leads' ? S.leads : S.partners;
-    const cols = kind === 'leads' ? ['created', 'status', 'name', 'phone', 'email', 'address', 'town', 'job', 'source', 'quote', 'price', 'jobDate', 'jobTime', 'crew', 'followUp', 'reviewAsked', 'details'] : ['created', 'stage', 'type', 'name', 'company', 'phone', 'email', 'address', 'area', 'lastTouch', 'nextTouch', 'referrals'];
+    const cols = kind === 'leads' ? ['created', 'status', 'name', 'phone', 'email', 'address', 'town', 'job', 'source', 'quote', 'price', 'visitDate', 'visitTime', 'jobDate', 'jobTime', 'crew', 'followUp', 'reviewAsked', 'details'] : ['created', 'stage', 'type', 'name', 'company', 'phone', 'email', 'address', 'area', 'lastTouch', 'nextTouch', 'referrals'];
     const q = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
     const text = [cols.join(','), ...rows.map((r) => cols.map((c) => q(r[c])).join(','))].join('\n');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' })); a.download = `gtj-${kind}-${today()}.csv`; a.click();

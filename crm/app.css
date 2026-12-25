@@ -129,3 +129,20 @@ header.top .hlogo{width:34px;height:34px;flex:none;display:block}
 
 .pth-play::before{content:'▶';position:absolute;inset:0;display:grid;place-items:center;font-size:26px;color:#fff;background:#0c1a30;border-radius:inherit}
 .pth-play span{z-index:1}
+
+/* schedule: week strip + one day */
+.wkhead{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.wkhead .mon{flex:1;position:relative;text-align:center;font-weight:700;padding:10px 0;cursor:pointer}
+.wkhead .mon input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.wk{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-bottom:6px}
+.wd{background:none;border:0;border-radius:14px;padding:8px 0 6px;display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer}
+.wd span{font-size:12px;color:var(--muted)}.wd b{font-size:18px}
+.wd i{width:6px;height:6px;border-radius:50%}.wd i.has{background:var(--orange)}
+.wd.now b{color:var(--orange-d)}
+.wd.on{background:var(--navy)}.wd.on b{color:#fff}.wd.on span{color:#C9D2E0}
+.stop{display:flex;gap:12px;align-items:center;cursor:pointer;border-left:5px solid var(--orange)}
+.stop.visit{border-left-color:var(--blue)}.stop.done{border-left-color:var(--green);opacity:.7}
+.stime{flex:none;width:72px;font-weight:700}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.tag{background:var(--bg);border-radius:999px;padding:2px 10px;font-size:13px}
+.chev{color:var(--muted);font-size:22px}
+.fold{margin-top:12px}.fold summary{cursor:pointer;padding:12px 2px;font-weight:600;color:var(--muted)}
