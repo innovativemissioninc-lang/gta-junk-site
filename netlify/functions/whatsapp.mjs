@@ -11,7 +11,7 @@
 //   WA_VERIFY_TOKEN      any long random phrase, also typed into the app's WhatsApp webhook setup
 //   WA_TOKEN             a permanent System User token with whatsapp_business_messaging
 //   WA_PHONE_ID_CPS      the WhatsApp phone number ID for the CPS number (from WhatsApp Manager)
-//   WA_PHONE_ID_GTJ      optional: GTA Junk 416-659-5401 defaults to 1540893692433363
+//   WA_PHONE_ID_GTJ      optional: GTA Junk 416-659-5401 defaults to 1676882842164399
 import crypto from 'crypto';
 import { getStore } from '@netlify/blobs';
 import docs from '../lib/crm-docs.js';
@@ -30,13 +30,13 @@ function validSig(raw, header) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-// GTA Junk 416-659-5401 is already in the GTJ WhatsApp Business Account (phone number ID below).
-const GTJ_PHONE_ID = process.env.WA_PHONE_ID_GTJ || '1540893692433363';
+// GTA Junk 416-659-5401, connected Dec 24 2026 alongside the WhatsApp Business app on Fabian's phone.
+const GTJ_PHONE_ID = process.env.WA_PHONE_ID_GTJ || '1676882842164399';
 // Meta's free test number for the app (+1 555-649-2883): treated as GTA Junk, used before the 416 is moved.
 const GTJ_TEST_PHONE_ID = '1517185698150079';
 
 function bizFor(phoneId) {
-  if (phoneId && [GTJ_PHONE_ID, GTJ_TEST_PHONE_ID].includes(phoneId)) return 'gtj';
+  if (phoneId && [GTJ_PHONE_ID, '1676882842164399', GTJ_TEST_PHONE_ID].includes(phoneId)) return 'gtj';
   if (phoneId && phoneId === process.env.WA_PHONE_ID_CPS) return 'cps';
   return '';
 }
