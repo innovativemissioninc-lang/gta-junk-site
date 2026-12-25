@@ -290,6 +290,13 @@ exports.handle = async (event, store) => {
       await store.setJSON(`lead/${lead.id}`, lead);
       return json(200, { lead, calendar: cal.action });
     }
+    // Connect a WhatsApp account to this CRM (after a number is added or moved at Meta).
+    if (a === 'waConnect') {
+      if (me.role !== 'owner') return json(403, { error: 'Only the owner can do this.' });
+      const id = (v) => String(v || '').replace(/\D/g, '').slice(0, 20);
+      if (!id(body.phoneId)) return json(400, { error: 'Phone number ID needed' });
+      return json(200, await waLib.connect(id(body.phoneId), id(body.wabaId)));
+    }
     // Copy an older WhatsApp chat (from the phone app) onto its lead, so the AI and Fabian see what was said.
     if (a === 'importChat') {
       if (me.role !== 'owner') return json(403, { error: 'Only the owner can import chats.' });

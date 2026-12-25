@@ -70,4 +70,23 @@ async function saveMedia(store, m) {
   } catch (e) { console.error('whatsapp media', e && e.message); return null; }
 }
 
-module.exports = { send, windowOpen, saveMedia, mimeOfKey };
+// Ask Meta to send a WhatsApp account's messages to this app, and report what the token can see.
+// Never returns the token.
+async function connect(phoneId, wabaId) {
+  const call = async (path, method = 'GET') => {
+    try {
+      const r = await fetch(`${GRAPH}/${path}`, { method, headers: { Authorization: `Bearer ${process.env.WA_TOKEN}` } });
+      const j = await r.json().catch(() => ({}));
+      return j.error ? { error: `${j.error.code}: ${j.error.message}` } : j;
+    } catch (e) { return { error: 'could not reach Meta' }; }
+  };
+  const out = { phone: await call(`${phoneId}?fields=display_phone_number,verified_name,status,platform_type,is_on_biz_app`) };
+  if (wabaId) {
+    out.subscribe = await call(`${wabaId}/subscribed_apps`, 'POST');
+    out.apps = await call(`${wabaId}/subscribed_apps`);
+    out.numbers = await call(`${wabaId}/phone_numbers?fields=id,display_phone_number,status`);
+  }
+  return out;
+}
+
+module.exports = { connect, send, windowOpen, saveMedia, mimeOfKey };
