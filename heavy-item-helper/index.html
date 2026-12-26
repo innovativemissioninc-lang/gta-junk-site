@@ -296,7 +296,7 @@ form.card input[type=file]{padding:12px;font-size:16px;background:var(--cream)}
 <footer><div class="w"><b>GTA Heavy Item Helper is a service of GTA Junk and Property Cleanout Inc.</b><a href="/">Junk removal and cleanouts</a><a href="/reviews/">Our reviews</a><a href="mailto:info@gtajunkandpropertycleanout.ca">info@gtajunkandpropertycleanout.ca</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href="/privacy/#cookies" onclick="return window.gtjCookieChoices?gtjCookieChoices(event):true">Cookie choices</a></div></footer>
 <aside class="guide" id="guide" aria-label="Helper"><div class="say2" id="gsay" hidden><button type="button" id="gx" aria-label="Close helper message">&times;</button><p id="gt" role="status"></p><span id="gq">Need help? <a href="tel:+14166595401">Call 416-659-5401</a></span></div><button type="button" id="gb" aria-label="Open the helper"><img src="/assets/heavy-item-helper-bear.webp" alt="" width="559" height="491"></button></aside>
 <div class="bar" id="bar"><div>Starts at<strong id="bamt">$99 + HST</strong></div><a class="btn ring" href="tel:+14166595401" aria-label="Call us"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.58 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.24.2 2.45.57 3.57a1 1 0 0 1-.24 1.02z"/></svg></a><a class="btn" id="bgo" href="#price">See my price</a></div>
-<script>window.BEAR_VOICE={"hi": "/assets/bear-hi.mp3", "w": "/assets/bear-w.mp3", "s": "/assets/bear-s.mp3", "a": "/assets/bear-a.mp3", "done": "/assets/bear-done.mp3"}</script>
+<script>window.BEAR_VOICE={"hi": "/assets/bear-hi.mp3?v=3"}</script>
 <script>
 function tripOf(from, to) {
   var T = { etobicoke: [43.69, -79.55], scarborough: [43.77, -79.25], 'north york': [43.76, -79.42], 'east york': [43.69, -79.33], weston: [43.70, -79.52], mimico: [43.61, -79.49], rexdale: [43.74, -79.58], toronto: [43.67, -79.39], mississauga: [43.59, -79.64], 'port credit': [43.55, -79.58], malton: [43.71, -79.64], brampton: [43.71, -79.76], bramalea: [43.72, -79.72], oakville: [43.45, -79.69], burlington: [43.35, -79.81], milton: [43.52, -79.88], georgetown: [43.65, -79.92], 'halton hills': [43.65, -79.92], acton: [43.63, -80.04], bolton: [43.88, -79.74], caledon: [43.86, -79.86], orangeville: [43.92, -80.10], woodbridge: [43.79, -79.59], vaughan: [43.84, -79.51], maple: [43.86, -79.51], kleinburg: [43.84, -79.62], concord: [43.80, -79.49], thornhill: [43.81, -79.42], 'richmond hill': [43.88, -79.44], markham: [43.87, -79.31], unionville: [43.87, -79.31], stouffville: [43.97, -79.25], aurora: [44.00, -79.46], newmarket: [44.05, -79.46], 'king city': [43.93, -79.53], keswick: [44.23, -79.46], georgina: [44.28, -79.42], uxbridge: [44.11, -79.12], pickering: [43.84, -79.09], ajax: [43.85, -79.02], whitby: [43.89, -78.94], oshawa: [43.90, -78.86], bowmanville: [43.91, -78.69], courtice: [43.91, -78.78], clarington: [43.92, -78.69], hamilton: [43.25, -79.87], ancaster: [43.22, -79.98], dundas: [43.27, -79.95], 'stoney creek': [43.22, -79.76], grimsby: [43.20, -79.56], 'st catharines': [43.16, -79.24], 'niagara falls': [43.09, -79.08], niagara: [43.10, -79.15], barrie: [44.39, -79.69], bradford: [44.11, -79.56], innisfil: [44.30, -79.58], guelph: [43.54, -80.25], cambridge: [43.36, -80.31], kitchener: [43.45, -80.49], waterloo: [43.46, -80.52], brantford: [43.14, -80.26], peterborough: [44.31, -78.32], ottawa: [45.42, -75.70], london: [42.98, -81.25] };
@@ -405,19 +405,19 @@ function tripOf(from, to) {
     if(f.w.value==='away'&&!$('to').value.trim()){key="to";return "And where is it going? A postal code is fine."}
     key='done';return $('sum').hidden?"This one needs a quick look. Text it to us, or give us a call, and we'll take it from there.":"Your price starts at "+$('bamt').textContent+". Text it to us, or give us a call, and we'll take it from there.";
   }
-  function tell(t){done[t.name||'a']=1;if(closed)return;clearTimeout(tell.w);tell.w=setTimeout(function(){talk(next());if(said.hi)speak(key)},t.id==='what'?1800:t.type==='text'?1300:t.name==='i'?1500:350)}
+  function tell(t){done[t.name||'a']=1;if(!$('gsay').hidden)talk(next())} // one greeting only (Fabian, Dec 26): he never pops up after a tap, but an open bubble keeps up
   // Before it is sent: if they skipped "how soon", the bear asks once and shows them where. The second tap always goes through.
   var asked=false;
   [$('go'),$('gotext'),$('gomail'),$('flip')].forEach(function(a){a.addEventListener('click',function(e){
     if(asked||f.t.value||!f.w.value)return; asked=true; e.preventDefault(); e.stopImmediatePropagation();
     var s=$('soon'); s.classList.remove('nudge'); void s.offsetWidth; s.classList.add('nudge'); s.scrollIntoView({block:'center',behavior:still?'auto':'smooth'});
-    closed=false; key='t'; talk("One more thing: how soon do you need it? Just pick one.",false,true); if(said.hi)speak('t');
+    closed=false; key='t'; talk("One more thing: how soon do you need it? Just pick one.",false,true);
   })});
   $('gx').addEventListener('click',function(){closed=true;$('gsay').hidden=true});
   $('gb').addEventListener('click',function(){if(!$('gsay').hidden){$('gsay').hidden=true;return}closed=false;talk(next(),true,true)});
   $('guide').classList.add('away');
   if('IntersectionObserver' in window){var phone=matchMedia('(max-width:900px)'),st={};
-    var place=function(){$('guide').classList.toggle('away',st.hi||(phone.matches&&st.go));if(!st.hi&&!seenPicker){seenPicker=true;if(!used)talk(next())}};
+    var place=function(){$('guide').classList.toggle('away',st.hi||(phone.matches&&st.go));if(!st.hi)seenPicker=true};
     new IntersectionObserver(function(e){st.hi=e[0].isIntersecting;place()}).observe($('hi'));new IntersectionObserver(function(e){st.go=e[0].isIntersecting;place()}).observe($('ways'))}else $('guide').classList.remove('away');
   // Text links do nothing on many computers, so there we offer to text them first instead.
   var phoneLike=matchMedia('(pointer:coarse)').matches;
