@@ -856,7 +856,7 @@
     if (!d) return go('#/leads');
     if (isNew && d.type === 'invoice' && l0) {
       const q = S.docs.find((x) => x.leadId === l0.id && x.type === 'quote' && x.status !== 'Void');
-      if (q) { d.items = q.items.map((x) => ({ ...x })); d.discount = q.discount || 0; d.notes = q.notes || ''; }
+      if (q) { d.items = q.items.filter((x) => !x.optional || x.optional === 'yes').map((x) => ({ ...x })); d.discount = q.discount || 0; d.notes = q.notes || ''; }
       if (l0.depositPaid) d.paid = l0.depositPaid;
       else if (l0.price || l0.quote) d.items = [{ desc: l0.job || 'Junk removal and cleanout', qty: 1, price: parseFloat(String(l0.price || l0.quote).replace(/[^0-9.]/g, '')) || 0 }];
     }
@@ -864,7 +864,7 @@
     if (!d.items.length) d.items = [{ desc: '', qty: 1, price: '' }];
     const l = lead(d.leadId) || l0 || {};
     const hst = S.settings.hstNumber ? +S.settings.hstRate || 13 : 0;
-    const rowHtml = (it, i) => `<div class="itemrow" data-row="${i}"><input class="in" placeholder="Description" value="${esc(it.desc)}" data-k="desc"><input class="in qty" inputmode="decimal" value="${esc(it.qty)}" data-k="qty"><input class="in price" inputmode="decimal" placeholder="$" value="${esc(it.price)}" data-k="price"><button class="linkbtn" data-delrow="${i}">✕</button></div>`;
+    const rowHtml = (it, i) => `<div class="itemrow" data-row="${i}"><input class="in" placeholder="Description" value="${esc(it.desc)}" data-k="desc"><input class="in qty" inputmode="decimal" value="${esc(it.qty)}" data-k="qty"><input class="in price" inputmode="decimal" placeholder="$" value="${esc(it.price)}" data-k="price"><button class="linkbtn" data-delrow="${i}">✕</button>${d.type === 'quote' ? `<label class="small" style="grid-column:1/-1;display:flex;gap:8px;align-items:center;margin-bottom:6px"><input type="checkbox" data-k="opt" data-v="${esc(it.optional || '')}" ${it.optional ? 'checked' : ''}> Optional extra: the customer picks yes or no${it.optional === 'yes' ? ' (said yes)' : it.optional === 'no' ? ' (said no)' : ''}</label>` : ''}</div>`;
     shell(`${d.type === 'quote' ? 'Quote' : 'Invoice'} ${isNew ? '' : d.id}`, `
       <div class="card"><div class="title">${esc(l.name || d.customerName || '')}</div><div class="muted small">${esc([l.phone, l.address, l.town].filter(Boolean).join(' · '))}</div>${isNew ? '' : `<div class="small" style="margin-top:6px"><span class="pill">${esc(d.status)}</span> ${d.viewedAt ? '· viewed by customer' : ''} ${d.acceptedAt ? '· accepted ' + fmtDay(d.acceptedAt.slice(0, 10)) : ''}</div>`}</div>
       ${d.auto && d.status === 'Draft' ? '<div class="card"><b>They said yes. This is ready for you.</b><div class="small">Check the price, add the job day, save, then send it.</div></div>' : ''}
@@ -886,10 +886,10 @@
         ${d.type === 'quote' && l.id ? `<button class="btn ghost" data-go="#/doc/new?lead=${l.id}&type=invoice">🧾 Make invoice from this</button>` : ''}
         <button class="btn ghost" id="dvoid">Void</button></div>`}
     `, { tab: 'leads', back: true });
-    const readItems = () => [...$app.querySelectorAll('.itemrow')].map((r) => ({ desc: r.querySelector('[data-k=desc]').value, qty: r.querySelector('[data-k=qty]').value, price: r.querySelector('[data-k=price]').value }));
+    const readItems = () => [...$app.querySelectorAll('.itemrow')].map((r) => { const o = r.querySelector('[data-k=opt]'); return { desc: r.querySelector('[data-k=desc]').value, qty: r.querySelector('[data-k=qty]').value, price: r.querySelector('[data-k=price]').value, ...(o && o.checked ? { optional: o.dataset.v || 'ask' } : {}) }; });
     const n = (v) => parseFloat(String(v).replace(/[^0-9.]/g, '')) || 0;
     const calc = () => {
-      const items = readItems(); const sub = items.reduce((s, it) => s + (n(it.qty) || 1) * n(it.price), 0);
+      const items = readItems().filter((it) => !it.optional || it.optional === 'yes'); const sub = items.reduce((s, it) => s + (n(it.qty) || 1) * n(it.price), 0);
       const disc = n(document.getElementById('disc').value); const tax = Math.round((sub - disc) * hst) / 100; const tot = sub - disc + tax;
       const paid = d.type === 'invoice' ? n((document.getElementById('paid') || {}).value) : 0;
       const dep = d.type === 'quote' ? tot * n((document.getElementById('dpct') || {}).value) / 100 : 0;
@@ -899,7 +899,7 @@
     document.getElementById('addrow').onclick = () => { const items = readItems(); items.push({ desc: '', qty: 1, price: '' }); document.getElementById('rows').innerHTML = items.map(rowHtml).join(''); calc(); };
     main.addEventListener('click', (e) => { const b = e.target.closest('[data-delrow]'); if (!b) return; const items = readItems(); items.splice(+b.dataset.delrow, 1); if (!items.length) items.push({ desc: '', qty: 1, price: '' }); document.getElementById('rows').innerHTML = items.map(rowHtml).join(''); calc(); });
     const save = async (extra = {}) => {
-      const items = readItems().filter((it) => it.desc || n(it.price)).map((it) => ({ desc: it.desc, qty: n(it.qty) || 1, price: n(it.price) }));
+      const items = readItems().filter((it) => it.desc || n(it.price)).map((it) => ({ desc: it.desc, qty: n(it.qty) || 1, price: n(it.price), ...(it.optional ? { optional: it.optional } : {}) }));
       if (!items.length) { toast('Add at least one line with a price'); return null; }
       const r = await api('saveDoc', { doc: { id: isNew ? undefined : d.id, type: d.type, leadId: d.leadId, items, discount: n(document.getElementById('disc').value), paid: d.type === 'invoice' ? n((document.getElementById('paid') || {}).value) : 0, notes: document.getElementById('dnotes').value, ...(d.type === 'quote' ? { depositPct: document.getElementById('dpct').value, jobDate: document.getElementById('dday').value } : {}), kind: document.getElementById('dkind').value, ...extra } });
       upsert(S.docs, r.doc);

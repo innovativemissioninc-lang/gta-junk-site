@@ -100,12 +100,20 @@ exports.handle = async (event, store) => {
         if (d.status !== 'Accepted') {
           if (clean(body.name, 80).length < 2) return json(400, { error: 'Please type your name to accept.' });
           if (body.owns !== true) return json(400, { error: 'Please confirm the items are yours or you have the owner\'s permission.' });
+          const extras = (d.items || []).map((it, i) => [it, i]).filter(([it]) => it.optional);
+          if (extras.length) {
+            const pick = body.options || {};
+            if (extras.some(([, i]) => typeof pick[i] !== 'boolean')) return json(400, { error: 'Please choose yes or no for each optional extra.' });
+            extras.forEach(([it, i]) => { it.optional = pick[i] ? 'yes' : 'no'; });
+            Object.assign(d, docs.computeTotals(d, settings));
+          }
+          const said = extras.map(([it]) => ` ${it.optional === 'yes' ? 'YES' : 'NO'} to the extra: ${it.desc} ($${it.qty * it.price} + HST).`).join('');
           d.status = 'Accepted'; d.acceptedAt = new Date().toISOString(); d.acceptedName = clean(body.name, 80);
           // What was agreed, kept as it was: later changes to the terms never touch it.
-          d.agreement = { at: d.acceptedAt, name: d.acceptedName, place: clean(body.place, 120), owns: true, startEarly: body.startEarly === true, terms: docs.termsFor(d, settings), total: d.total, deposit: d.deposit, depositPct: d.depositPct == null ? settings.depositPct : d.depositPct, supplier: d.createdBy || '' };
+          d.agreement = { at: d.acceptedAt, name: d.acceptedName, place: clean(body.place, 120), owns: true, startEarly: body.startEarly === true, terms: docs.termsFor(d, settings), total: d.total, deposit: d.deposit, depositPct: d.depositPct == null ? settings.depositPct : d.depositPct, supplier: d.createdBy || '', ...(extras.length ? { items: d.items } : {}) };
           await store.setJSON(`doc/${d.id}`, d);
           const l = d.leadId && await store.get(`lead/${d.leadId}`, { type: 'json' });
-          if (l) { l.notes = [{ at: d.acceptedAt, by: 'Customer', text: `Accepted quote ${d.id} online${d.acceptedName ? ' (' + d.acceptedName + ')' : ''}. ${d.agreement.startEarly ? 'Asked us to start within 10 days.' : 'Did NOT ask to start early: can cancel for a full refund for 10 days.'} Book the job and collect the deposit.` }, ...(l.notes || [])]; l.unread = true; l.followUp = d.acceptedAt.slice(0, 10); l.updated = d.acceptedAt; await store.setJSON(`lead/${l.id}`, l); }
+          if (l) { if (extras.length) l.quote = String(d.subtotal - (d.discount || 0)); l.notes = [{ at: d.acceptedAt, by: 'Customer', text: `Accepted quote ${d.id} online${d.acceptedName ? ' (' + d.acceptedName + ')' : ''}.${said} ${d.agreement.startEarly ? 'Asked us to start within 10 days.' : 'Did NOT ask to start early: can cancel for a full refund for 10 days.'} Book the job and collect the deposit.` }, ...(l.notes || [])]; l.unread = true; l.followUp = d.acceptedAt.slice(0, 10); l.updated = d.acceptedAt; await store.setJSON(`lead/${l.id}`, l); }
         }
       } else if (d.status === 'Sent' && !d.viewedAt) {
         d.viewedAt = new Date().toISOString(); await store.setJSON(`doc/${d.id}`, d);

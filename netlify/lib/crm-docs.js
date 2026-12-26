@@ -42,10 +42,15 @@ async function getSettings(store) {
 function num(v) { const n = parseFloat(String(v == null ? '' : v).replace(/[^0-9.\-]/g, '')); return isNaN(n) ? 0 : n; }
 const r2 = (n) => Math.round(n * 100) / 100;
 
+// An optional extra on a quote is 'ask' until the customer says 'yes' or 'no'. Only 'yes' counts in the total.
+const OPT = ['ask', 'yes', 'no'];
+const counted = (it) => !it.optional || it.optional === 'yes';
+
 function computeTotals(doc, settings) {
-  const items = (doc.items || []).map((it) => ({ desc: clean(it.desc, 300), qty: num(it.qty) || 1, price: r2(num(it.price)) }))
+  const items = (doc.items || []).filter((it) => doc.type === 'quote' || counted(it))
+    .map((it) => ({ desc: clean(it.desc, 300), qty: num(it.qty) || 1, price: r2(num(it.price)), ...(doc.type === 'quote' && OPT.includes(it.optional) ? { optional: it.optional } : {}) }))
     .filter((it) => it.desc || it.price);
-  const subtotal = r2(items.reduce((s, it) => s + it.qty * it.price, 0));
+  const subtotal = r2(items.filter(counted).reduce((s, it) => s + it.qty * it.price, 0));
   const discount = r2(Math.max(0, num(doc.discount)));
   const taxable = Math.max(0, subtotal - discount);
   const taxRate = settings.hstNumber ? num(settings.hstRate) : 0;
@@ -61,7 +66,7 @@ function docNumber(type) {
   return `${type === 'quote' ? 'Q' : 'INV'}-${d}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
 }
 
-const isSame = (before, doc) => { const [items, , disc, notes, dep] = JSON.parse(before); const k = (a) => JSON.stringify((a || []).map((i) => [clean(i.desc, 300), num(i.qty) || 1, num(i.price)])); return k(items) === k(doc.items) && num(disc) === num(doc.discount) && notes === (doc.notes || '') && num(dep) === num(doc.depositPct); };
+const isSame = (before, doc) => { const [items, , disc, notes, dep] = JSON.parse(before); const k = (a) => JSON.stringify((a || []).map((i) => [clean(i.desc, 300), num(i.qty) || 1, num(i.price), i.optional || ''])); return k(items) === k(doc.items) && num(disc) === num(doc.discount) && notes === (doc.notes || '') && num(dep) === num(doc.depositPct); };
 
 /** Create or update a quote/invoice. Returns the saved doc. */
 async function saveDoc(store, input, by, settings) {
@@ -73,8 +78,8 @@ async function saveDoc(store, input, by, settings) {
     const id = docNumber(type);
     doc = { id, type, token: crypto.randomBytes(12).toString('base64url'), created: now, status: 'Draft', createdBy: by };
   }
-  for (const f of ['leadId', 'customerName', 'customerPhone', 'customerEmail', 'customerAddress', 'notes', 'jobDate']) if (f in input) doc[f] = clean(input[f], f === 'notes' ? 2000 : 300);
   const before = JSON.stringify([doc.items, doc.subtotal, doc.discount || 0, doc.notes || '', doc.depositPct]);
+  for (const f of ['leadId', 'customerName', 'customerPhone', 'customerEmail', 'customerAddress', 'notes', 'jobDate']) if (f in input) doc[f] = clean(input[f], f === 'notes' ? 2000 : 300);
   for (const f of ['items', 'discount', 'paid']) if (f in input) doc[f] = input[f];
   if (doc.type === 'quote') doc.depositPct = 'depositPct' in input && String(input.depositPct).trim() !== '' ? Math.min(100, Math.max(0, num(input.depositPct))) : doc.depositPct == null ? num(settings.depositPct) : doc.depositPct;
   if ('kind' in input && !doc.acceptedAt) doc.kind = input.kind === 'move' ? 'move' : '';
@@ -85,6 +90,8 @@ async function saveDoc(store, input, by, settings) {
   if (doc.type === 'quote' && doc.acceptedAt && !['Void', 'Declined'].includes(doc.status) && JSON.stringify([doc.items, doc.subtotal, doc.discount || 0, doc.notes || '', doc.depositPct]) !== before && !isSame(before, doc)) {
     doc.pastAcceptances = [...(doc.pastAcceptances || []), doc.agreement || { at: doc.acceptedAt, name: doc.acceptedName }].slice(-10);
     doc.status = 'Sent'; delete doc.acceptedAt; delete doc.acceptedName; delete doc.agreement;
+    doc.items = doc.items.map((it) => (it.optional ? { ...it, optional: 'ask' } : it)); // and choose the extras again
+    Object.assign(doc, computeTotals(doc, settings));
   }
   if (!doc.createdBy && by) doc.createdBy = by; // an agreement the AI made ready is Fabian's once he has saved it
   doc.updated = now;

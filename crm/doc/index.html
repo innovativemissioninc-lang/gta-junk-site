@@ -32,6 +32,7 @@ input{font:inherit;padding:12px;border:1px solid #CFC9BC;border-radius:10px;min-
 .rights{margin-top:16px;font-size:14px}.rights h2{font-size:17px;margin:0 0 6px;color:var(--navy)}.rights p{margin:0 0 8px}
 .notice{font-size:16.5px;font-weight:700;margin:16px 0 0}.notice a{color:var(--navy)}
 .sign{flex-basis:100%}.sign p{margin:0 0 8px}.sign label{display:flex;gap:10px;align-items:flex-start;margin:0 0 10px;cursor:pointer}.sign input{min-width:0;width:20px;height:20px;margin:2px 0 0;flex:none}
+.opt{border:2px solid #F28C28;border-radius:12px;padding:8px 14px;margin:10px 0}.opt label{padding:8px 0}.now:empty{display:none}.now{font-weight:700}
 </style>
 </head>
 <body>
@@ -47,6 +48,22 @@ input{font:inherit;padding:12px;border:1px solid #CFC9BC;border-radius:10px;min-
     const r = await fetch('/api/crm', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, id: q.get('id'), t: q.get('t'), ...extra }) });
     const o = await r.json().catch(() => ({})); if (!r.ok) throw new Error(o.error || 'This link is not valid.'); return o.doc;
   }
+  const r2 = (n) => Math.round(n * 100) / 100;
+  // The same sum the server does when the quote is accepted, with the extras picked so far.
+  function withPicks(d, pick) {
+    const subtotal = r2(d.items.reduce((s, it, i) => s + (it.optional && !pick[i] ? 0 : it.qty * it.price), 0)), taxable = Math.max(0, subtotal - (d.discount || 0));
+    const tax = r2(taxable * (d.taxRate || 0) / 100), total = r2(taxable + tax);
+    return { ...d, subtotal, tax, total, deposit: r2(total * d.business.depositPct / 100) };
+  }
+  function totals(d) {
+    const b = d.business, isQ = d.type === 'quote';
+    return `<div><span>Subtotal</span><span>${$(d.subtotal)}</span></div>
+        ${d.discount ? `<div><span>Discount</span><span>−${$(d.discount)}</span></div>` : ''}
+        ${d.tax ? `<div><span>HST (${d.taxRate}%)</span><span>${$(d.tax)}</span></div>` : ''}
+        <div class="big"><span>Total</span><span>${$(d.total)}</span></div>
+        ${isQ ? `<div><span>Deposit to book (${b.depositPct}%)</span><span>${$(d.deposit)}</span></div>` : ''}
+        ${!isQ && d.paid ? `<div><span>Paid</span><span>−${$(d.paid)}</span></div><div class="big"><span>Balance due</span><span>${$(d.balance)}</span></div>` : ''}`;
+  }
   function render(d) {
     const b = d.business, isQ = d.type === 'quote', mv = d.kind === 'move';
     document.title = `${isQ ? 'Quote' : 'Invoice'} ${d.id} · ${mv ? 'GTA Heavy Item Helper' : b.name}`;
@@ -58,27 +75,24 @@ input{font:inherit;padding:12px;border:1px solid #CFC9BC;border-radius:10px;min-
       <div class="cols"><div><div class="lbl">${isQ ? 'Prepared for' : 'Bill to'}</div>${esc(d.customerName)}<br>${esc(d.customerAddress || '')}</div>
         <div>${d.jobDate ? `<div class="lbl">Start date</div>${day(d.jobDate)}` : isQ ? '<div class="lbl">Start date</div>To be set with you in writing' : ''}${isQ && d.createdBy ? `<div class="lbl" style="margin-top:8px">Prepared and signed for the company by</div>${esc(d.createdBy)}, ${day(d.created)}` : ''}</div></div>
       <table><thead><tr><th>Description</th><th class="n">Qty</th><th class="n">Price</th><th class="n">Amount</th></tr></thead><tbody>
-        ${(d.items || []).map((it) => `<tr><td>${esc(it.desc)}</td><td class="n">${esc(it.qty)}</td><td class="n">${$(it.price)}</td><td class="n">${$(it.qty * it.price)}</td></tr>`).join('')}
+        ${(d.items || []).map((it) => `<tr><td>${esc(it.desc)}${it.optional ? `<br><small><b>Optional extra.</b> ${it.optional === 'yes' ? 'You said yes. It is in the total.' : it.optional === 'no' ? 'You said no. It is not included.' : 'Not in the total unless you say yes below.'}</small>` : ''}</td><td class="n">${esc(it.qty)}</td><td class="n">${$(it.price)}</td><td class="n">${it.optional === 'no' ? 'Not included' : $(it.qty * it.price)}</td></tr>`).join('')}
       </tbody></table>
-      <div class="tot"><div><span>Subtotal</span><span>${$(d.subtotal)}</span></div>
-        ${d.discount ? `<div><span>Discount</span><span>−${$(d.discount)}</span></div>` : ''}
-        ${d.tax ? `<div><span>HST (${d.taxRate}%)</span><span>${$(d.tax)}</span></div>` : ''}
-        <div class="big"><span>Total</span><span>${$(d.total)}</span></div>
-        ${isQ ? `<div><span>Deposit to book (${b.depositPct}%)</span><span>${$(d.deposit)}</span></div>` : ''}
-        ${!isQ && d.paid ? `<div><span>Paid</span><span>−${$(d.paid)}</span></div><div class="big"><span>Balance due</span><span>${$(d.balance)}</span></div>` : ''}</div>
+      <div class="tot" id="tot">${totals(d)}</div>
       ${d.rights ? '<p class="notice"><a href="#rights">Your Rights under the Consumer Protection Act, 2002, including your right to cancel, are set out below, after the Terms.</a></p>' : ''}
       ${d.notes ? `<div class="box"><b>${isQ ? 'Scope of work' : 'Notes'}</b>\n${esc(d.notes)}</div>` : ''}
       ${!isQ || d.status !== 'Paid' ? `<div class="box"><b>How to pay</b>\n${esc(b.payment)}</div>` : ''}
       <div class="box"><b>Terms</b>\n${esc(b.terms)}</div>
       ${d.rights ? `<div class="rights" id="rights"><h2>Your Rights under the Consumer Protection Act, 2002</h2>${d.rights.split('\n').map((p) => `<p>${esc(p)}</p>`).join('')}</div>` : ''}
       <div class="actions" id="act">
-        ${isQ && d.status !== 'Accepted' ? `<div class="sign"><p><b>To accept, sign below.</b> By typing your name you agree to the scope, price and terms above.</p><label><input type="checkbox" id="owns"><span>I own the items being ${d.kind === 'move' ? 'moved, or I have the owner’s permission' : 'removed, or I have the owner’s written permission'}. <b>(Required)</b></span></label><label><input type="checkbox" id="early"><span>Please start within the next 10 days if you can. I understand that if I cancel after work has started, I pay for the work already done. <b>(Optional)</b></span></label></div><input id="nm" placeholder="Your full name" autocomplete="name"><input id="pl" placeholder="Town where you’re signing"><button class="btn" id="acc">Accept this quote</button>` : ''}
+        ${isQ && d.status !== 'Accepted' ? `<div class="sign"><p><b>To accept, sign below.</b> By typing your name you agree to the scope, price and terms above.</p>${d.items.map((it, i) => it.optional ? `<fieldset class="opt"><legend><b>Optional: ${esc(it.desc)}</b></legend><label><input type="radio" name="opt${i}" data-opt="${i}" value="1"><span>Yes, add it for ${$(it.qty * it.price)}${d.taxRate ? ' + HST' : ''}</span></label><label><input type="radio" name="opt${i}" data-opt="${i}" value=""><span>No, leave it out</span></label></fieldset>` : '').join('')}<p id="now" class="now" aria-live="polite"></p><label><input type="checkbox" id="owns"><span>I own the items being ${d.kind === 'move' ? 'moved, or I have the owner’s permission' : 'removed, or I have the owner’s written permission'}. <b>(Required)</b></span></label><label><input type="checkbox" id="early"><span>Please start within the next 10 days if you can. I understand that if I cancel after work has started, I pay for the work already done. <b>(Optional)</b></span></label></div><input id="nm" placeholder="Your full name" autocomplete="name"><input id="pl" placeholder="Town where you’re signing"><button class="btn" id="acc">Accept this quote</button>` : ''}
         ${isQ && d.status === 'Accepted' ? `<div class="status Accepted">Accepted ${day(d.acceptedAt)}${d.acceptedName ? ' by ' + esc(d.acceptedName) : ''}${d.agreement && d.agreement.place ? ' in ' + esc(d.agreement.place) : ''}. We'll be in touch to book your date.</div><p class="meta">${d.agreement && d.agreement.startEarly ? 'You asked us to start within 10 days. ' : ''}Please save or print this page. It is your copy of the agreement.</p>` : ''}
         <button class="btn ghost" onclick="print()">Print / Save PDF</button>
         <a class="btn ghost" href="tel:${esc(String(b.phone).replace(/[^0-9+]/g, ''))}">Call us</a></div>
     </div>`;
     const acc = document.getElementById('acc');
-    if (acc) acc.onclick = async () => { if (!document.getElementById('owns').checked) { alert('Please tick the box about owning the items or having permission.'); return; } if (document.getElementById('nm').value.trim().length < 2) { document.getElementById('nm').focus(); return; } acc.disabled = true; try { render(await call('acceptQuote', { name: document.getElementById('nm').value, place: document.getElementById('pl').value, owns: true, startEarly: document.getElementById('early').checked })); } catch (e) { alert(e.message); acc.disabled = false; } };
+    const pick = {}, asks = d.items.map((it, i) => it.optional ? i : -1).filter((i) => i >= 0);
+    if (acc) root.querySelectorAll('[data-opt]').forEach((r) => { r.onchange = () => { pick[r.dataset.opt] = !!r.value; const w = withPicks(d, pick); document.getElementById('tot').innerHTML = totals(w); document.getElementById('now').textContent = `Your total is now ${$(w.total)}${w.tax ? ' including HST' : ''}. Deposit to book: ${$(w.deposit)}.`; }; });
+    if (acc) acc.onclick = async () => { if (asks.some((i) => !(i in pick))) { alert('Please choose yes or no for the optional extra.'); return; } if (!document.getElementById('owns').checked) { alert('Please tick the box about owning the items or having permission.'); return; } if (document.getElementById('nm').value.trim().length < 2) { document.getElementById('nm').focus(); return; } acc.disabled = true; try { render(await call('acceptQuote', { name: document.getElementById('nm').value, place: document.getElementById('pl').value, options: pick, owns: true, startEarly: document.getElementById('early').checked })); } catch (e) { alert(e.message); acc.disabled = false; } };
   }
   try { render(await call('publicDoc')); } catch (e) { root.innerHTML = `<p class="err">${esc(e.message)}<br>Please contact GTA Junk and Property Cleanout at (416) 659-5401.</p>`; }
 })();
