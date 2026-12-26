@@ -234,7 +234,7 @@ form.card input[type=file]{padding:12px;font-size:16px;background:var(--cream)}
 .flip{grid-column:1/-1;min-height:52px;border:0;background:none;color:var(--ink);font:700 1.05rem Rubik,sans-serif;text-decoration:underline;text-underline-offset:4px;cursor:pointer}.ways form .text{grid-column:auto;min-height:62px}
 
 .seg.four{display:grid;grid-template-columns:1fr 1fr;gap:4px}
-#soon{border-radius:22px}#soon.nudge{animation:nudge 1.1s ease 2;box-shadow:0 0 0 6px var(--orange)}@keyframes nudge{50%{box-shadow:0 0 0 12px rgba(255,106,10,.45)}}#soon.nudge:has(input:checked){box-shadow:none;animation:none}@media(prefers-reduced-motion:reduce){#soon.nudge{animation:none}}
+#soon.nudge .seg{animation:nudge 1.1s ease 2;box-shadow:0 0 0 5px var(--orange)}@keyframes nudge{50%{box-shadow:0 0 0 11px rgba(255,106,10,.45)}}#soon.nudge:has(input:checked) .seg{box-shadow:none;animation:none}@media(prefers-reduced-motion:reduce){#soon.nudge .seg{animation:none}}
 </style>
 </head>
 <body>
