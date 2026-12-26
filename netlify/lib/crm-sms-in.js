@@ -13,6 +13,7 @@ const booking = require('./crm-ai-booking');
 const dealWatch = require('./crm-deal-watch');
 const notify = require('./crm-notify');
 const { blankName } = require('./crm-label');
+const stepIn = require('./crm-step-in');
 const CRM = 'https://gtajunkandpropertycleanout.ca/crm/#/lead/';
 
 function validSignature(url, params, sig) {
@@ -107,7 +108,11 @@ async function converse(store, settings, { from, text, media = [], line = '', bi
   const handedOver = lead.summarySent && Date.now() - Date.parse(lead.summarySent) < 3 * 864e5;
   // On WhatsApp the AI does not go silent (Fabian, Dec 24): it reads what he wrote and keeps helping around it.
   const aiBooks = biz === 'gtj' && settings.aiBooking === 'on';
-  const withFabian = line === 'WhatsApp' && !(aiBooks && lead.status === 'Booked') && !!(handedOver || smsAi.ownerWrote(lead));
+  const withFabian = line === 'WhatsApp' && !(aiBooks && lead.status === 'Booked') && !!(handedOver || stepIn.knownCustomer(lead));
+  // Someone he is dealing with, or a past customer: he gets 15 minutes to answer first (Fabian, Dec 25).
+  // Once the AI has stepped in, it carries on until he writes again.
+  const taking = withFabian && stepIn.tookOver(lead);
+  const held = withFabian && !taking && stepIn.knownCustomer(lead);
   const booksJobs = aiBooks && !withFabian;
   // Already booked: questions, moves and cancellations go to Fabian. The AI never changes a booking.
   const alreadyBooked = booksJobs && lead.status === 'Booked';
@@ -121,12 +126,12 @@ async function converse(store, settings, { from, text, media = [], line = '', bi
   if (!optedOut && (d.length >= 10 || (wa && wa.uid)) && !alreadyBooked && (withFabian || (!handedOver && !smsAi.ownerActive(lead)))) {
     aiRan = true;
     // Wait for both before reading the lead again, so nothing Fabian types meanwhile is overwritten.
-    const [ai] = await Promise.all([smsAi.aiReply(lead, withFabian ? smsAi.WITH_FABIAN : booksJobs ? booking.promptFor() : '', withFabian), dealRead]);
+    const [ai] = await Promise.all([smsAi.aiReply(lead, taking ? smsAi.STEP_IN : withFabian ? smsAi.WITH_FABIAN : booksJobs ? booking.promptFor() : '', withFabian), dealRead]);
     // Fabian may have written while the AI was thinking: keep his message, and let his answer stand alone.
     const fresh = await store.get(`lead/${lead.id}`, { type: 'json' });
     const wroteNow = !!fresh && (fresh.notes || []).filter((n) => /^Texted from /.test(String(n.text || ''))).length > (lead.notes || []).filter((n) => /^Texted from /.test(String(n.text || ''))).length;
     if (fresh) { lead.notes = fresh.notes; lead.photos = fresh.photos; lead.status = fresh.status; lead.checks = fresh.checks; }
-    reply = wroteNow || (withFabian && smsAi.ownerLive(lead)) ? '' : ai.reply; confirmed = withFabian && ai.confirmed === true; aiDone = !withFabian && ai.done === true; aiFallback = !!ai.fallback;
+    reply = wroteNow || held ? '' : taking ? stepIn.safe(lead, ai.reply) : ai.reply; confirmed = withFabian && ai.confirmed === true; aiDone = !withFabian && ai.done === true; aiFallback = !!ai.fallback;
     aiExtra = { special: clean(ai.special || '', 120), access: clean(ai.access || '', 120) };
     if (ai.optout === true) lead.checks = { ...(lead.checks || {}), optOut: new Date().toISOString().slice(0, 10) };
     const now = new Date().toISOString();
@@ -185,6 +190,7 @@ async function converse(store, settings, { from, text, media = [], line = '', bi
   // He is in this chat, so he hears about every answer. A confirmation always gets through at once.
   if (deal) await dealWatch.tellFabian(settings, lead, deal);
   else if (withFabian && !optedOut) await notify.notifyMessage(store, lead.id, text, line, confirmed, { urgent: !reply && /\?/.test(text), missing: confirmed ? missing : [] });
+  if (held && !deal && !optedOut) await stepIn.hold(store, lead);
   return { reply, summary, lead, alerted: withFabian };
 }
 

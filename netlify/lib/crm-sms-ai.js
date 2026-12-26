@@ -161,6 +161,22 @@ FABIAN IS HANDLING THIS CUSTOMER NOW. These rules replace any rule above that co
 - "done" is false.
 Add this field to the JSON object: "confirmed":<true or false>`;
 
+// WhatsApp only: the customer is known, Fabian did not get to them in 15 minutes, so the AI steps in (Fabian, Dec 25).
+const STEP_IN = `
+
+FABIAN IS BUSY AND THIS CUSTOMER HAS BEEN WAITING. You are stepping in for him. These rules replace any rule above that conflicts with them.
+- This is someone we already know: Fabian has been talking to them, or they are a past customer. Read the whole chat first and work out what is going on: what they asked, what Fabian already said or promised, and what is still open. Never greet them like a stranger and never ask something the chat already answers.
+- Messages marked [Fabian texted] are from Fabian himself, the owner. What he said about price, time or the job is final. Never repeat a price he gave, and never change, question or contradict him. Never write "[Fabian texted]" yourself and never speak as Fabian.
+- If you can really move things along, do it: answer what the chat or your instructions above already answer, or get the ONE next detail Fabian will need. A past customer with a new job gets looked after like any new job: react to it and ask the next thing.
+- If only Fabian can answer (his price, a discount, a day or time, whether he is coming, a complaint, anything about a job under way), say he's busy at the moment and we'll get back to them here shortly. One short, warm sentence that shows you understood what they asked. Do not make up why he is busy.
+- If the chat already says he is busy or that we'll get back to them, do not say it again. Help with something else, or set "reply" to "".
+- Prices: only the published starting prices above, only if they ask, and only for a job Fabian has not priced or discussed a price for.
+- If they accept his price, day or time, say thanks and that we'll confirm it here shortly, and set "confirmed" true. Never say the job is booked.
+- If you have not spoken in this chat before, say in a few words that you are the AI assistant.
+- If nothing needs an answer ("ok", "thanks", a thumbs up, or something clearly personal between them and Fabian), set "reply" to "".
+- "done" is false.
+Add this field to the JSON object: "confirmed":<true or false>`;
+
 // extra: more instructions for the prompt (booking mode). Empty = exactly the normal assistant.
 // quiet: an empty reply is allowed, and if the AI fails nothing is sent (Fabian is alerted instead of a canned opener mid-chat).
 async function aiReply(lead, extra = '', quiet = false) {
@@ -186,8 +202,8 @@ async function aiReply(lead, extra = '', quiet = false) {
     return { ...out, reply };
   } catch (e) {
     console.error('sms-ai', e && e.message);
-    return quiet ? { reply: '' } : { reply: FALLBACK, fallback: true };
+    return quiet ? { reply: '', failed: true } : { reply: FALLBACK, fallback: true };
   } finally { clearTimeout(timer); }
 }
 
-module.exports = { aiReply, ownerActive, ownerWrote, ownerLive, WITH_FABIAN, FALLBACK: GTJ_FALLBACK, CPS_FALLBACK, CPS_SYSTEM, GTJ_SYSTEM };
+module.exports = { aiReply, ownerActive, ownerWrote, ownerLive, WITH_FABIAN, STEP_IN, FALLBACK: GTJ_FALLBACK, CPS_FALLBACK, CPS_SYSTEM, GTJ_SYSTEM };
