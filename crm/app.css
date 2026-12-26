@@ -169,7 +169,7 @@ body.in-call main{padding-bottom:160px}body.in-call .fab{bottom:calc(140px + env
 .findbar{display:flex;gap:8px;margin-bottom:10px}.findbar .search{margin:0;flex:1;min-width:0}
 .iconbtn{flex:none;width:46px;border:1px solid var(--line);background:#fff;border-radius:12px;font-size:20px;cursor:pointer}
 .ltabs,.ptabs{display:flex;border-bottom:1px solid var(--line)}
-.ltabs button,.ptabs button{flex:1;background:none;border:0;border-bottom:3px solid transparent;padding:10px 2px;font-size:15px;font-weight:600;color:var(--muted);cursor:pointer;white-space:nowrap}
+.ltabs{overflow-x:auto}.ltabs button,.ptabs button{flex:1;background:none;border:0;border-bottom:3px solid transparent;padding:10px 2px;font-size:15px;font-weight:600;color:var(--muted);cursor:pointer;white-space:nowrap}
 .ltabs button.on,.ptabs button.on{color:var(--navy);border-color:var(--orange)}
 .ltabs i,.ptabs i{font-style:normal;font-size:12px;background:#E6E1D6;color:var(--navy2);border-radius:999px;padding:1px 7px}
 .bizrow{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:38px;margin-top:6px}

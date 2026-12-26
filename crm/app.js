@@ -138,6 +138,7 @@
         <div class="stat"><b>${money(revenue) || '$0'}</b><span>Done this month (${won.length})</span></div>
       </div>
       ${S.leads.filter((l) => l.issue).map((l) => `<div class="card issue" data-go="#/lead/${l.id}"><div class="title">⚠️ ${esc(l.issue.by)}: ${esc(l.job || l.name)}</div><div>${esc(l.issue.text)}</div><div class="muted small">${ago(l.issue.at)} · tap to open</div></div>`).join('')}
+      ${newL.length ? `<h2 class="gh">New leads <b>${newL.length}</b><small>Newest first</small></h2><div class="list rows">${freshFirst(newL).slice(0, 4).map(leadCard).join('')}</div>${newL.length > 4 ? `<button class="btn full ghost" data-filter="New" style="margin:0 0 10px">See all ${newL.length} new leads</button>` : ''}` : ''}
       <button class="btn full" data-go="#/shot" data-newshot style="margin-bottom:6px">📸 Add lead from screenshot</button>
       <button class="btn full ghost" data-go="#/walk" data-newwalk style="margin-bottom:6px">🎥 New video estimate</button>
       ${(() => { const ts = allTasks(); S.tasks = ts; return ts.length ? `<h2>To do now (${ts.length})</h2><div class="list">${ts.slice(0, 25).map(taskCard).join('')}</div>` : '<div class="empty">Nothing waiting. Every customer is up to date ✓</div>'; })()}
@@ -148,7 +149,10 @@
   }
 
   // Leads list: one row of tabs, then short groups in the order they need you.
-  const LEAD_TABS = ['Open', 'Booked', 'Done', 'Lost', 'All'];
+  const LEAD_TABS = ['New', 'Open', 'Booked', 'Done', 'Lost', 'All'];
+  // Newest first: the lead that just came in is on top. New = nobody has got back to them yet.
+  const freshFirst = (ls) => ls.filter((l) => l.status === 'New').sort((a, b) => String(b.created).localeCompare(String(a.created)));
+  const isToday = (l) => Date.now() - Date.parse(l.created) < 864e5;
   function viewLeads() {
     const t = today(), q = S.q.toLowerCase(), qd = S.q.replace(/\D/g, '');
     const isDue = (l) => isOpen(l) && l.followUp && l.followUp <= t;
@@ -167,14 +171,17 @@
     } else if (S.filter === 'Booked') {
       const b = [...list].sort(byJob);
       groups = [['Date passed', b.filter((l) => l.jobDate && l.jobDate < t), 'Done? Open it and close it off'], ['Coming up', b.filter((l) => !l.jobDate || l.jobDate >= t)]];
+    } else if (S.filter === 'New') {
+      const n = freshFirst(list);
+      groups = [['Just came in', n.filter(isToday), 'Last 24 hours'], ['Not contacted yet', n.filter((l) => !isToday(l)), 'Newest first']];
     } else groups = [['', list]];
     const body = groups.filter((g) => g[1].length).map(([h, g, sub, fold]) => fold ? `<details class="fold" ${S.oldOpen ? 'open' : ''} id="oldl"><summary>${h} (${g.length})</summary><div class="list rows">${g.map(leadCard).join('')}</div></details>` : `${h ? `<h2 class="gh">${h} <b>${g.length}</b>${sub ? `<small>${sub}</small>` : ''}</h2>` : ''}<div class="list rows">${g.map(leadCard).join('')}</div>`).join('');
     const extra = LEAD_TABS.includes(S.filter) ? '' : `<button class="chip on" data-filter="Open">${esc(S.filter)} ✕</button>`;
     shell('Leads', `
       <div class="findbar"><input class="search" id="q" placeholder="Search name, phone, town" value="${esc(S.q)}"><button class="iconbtn" data-go="#/shot" data-newshot aria-label="Add lead from screenshot">📸</button></div>
-      <div class="ltabs">${LEAD_TABS.map((f) => `<button class="${!q && S.filter === f ? 'on' : ''}" data-filter="${f}">${f}${['Open', 'Booked'].includes(f) ? ` <i>${mine.filter((l) => inTab(l, f)).length}</i>` : ''}</button>`).join('')}</div>
+      <div class="ltabs">${LEAD_TABS.map((f) => `<button class="${!q && S.filter === f ? 'on' : ''}" data-filter="${f}">${f}${['New', 'Open', 'Booked'].includes(f) ? ` <i>${mine.filter((l) => inTab(l, f)).length}</i>` : ''}</button>`).join('')}</div>
       <div class="bizrow">${extra}<select id="bizsel" aria-label="Business">${[['', 'Both businesses'], ['gtj', 'GTA Junk only'], ['cps', 'CPS only']].map(([v, n]) => `<option value="${v}" ${(S.biz || '') === v ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
-      ${body || '<div class="empty">No leads here.</div>'}
+      ${body || `<div class="empty">${S.filter === 'New' && !q ? 'No new leads waiting. You got back to everyone ✓' : 'No leads here.'}</div>`}
     `, { tab: 'leads', fab: '#/lead/new' });
     const ol = document.getElementById('oldl'); if (ol) ol.ontoggle = () => { S.oldOpen = ol.open; };
     document.getElementById('bizsel').onchange = (e) => { S.biz = e.target.value; viewLeads(); };
