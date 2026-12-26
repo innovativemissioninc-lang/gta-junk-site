@@ -28,6 +28,8 @@ const ESTIMATOR_DEFAULTS = {
   excavatorPerHour: 0,
   binEach: 0,           // roll-off bin, each, with disposal
   vehicleRemoval: 0,    // camper, trailer, boat or vehicle removal, each
+  labourPerHour: 75,    // what Fabian bills per person per hour when he sends two or more
+  crewDayPay: 200,      // what one crew member costs him for a day. His side only, never on a quote
   bigJobYards: 40,      // loose yards from which a job needs more than trailer trips
   confidenceBuffer: { high: 1.0, medium: 1.12, low: 1.25 }
 };
@@ -46,16 +48,16 @@ Return ONLY one JSON object, no markdown:
   "dismantle_hours": <number, crew-hours of dismantling/demolition beyond simple carry-out, else 0>,
   "equipment": [{"type": "bobcat" | "excavator", "hours": <number>}] (only when piles of brick, concrete, soil or debris are too big or heavy to load by hand, else empty),
   "bins": <int, roll-off bins this really needs because of the weight or volume, else 0. Clean brick/concrete and mixed garbage go in separate bins>,
-  "vehicles": ["campers, trailers, boats, vehicles or sheds-on-wheels to remove, else empty"],
+  "vehicles": ["campers, trailers, boats, vehicles or sheds-on-wheels that may have to go, else empty. Plain name only, like 'camper trailer': no plate numbers, no comments"],
   "crew_size": <int, 2-4>,
   "onsite_hours": <number, total hours on site for that crew incl. loading and a broom sweep>,
   "hazards": ["visible or mentioned: paint/solvents, propane, chemicals, fuel, suspected asbestos, mould, biohazard/sharps/pest waste"],
   "confidence": "high"|"medium"|"low",
   "missing": ["what you could not see that could change the price, e.g. 'far side of garage', 'what's inside closets'"],
-  "scope_for_quote": "3-6 short lines in plain English for the customer's written quote: what's being removed, from where, what's included (loading, haul-away, disposal/recycling/donation, broom sweep), and anything excluded (e.g. items they are keeping). No prices.",
+  "scope_for_quote": "3-6 short lines in plain English for the customer's written quote: what's being removed, from where, what's included (loading, haul-away, disposal/recycling/donation, broom sweep), and anything excluded (e.g. items they are keeping). The customer reads this: be polite and neutral. No prices, no plate numbers, no names, no remarks about people living there, and never the word hoarding.",
   "summary_for_owner": "2-3 sentences for the owner: the job, volume in trailer loads, main time drivers, risks."
 }
-Volume reference: fridge ~0.7 yd³, 3-seat sofa ~1.5, queen mattress+box ~1, pickup bed heaped ~3, single-car garage packed to shoulder height ~15-20, our 12 ft x 8 ft trailer with 56-inch sides holds ~16.5 loose yd³ level-full. Report what is really there; don't pad (pricing adds its own buffer) and don't lowball. Trust the owner's notes over the frames when they conflict (e.g. "there's a second room just like this"). If biohazard, sharps, trauma or heavy pest waste is involved, list it in hazards: the company does not do that work.`;
+Volume reference: fridge ~0.7 yd³, 3-seat sofa ~1.5, queen mattress+box ~1, pickup bed heaped ~3, single-car garage packed to shoulder height ~15-20, our 12 ft x 8 ft trailer with 56-inch sides holds ~16.5 loose yd³ level-full. Report what is really there; don't pad (pricing adds its own buffer) and don't lowball. The ticked checklist items can carry the owner's own answers after a colon (what stays, access, parking, timing): treat them like his notes, use them in the scope, and do not list something as missing once he has answered it. Trust the owner's notes over the frames when they conflict (e.g. "there's a second room just like this"). If biohazard, sharps, trauma or heavy pest waste is involved, list it in hazards: the company does not do that work.`;
 
 // Settings saved before Nov 2026 stored minimum = 1500 for every job. The
 // $1,500 minimum is now estate-only, so read an old saved 1500 as the estate
@@ -69,6 +71,8 @@ function estimatorFrom(settings) {
 }
 
 const YARD_TONNES = 1.2; // loose broken concrete / brick, rough
+// A quote line must never carry a plate number or an internal remark.
+const plain = (v) => clean(v, 120).replace(/\([^)]*\)/g, '').replace(/[,;–-]?\s*(licen[cs]e\s+)?plate\b.*$/i, '').replace(/[,;–-]?\s*(removal\s+)?(not|un)\s*-?confirmed.*$/i, '').replace(/\s+/g, ' ').replace(/[\s,;–-]+$/, '').trim();
 const given = (v) => v !== undefined && v !== null && String(v).trim() !== '';
 // x = what the owner typed in "Heavy stuff, equipment and bins". Anything he fills in beats the AI's read.
 function priceFrom(read0, est, x = {}) {
@@ -86,7 +90,11 @@ function priceFrom(read0, est, x = {}) {
   const dh = Math.max(0, num(read.dismantle_hours));
   if (dh) lines.push({ desc: 'Dismantling / light demolition', qty: Math.round(dh * 2) / 2, price: est.dismantlePerHour, key: 'dismantle' });
   const t = Math.max(0, num(read.heavy_tonnes));
-  if (t) lines.push({ desc: 'Heavy materials by the tonne (scale tickets provided)', qty: Math.round(t * 10) / 10, price: est.heavyPerTonne, key: 'heavy' });
+  // A bin price already covers dumping what is in it, so brick in a bin is not charged again by weight.
+  const binsWanted = Math.max(0, Math.round(num(given(x.bins) ? x.bins : read.bins))), notes = [];
+  if (t && binsWanted) notes.push(`The ${Math.round(t * 10) / 10} tonnes of heavy material go in the bin, so there is no extra charge by weight.`);
+  if (binsWanted > 1) notes.push('More than one bin: the price per cubic yard already includes dumping, so check that the extra bin is not charged twice.');
+  if (t && !binsWanted) lines.push({ desc: 'Heavy materials by the tonne (scale tickets provided)', qty: Math.round(t * 10) / 10, price: est.heavyPerTonne, key: 'heavy' });
   // Big-job extras: priced from the owner's rates, or left open for him to fill in. Never guessed.
   const extras = [];
   const extra = (desc, qty, rate, key) => { extras.push(desc); lines.push({ desc, qty, price: num(rate) || 0, key, ...(num(rate) ? {} : { needsPrice: true }) }); };
@@ -94,7 +102,7 @@ function priceFrom(read0, est, x = {}) {
   const machines = [['bobcat', 'Bobcat with operator', est.bobcatPerHour], ['excavator', 'Excavator with operator', est.excavatorPerHour]]
     .map(([k, name, rate]) => ({ k, name, hours: Math.max(0, Math.round(num(given(x[k + 'Hours']) ? x[k + 'Hours'] : aiHours(k)) * 2) / 2), rate: given(x[k + 'Rate']) ? x[k + 'Rate'] : rate })).filter((m) => m.hours > 0);
   const bins = Math.min(20, Math.max(0, Math.round(num(given(x.bins) ? x.bins : read.bins)))), binRate = given(x.binPrice) ? x.binPrice : est.binEach;
-  const vehicles = (Array.isArray(read.vehicles) ? read.vehicles : []).map((v) => clean(v, 80)).filter(Boolean).slice(0, 4);
+  const vehicles = (Array.isArray(read.vehicles) ? read.vehicles : []).map(plain).filter(Boolean).slice(0, 4);
   if (given(x.vehiclePrice) && num(x.vehiclePrice) && !vehicles.length) vehicles.push('camper / trailer');
   for (const m of machines) extra(`${m.name} (${m.hours} hour${m.hours === 1 ? '' : 's'})`, m.hours, m.rate, m.k);
   if (bins) extra(`Roll-off bin${bins > 1 ? 's' : ''} for heavy or bulk material (${bins})`, bins, binRate, 'bins');
@@ -116,7 +124,7 @@ function priceFrom(read0, est, x = {}) {
   // Round the headline to a clean number (nearest $25) by adjusting the main line.
   const rounded = subtotal === floor[0] ? subtotal : Math.ceil(subtotal / 25) * 25;
   lines[0].price += rounded - subtotal;
-  return { lines, bigJob, subtotal: rounded, buffer: est.confidenceBuffer[conf] || 1.12, confidence: conf };
+  return { lines, bigJob, notes, subtotal: rounded, buffer: est.confidenceBuffer[conf] || 1.12, confidence: conf };
 }
 
 // Many pictures do not fit in one request, so the phone sends them in parts first.
@@ -161,7 +169,7 @@ async function analyze({ store, me, leadId, frames, up, parts, labels, notes, ch
     content.push({ type: 'text', text: `Picture ${i + 1} of ${imgs.length}${Array.isArray(labels) && labels[i] ? ' - ' + clean(labels[i], 80) : ''}` });
     content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: d.split(',')[1] } });
   });
-  content.push({ type: 'text', text: `Owner's notes: ${clean(notes, 3000) || '(none)'}\nWalkthrough checklist the owner confirmed: ${clean(checklist, 600) || '(none)'}\nCustomer: ${lead ? `${lead.name}, ${[lead.address, lead.town].filter(Boolean).join(', ')}. Lead details: ${clean(lead.details, 800)}. Job notes: ${clean((lead.crewLog || []).filter((x) => x.kind === 'note').map((x) => x.text).join(' | '), 1500) || '(none)'}` : 'not linked'}` });
+  content.push({ type: 'text', text: `Owner's notes: ${clean(notes, 3000) || '(none)'}\nWalkthrough checklist the owner confirmed: ${clean(checklist, 1800) || '(none)'}\nCustomer: ${lead ? `${lead.name}, ${[lead.address, lead.town].filter(Boolean).join(', ')}. Lead details: ${clean(lead.details, 800)}. Job notes: ${clean((lead.crewLog || []).filter((x) => x.kind === 'note').map((x) => x.text).join(' | '), 1500) || '(none)'}` : 'not linked'}` });
 
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
@@ -180,7 +188,7 @@ async function analyze({ store, me, leadId, frames, up, parts, labels, notes, ch
   // Keep up to 6 frames as a record for the crew (small JPEGs).
   const keep = imgs.filter((_, i) => i % Math.ceil(imgs.length / 6) === 0).slice(0, 6);
   for (let i = 0; i < keep.length; i++) await store.set(`media/${id}/${i}.jpg`, Buffer.from(keep[i].split(',')[1], 'base64'));
-  const walk = { id, created: now, by: me.name, leadId: leadId || '', notes: clean(notes, 3000), checklist: clean(checklist, 600), read, price, extras: extras || {}, frames: keep.length, seen: imgs.length, token: crypto.randomBytes(8).toString('hex') };
+  const walk = { id, created: now, by: me.name, leadId: leadId || '', notes: clean(notes, 3000), checklist: clean(checklist, 1800), read, price, extras: extras || {}, frames: keep.length, seen: imgs.length, token: crypto.randomBytes(8).toString('hex') };
   await store.setJSON(`walk/${id}`, walk);
 
   if (lead) {
@@ -189,7 +197,7 @@ async function analyze({ store, me, leadId, frames, up, parts, labels, notes, ch
     if (!lead.job && read.job_type) lead.job = read.job_type;
     lead.checks = { ...(lead.checks || {}), walkthrough: now.slice(0, 10) };
     if (lead.status === 'New') lead.status = 'Contacted';
-    lead.walkDoc = clean(checklist, 600);
+    lead.walkDoc = clean(checklist, 1800);
     lead.updated = now;
     await store.setJSON(`lead/${lead.id}`, lead);
   }

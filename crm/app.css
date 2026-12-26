@@ -190,3 +190,4 @@ h2.gh b{font-size:13px;color:var(--muted)}h2.gh small{font-weight:400;font-size:
 .hasstatus #lf>label.f:first-child,.hasstatus #fseg{display:none}
 .clip{margin-top:12px}.thumbs.strip{display:flex;overflow-x:auto;margin-top:2px}.thumbs.strip img{width:84px;height:84px;flex:none}
 .lrow .title{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.3}
+.in.ans{margin:2px 0 10px 32px;width:calc(100% - 32px);padding:9px 12px}.in.ans[hidden]{display:none}
