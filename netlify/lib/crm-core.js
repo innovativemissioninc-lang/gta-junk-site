@@ -281,7 +281,7 @@ exports.handle = async (event, store) => {
       const next = { ...cur };
       if (body.settings && body.settings.estimator) {
         const e = body.settings.estimator, out = {};
-        for (const k of ['minimum', 'estateMinimum', 'hotTubMinimum', 'perYard', 'trailerYards', 'stairsPerFlight', 'longCarry', 'dismantlePerHour', 'heavyPerTonne', 'bobcatPerHour', 'excavatorPerHour', 'binEach', 'vehicleRemoval', 'bigJobYards', 'labourPerHour', 'crewDayPay']) if (k in e) out[k] = docs.num(e[k]);
+        for (const k of ['minimum', 'estateMinimum', 'hotTubMinimum', 'perYard', 'trailerYards', 'stairsPerFlight', 'longCarry', 'dismantlePerHour', 'heavyPerTonne', 'bobcatPerHour', 'excavatorPerHour', 'binEach', 'vehicleRemoval', 'bigJobYards', 'labourPerHour', 'crewDayPay', 'binCost', 'binTonnes', 'mixBinCost', 'mixBinTonnes', 'extraTonne', 'junkTonnePerYard', 'dumpPerTonne', 'keepPct']) if (k in e) out[k] = docs.num(e[k]);
         next.estimator = { ...(cur.estimator || {}), ...out };
       }
       if (body.settings && 'ownerMobile' in body.settings) { const d = String(body.settings.ownerMobile).replace(/\D/g, '').replace(/^1(?=\d{10}$)/, ''); body.settings.ownerMobile = d.length === 10 ? '+1' + d : ''; }
