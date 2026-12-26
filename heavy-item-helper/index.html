@@ -145,24 +145,27 @@ section{padding-top:76px}.costs,.after,.two,.end .in{grid-template-columns:1fr}.
 nav b small{display:none}
 .bar{display:flex;position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:40;align-items:center;gap:12px;padding:8px 8px 8px 18px;border-radius:24px;background:rgba(10,20,40,.94);color:#fff;box-shadow:0 14px 40px rgba(10,20,40,.35);transition:transform .25s}.bar.off{transform:translateY(140%);visibility:hidden}.bar div{line-height:1.1;font-size:13.5px;color:#B7C4DB}.bar strong{display:block;color:#fff;font-size:1.4rem;letter-spacing:-.035em;white-space:nowrap}.bar .btn{margin-left:auto;min-height:50px;padding:10px 18px;border-radius:17px;background:var(--orange);color:var(--navy)}#ckbar{bottom:92px!important}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
-/* Colour: bright blue page, yellow app panel, orange for the bears' scene. */
-:root{--blue:#2447F9;--blue2:#1A36D2;--sun:#FFC525;--cream:#FFF1C2;--mist:#FFF1C2;--soft:#4A4128;--line:#E0A800}
-body{background:var(--blue);color:#fff}.app,.cost,.chat,.send,form.card{color:var(--ink)}
+/* Colours straight from the logo: navy shirt, orange ring, brown fur, tan face, light couch. */
+:root{--navy:#0A1632;--navy2:#1E3B7C;--brown:#8C4214;--tan:#FFCF97;--cream:#FFF0DC;--mist:#FFF0DC;--soft:#5A3417;--line:#E2A25E;--ink:#0A1632}
+body{background:#12275A;color:#fff}.app,.cost,.chat,.send,form.card{color:var(--ink)}
 :focus-visible{outline-color:#fff}
-nav>div{background:rgba(255,197,37,.94);color:var(--ink);box-shadow:0 10px 30px rgba(8,18,90,.28)}nav b small{color:#4A3A00}
-.sky{position:relative;isolation:isolate}.sky>svg{position:absolute;z-index:-1;left:0;right:0;top:70px;width:100%;height:430px}
-.top p,.after li p,.fine,.say p,.end p{color:#E3E9FF}
-.app{background:var(--sun);box-shadow:0 40px 80px -30px rgba(6,14,80,.6)}
-.tiles input:checked+span::after{background:var(--sun)}.seg input:checked+span{background:var(--navy);color:#fff}
-legend small,.hint,.send .n{color:#4A3A00}.route input::placeholder{color:#66592F}.route input:focus,form.card input:focus,form.card textarea:focus{border-color:var(--navy)}
-.app .o input:focus-visible+span{outline-color:var(--blue)}.bub{background:#fff}
-.cost{background:var(--sun)}.cost p{color:#4A3A00}.cost.a{background:var(--orange);color:var(--ink)}.cost.a p{color:#3A1500}.a dl div{border-color:#C94E00}
-.chat{background:#C9F2D6}.chat header{border-color:#8FD3A5}.chat header small{color:#2C5A3B}.chat header i{background:var(--navy);color:#fff}.chat p{background:#fff}.chat p.me{background:#0F7A3D;color:#fff}
-.say blockquote{color:var(--sun)}
-details{background:var(--blue2)}details p{color:#E3E9FF}summary::before,summary::after{background:var(--sun)}
-.end .in{background:var(--orange);color:var(--ink)}.end p{color:#2B1000}.end .go{background:var(--navy);color:#fff}.end .btn.alt{background:var(--sun);color:var(--ink)}form.card{background:var(--sun)}
-footer,footer b{color:#E3E9FF}footer b{color:#fff}
-.bar .btn{background:var(--sun)}
+nav>div{background:rgba(255,207,151,.95);color:var(--ink);box-shadow:0 10px 30px rgba(0,0,0,.3)}nav b small{color:var(--soft)}nav .tel{background:var(--brown)}
+.sky{position:relative;isolation:isolate}.sky>svg{position:absolute;z-index:-1;left:0;right:0;top:120px;width:100%;height:430px}
+.top{padding:44px 0 0}.top .w{grid-template-columns:1.25fr 1fr;align-items:center;gap:20px}.top p{text-wrap:pretty;color:#FFE3C4;padding:20px 0 0;max-width:38ch}.top img{width:min(430px,100%);height:auto;display:block;margin:0 0 -34px auto;position:relative;z-index:2}
+.fine,.after li p,.say p,.end p{color:#FFE3C4}.after h3{color:var(--tan)}
+.app{background:var(--tan);box-shadow:0 0 0 8px var(--orange),0 50px 90px -30px rgba(0,0,0,.7)}
+.tiles input:checked+span,.seg input:checked+span{background:var(--brown);color:#fff}
+legend small,.hint,.send .n{color:var(--soft)}.route input::placeholder{color:#7A5636}.route input:focus,form.card input:focus,form.card textarea:focus{border-color:var(--brown)}
+.app .o input:focus-visible+span{outline-color:var(--navy)}.bub{background:#fff}.bub small{color:var(--brown)}.btn.wa{background:var(--navy)}.btn.wa svg{color:#3DDC74}
+.cost{background:var(--brown);color:#fff}.cost p{color:#FFDDBB}.cost dl div{border-color:#B8682F}.cost.a{background:var(--orange);color:var(--ink)}.cost.a p{color:#3A1500}.a dl div{border-color:#C94E00}
+.chat{background:#E9E8EE}.chat header{border-color:#C9C8D2}.chat header small{color:#4C4B57}.chat header i{background:var(--brown);color:#fff}.chat p{background:#fff}.chat p.me{background:var(--orange);color:var(--ink)}.chat p b{color:var(--brown)}
+.say blockquote{color:var(--tan)}
+details{background:var(--navy2)}details p{color:#FFE3C4}summary::before,summary::after{background:var(--orange)}
+.end .in{background:var(--navy2);color:#fff}.end img{width:300px}.end .go{background:var(--orange);color:var(--ink)}.end .btn.alt{background:var(--brown);color:#fff}form.card{background:var(--tan)}form.card .btn{background:var(--navy)}
+footer{color:#FFE3C4}footer b{color:#fff}
+.bar{background:var(--brown)}.bar div{color:#FFDDBB}.bar .btn{background:var(--orange)}
+@media(max-width:900px){.top{padding:26px 0 0}.top .w{display:block;position:relative;padding:0 20px}.top p{padding:12px 0 26px;max-width:none;margin-right:150px;font-size:1.02rem}.top img{position:absolute;right:8px;bottom:-14px;width:158px;margin:0}.app{box-shadow:0 0 0 5px var(--orange),0 40px 70px -30px rgba(0,0,0,.7)}.end img{width:220px}}
+@media(max-width:350px){.top p{margin-right:120px}.top img{width:128px}}
 </style>
 </head>
 <body>
@@ -176,7 +179,7 @@ footer,footer b{color:#E3E9FF}footer b{color:#fff}
 <symbol id="i-box" viewBox="0 0 48 48"><g fill="#fff" stroke="#0A1428" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"><path d="M7 14h34v26H7z"/><path d="M7 14l5-7h24l5 7M20 14v9h8v-9"/></g></symbol></defs></svg>
 <nav><div><img src="/assets/heavy-item-helper-bear.webp" alt="" width="559" height="491"><b>GTA Heavy Item Helper<small>by GTA Junk and Property Cleanout</small></b><a class="btn tel" href="tel:+14166595401">Call</a></div></nav>
 <main>
-<div class="sky"><svg viewBox="0 0 1440 430" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs><linearGradient id="sg" x1="0" y1="0" x2="0" y2="1"><stop offset=".55" stop-color="#1A36D2"/><stop offset="1" stop-color="#1A36D2" stop-opacity="0"/></linearGradient></defs><circle cx="1378" cy="74" r="56" fill="#FFC525"/><path fill="url(#sg)" d="M0 430V290h70v-60h90v90h60V190h80v60h50v-90h84v130h50v-60h76v-90h66v150h60v-50h70v60h50V130h20l6-70 4-56h4l4 56 6 70h20v130h40v-70h90v50h60V160h84v100h50v-50h80v-70h70v120h70v-50h66v220z"/><path fill="#1A36D2" d="M776 96h52l-8 26h-36z"/></svg><header class="top"><div class="w"><h1>Heavy couch?<br>No extra hands?</h1><p>We send two movers to your door across Toronto and the GTA. Pick what needs to move and see your price now.</p></div></header>
+<div class="sky"><svg viewBox="0 0 1440 430" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs><linearGradient id="sg" x1="0" y1="0" x2="0" y2="1"><stop offset=".55" stop-color="#21407F"/><stop offset="1" stop-color="#21407F" stop-opacity="0"/></linearGradient></defs><g fill="#FF6A0A"><path d="M60 40q5 27 32 32-27 5-32 32-5-27-32-32 27-5 32-32z"/><path fill="#fff" d="M1375 0q4 20 24 24-20 4-24 24-4-20-24-24 20-4 24-24z"/></g><path fill="url(#sg)" d="M0 430V290h70v-60h90v90h60V190h80v60h50v-90h84v130h50v-60h76v-90h66v150h60v-50h70v60h50V130h20l6-70 4-56h4l4 56 6 70h20v130h40v-70h90v50h60V160h84v100h50v-50h80v-70h70v120h70v-50h66v220z"/><path fill="#21407F" d="M776 96h52l-8 26h-36z"/></svg><header class="top"><div class="w"><div><h1>Heavy couch?<br>No extra hands?</h1><p>We send two movers to your door across Toronto and the GTA. Pick what needs to move and see your price now.</p></div><img src="/assets/heavy-item-helper-bear.webp" alt="Bear in an orange cap carrying a couch" width="559" height="491" fetchpriority="high"></div></header>
 <div class="w"><div class="app" id="price">
   <div class="live"><div class="tag" aria-live="polite"><div><span id="lab">Your price starts at</span><div class="big" id="amt">$99<small>+ HST</small></div></div></div>
     <svg id="sc" viewBox="0 0 640 272" role="img" aria-label="Two bears in work caps moving your item"><g id="bg"></g><g id="mv"></g></svg></div>
@@ -230,10 +233,10 @@ footer,footer b{color:#E3E9FF}footer b{color:#fff}
   // The little scene: two bears carry the chosen items through the house, or drive them to the next address.
   var raf;
   function scene(items,away,s){
-    var fl=+s||0,lift=s==='lift',G=256,H=lift?74:fl*25,N='#0A1428',L='#FFC525',D='#2447F9',b='',m='',n=items.length,w=away?[84,60,43][n-1]:[122,88,60][n-1],W=w*items.length;
+    var fl=+s||0,lift=s==='lift',G=256,H=lift?74:fl*25,N='#0A1428',L='#FFCF97',D='#8C4214',b='',m='',n=items.length,w=away?[84,60,43][n-1]:[122,88,60][n-1],W=w*items.length;
     function use(x,y){return items.map(function(k,j){return '<use href="#i-'+k+'" x="'+(x+j*w)+'" y="'+y+'" width="'+w+'" height="'+w+'"/>'}).join('')}
     function house(x,r,c){return '<path d="M'+x+' '+G+'V'+c+'L'+(x+r)/2+' '+(c-(r-x)*.14)+'L'+r+' '+c+'V'+G+'Z" fill="'+L+'" stroke="'+L+'" stroke-width="16" stroke-linejoin="round"/>'}
-    function win(x,y){return '<rect x="'+x+'" y="'+y+'" width="34" height="34" rx="5" fill="#FFE79A"/>'}
+    function win(x,y){return '<rect x="'+x+'" y="'+y+'" width="34" height="34" rx="5" fill="#FFF0DC"/>'}
     function stairs(x,wd,h){var c=fl*4,o='M'+x+' '+G,j;for(j=1;j<=c;j++)o+='V'+(G-h*j/c)+'H'+(x+wd*j/c);return '<path d="'+o+'V'+G+'Z" fill="'+D+'"/>'}
     if(away){
       b=house(34,176,150)+win(62,164)+win(114,164)+house(476,606,150)+win(504,164)+win(552,164);
@@ -242,7 +245,7 @@ footer,footer b{color:#E3E9FF}footer b{color:#fff}
     }else{
       b=house(70,570,84)+win(100,116)+win(506,104);
       if(fl)b+=stairs(215,95,H)+'<path d="M309 '+(G-H)+'H578V'+G+'H309z" fill="'+D+'"/>';
-      if(lift)b+='<path d="M399 '+(G-H)+'H578V'+G+'H399z" fill="'+D+'"/><rect x="236" y="60" width="164" height="196" rx="8" fill="#FFE79A"/>';
+      if(lift)b+='<path d="M399 '+(G-H)+'H578V'+G+'H399z" fill="'+D+'"/><rect x="236" y="60" width="164" height="196" rx="8" fill="#FFF0DC"/>';
       var bear='<g class="lg" stroke="'+N+'" stroke-width="7" stroke-linecap="round"><path d="M-5-18V-3"/><path d="M5-18V-3"/></g><rect x="-12" y="-46" width="24" height="32" rx="9" fill="'+N+'"/><path d="M-5-46v30M5-46v30" stroke="'+'#FF6A0A'+'" stroke-width="3"/><circle cx="-9" cy="-66" r="5" fill="#8C4515"/><circle cx="9" cy="-66" r="5" fill="#8C4515"/><circle cy="-58" r="12.5" fill="#8C4515"/><ellipse cx="4" cy="-54" rx="6" ry="5" fill="#EDBB7E"/><circle cx="8" cy="-56" r="2.2" fill="'+N+'"/><path d="M-12-61a12 11 0 0 1 24 0h7v3h-31z" fill="#fff"/>';
       bear='<g transform="scale(1.6)">'+bear+'</g>'; m='<g class="b1">'+bear+'</g><g class="b2">'+bear+'</g><g class="it"><g>'+use(-W/2,-w-12)+'</g></g>';
     }
