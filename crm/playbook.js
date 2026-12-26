@@ -21,7 +21,7 @@
   const nm1 = (l) => who(l) + (shortJob(l) ? ` (${lower(shortJob(l))})` : '');
 
   'use strict';
-  const BIZ = 'GTA Junk and Property Cleanout';
+  const JUNK = 'GTA Junk and Property Cleanout';
 
   const STEPS = [
     // [key, stage, label]
@@ -65,8 +65,18 @@
     return { c, quote: q, invoice: inv };
   }
 
+  // Which company is this job: 'move' = GTA Heavy Item Helper, '' = GTA Junk. The newest quote or invoice wins, then the page they came from, then the words.
+  const moveWords = (l) => { const t = `${l.job || ''} ${l.what || ''}`; return /\b(move|moved|moving)\b/i.test(t) && !/remov|clean|junk|haul|dispos|dump|tak(e|en|ing) away|get rid|mov(e|ing)[ -]?(out|in)\b/i.test(t); };
+  function docKind(l, docs) {
+    const last = (docs || []).filter((d) => d.leadId === l.id && !['Void', 'Declined'].includes(d.status) && d.kind !== undefined).sort((a, b) => String(b.created).localeCompare(String(a.created)))[0];
+    if (last) return last.kind;
+    if ((l.biz || 'gtj') !== 'gtj') return '';
+    return moveWords(l) || (l.source === 'Heavy Item Helper page' && !l.job) ? 'move' : '';
+  }
+
   /** Professional message templates. ctx: { me, settings, today } */
   function message(kind, l, st, ctx) {
+    const mv = docKind(l, [st.quote, st.invoice].filter(Boolean)) === 'move', BIZ = mv ? 'GTA Heavy Item Helper (by GTA Junk)' : JUNK;
     const s = ctx.settings || {}, me = ctx.me || 'the team', n = first(l.name);
     const q = st.quote, inv = st.invoice;
     const sign = `\n– ${me}, ${BIZ}`;
@@ -75,7 +85,7 @@
     const T = {
       reply: `Hi ${n}, thanks for reaching out to ${BIZ}${l.job ? ' about ' + String(l.job).toLowerCase() : ''}. To give you a fixed price fast, could you text a few photos or a short video of everything that's going and where it is? If it's a bigger job, we're happy to come by for a free walkthrough.${sign}`,
       photos: `Hi ${n}, just following up from ${BIZ}. When you have a minute, send a few photos or a quick video and your address, and we'll have a fixed written price back to you the same day. Or pick a time and we'll come take a look.${sign}`,
-      quote: q ? `Hi ${n}, thank you for walking us through the job. Your fixed price is ${money(q.total)}${q.tax ? ' including HST' : ' plus HST'}, all-in: labour, loading, haul-away and disposal. You can review and accept it here: ${q.url || ''}${sign}` : '',
+      quote: q && q.kind === 'move' ? `Hi ${n}, here is your agreement for the move: ${money(q.total)}${q.tax ? ' including HST' : ' plus HST'} for the items listed. You can review and sign it here: ${q.url || ''}${sign}` : q ? `Hi ${n}, thank you for walking us through the job. Your fixed price is ${money(q.total)}${q.tax ? ' including HST' : ' plus HST'}, all-in: labour, loading, haul-away and disposal. You can review and accept it here: ${q.url || ''}${sign}` : '',
       followup1: `Hi ${n}, just checking you received your quote from ${BIZ}${q ? ' (' + money(q.total) + ')' : ''}. Happy to answer any questions or adjust the scope. ${q && q.url ? 'You can accept it here: ' + q.url : ''}${sign}`,
       followup2: `Hi ${n}, our schedule for the next couple of weeks is filling up. If you'd like to lock in a date for your job, just reply here or accept the quote${q && q.url ? ': ' + q.url : ''} and we'll get you booked.${sign}`,
       followup3: `Hi ${n}, last check-in from ${BIZ} about your quote. If the timing isn't right or plans changed, no problem at all, just let us know. We're here whenever you need us.${sign}`,
@@ -85,7 +95,7 @@
       onway: `Hi ${n}, the ${BIZ} crew is on the way and should arrive in about 30 minutes.${sign}`,
       invoice: inv ? `Hi ${n}, thank you for having us! Your invoice for ${money(inv.balance)} is here: ${inv.url || ''}. ${pay}${sign}` : '',
       payReminder: inv ? `Hi ${n}, a friendly reminder that invoice ${inv.id} for ${money(inv.balance)} is still open. You can view it here: ${inv.url || ''}. ${pay} Thank you!${sign}` : '',
-      review: `Hi ${n}, thank you again for choosing ${BIZ}. If you were happy with the job, a quick Google review helps our small local team a lot${l.town ? ', and it helps your neighbours in ' + l.town + ' find us' : ''}. A line about what we cleared out makes it even more useful: ${s.reviewUrl || ''}${sign}`,
+      review: mv ? `Hi ${n}, thank you again for choosing ${BIZ}. If you were happy with the move, a quick Google review helps our small local team a lot. A line about what we moved makes it even more useful: ${s.reviewUrl || ''}${sign}` : `Hi ${n}, thank you again for choosing ${BIZ}. If you were happy with the job, a quick Google review helps our small local team a lot${l.town ? ', and it helps your neighbours in ' + l.town + ' find us' : ''}. A line about what we cleared out makes it even more useful: ${s.reviewUrl || ''}${sign}`,
       thanks: `Hi ${n}, hope you're enjoying the extra space! If a friend, neighbour or family member ever needs a cleanout, we'd be grateful for the referral, and we'll look after them the same way.${sign}`,
       nurture30: `Hi ${n}, ${me} from ${BIZ} here. Just checking in a month after your job. If anything else needs to go (garage, shed, yard waste), we're one text away. Reply STOP to opt out.`,
       nurture180: `Hi ${n}, it's ${BIZ}. Spring/fall cleanouts are a great time to clear the garage, basement or yard. If you need a hand, just reply and we'll get you a quick price. Reply STOP to opt out.`
@@ -180,5 +190,5 @@
   /** Which check a text with this purpose completes. */
   const PURPOSE_CHECK = { reply: 'replied', photos: 'photosAsked', quote: 'quoteSent', followup1: 'followup1', followup2: 'followup2', followup3: 'followup3', deposit: 'depositAsked', booking: 'bookingSent', reminder: 'reminderSent', onway: 'onWaySent', invoice: 'invoiceSent', review: 'reviewAsked', thanks: 'thanksSent', nurture30: 'nurture30', nurture180: 'nurture180' };
 
-  return { who, title, blankName, shortJob, shortTown, STEPS, stateOf, message, tasks, PURPOSE_CHECK, addDays };
+  return { who, title, blankName, shortJob, shortTown, STEPS, stateOf, docKind, message, tasks, PURPOSE_CHECK, addDays };
 });

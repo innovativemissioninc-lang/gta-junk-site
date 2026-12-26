@@ -18,6 +18,7 @@ const DEFAULT_SETTINGS = {
   quoteValidDays: 30,
   paymentInstructions: 'Interac e-Transfer to info@gtajunkandpropertycleanout.ca (auto-deposit), or cash/cheque on completion.',
   quoteTerms: "Price: The price is fixed for the scope described above. Hidden, extra or different items are priced and agreed with you in writing before we remove them. Where a line is priced by the tonne or by the hour, the final amount follows the scale tickets or hours worked and will not be more than 10% over that line unless you agree in writing.\nDeposit: The deposit shown above holds your date and comes off your final bill. We use it to reserve the crew, bins and equipment for your job.\nCancelling: Your rights under the Consumer Protection Act, 2002 come first and nothing here takes them away. After any cancellation period the law gives you, if you cancel we keep only the reasonable costs we have already paid or cannot avoid for your job, such as booked bins, equipment and disposal, and refund the rest.\nYour items: You confirm you own the items, or have the owner's written permission to have them removed. Tell us before we start about anything that must stay. Removed items cannot be brought back.\nHazardous items: Sharps, propane, chemicals, fuel, asbestos, mould and biohazards are not included unless listed above. If we find any, we stop work in that area and talk to you before going further.\nPayment: The balance is due on completion, after you walk the site with us.",
+  moveTerms: "Price: The price covers only the items, places and stairs listed above, and it is based on what you told us. Prices are before HST.\nExtras: Each extra item is $40 in the same home, or $50 to another address, up to 3 items in total. Stairs that are not listed are one charge for the whole job: $40 for one flight, $65 for two or $90 for three. A longer drive within the GTA that is not listed is $50 for the trip. HST is added.\nIf something is different: For 4 or more items, an item over about 250 lb, or anything else that is not what you told us, we give you a new price first. We always tell you the new total and get your yes in writing (a text is fine) before we do anything extra. If you say no to an extra, we move only what is listed.\nDeposit: The deposit shown above secures your spot and comes off your final bill.\nCancelling: Your rights under the Consumer Protection Act, 2002 come first and nothing here takes them away. After any cancellation period the law gives you, if you cancel we keep only the reasonable costs we have already paid or cannot avoid for your job, and refund the rest.\nYour items: You confirm you own the items, or have the owner's permission to have them moved. Tell us before we start about anything fragile, loose or already damaged.\nPayment: The balance is due on completion, after you check that the items are where you want them.", // GTA Heavy Item Helper: moving an item, not taking it away
   invoiceTerms: 'Due on receipt. Thank you for choosing GTA Junk and Property Cleanout.',
   reviewUrl: 'https://g.page/r/CWUHyrYovKM_EAI/review',
   smsFrom: '+13655365494',
@@ -76,6 +77,7 @@ async function saveDoc(store, input, by, settings) {
   const before = JSON.stringify([doc.items, doc.subtotal, doc.discount || 0, doc.notes || '', doc.depositPct]);
   for (const f of ['items', 'discount', 'paid']) if (f in input) doc[f] = input[f];
   if (doc.type === 'quote') doc.depositPct = 'depositPct' in input && String(input.depositPct).trim() !== '' ? Math.min(100, Math.max(0, num(input.depositPct))) : doc.depositPct == null ? num(settings.depositPct) : doc.depositPct;
+  if ('kind' in input && !doc.acceptedAt) doc.kind = input.kind === 'move' ? 'move' : '';
   if ('status' in input && ['Draft', 'Sent', 'Accepted', 'Declined', 'Paid', 'Void'].includes(input.status)) doc.status = input.status;
   if (doc.type === 'quote' && !doc.validUntil) doc.validUntil = new Date(Date.now() + settings.quoteValidDays * 864e5).toISOString().slice(0, 10);
   Object.assign(doc, computeTotals(doc, settings));
@@ -94,14 +96,16 @@ function docUrl(doc, origin) {
   return `${origin || 'https://gtajunkandpropertycleanout.ca'}/crm/doc/?id=${encodeURIComponent(doc.id)}&t=${doc.token}`;
 }
 
+const termsFor = (doc, settings) => (doc.kind === 'move' ? settings.moveTerms : settings.quoteTerms);
+
 /** What the customer may see (no internal fields). */
 function publicDoc(doc, settings) {
-  const pick = ['id', 'type', 'status', 'created', 'validUntil', 'customerName', 'customerAddress', 'notes', 'jobDate', 'items', 'subtotal', 'discount', 'taxRate', 'tax', 'total', 'paid', 'balance', 'deposit', 'acceptedAt', 'acceptedName', 'createdBy'];
+  const pick = ['id', 'type', 'status', 'created', 'validUntil', 'customerName', 'customerAddress', 'notes', 'jobDate', 'items', 'subtotal', 'discount', 'taxRate', 'tax', 'total', 'paid', 'balance', 'deposit', 'acceptedAt', 'acceptedName', 'createdBy', 'kind'];
   const out = Object.fromEntries(pick.filter((k) => k in doc).map((k) => [k, doc[k]]));
   out.business = {
     name: settings.businessName, phone: settings.phone, email: settings.email, website: settings.website, address: settings.address,
     hstNumber: settings.hstNumber, depositPct: doc.depositPct == null ? settings.depositPct : doc.depositPct,
-    terms: doc.agreement ? doc.agreement.terms : doc.type === 'quote' ? settings.quoteTerms : settings.invoiceTerms, // accepted quotes keep the terms that were accepted
+    terms: doc.agreement ? doc.agreement.terms : doc.type === 'quote' ? termsFor(doc, settings) : doc.kind === 'move' ? String(settings.invoiceTerms).replace('GTA Junk and Property Cleanout', 'GTA Heavy Item Helper') : settings.invoiceTerms, // accepted quotes keep the terms that were accepted
     payment: settings.paymentInstructions
   };
   if (doc.type === 'quote') out.rights = CPA_RIGHTS;
@@ -123,4 +127,4 @@ async function sendSms(to, body, from) {
   return { ok: false, error: `Text failed: ${err.message || res.status}` };
 }
 
-module.exports = { CPA_RIGHTS, DEFAULT_SETTINGS, getSettings, computeTotals, saveDoc, docUrl, publicDoc, sendSms, num };
+module.exports = { termsFor, CPA_RIGHTS, DEFAULT_SETTINGS, getSettings, computeTotals, saveDoc, docUrl, publicDoc, sendSms, num };

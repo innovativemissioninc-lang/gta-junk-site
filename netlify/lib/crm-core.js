@@ -99,10 +99,10 @@ exports.handle = async (event, store) => {
         if (d.type !== 'quote') return json(400, { error: 'Not a quote' });
         if (d.status !== 'Accepted') {
           if (clean(body.name, 80).length < 2) return json(400, { error: 'Please type your name to accept.' });
-          if (body.owns !== true) return json(400, { error: 'Please confirm the items are yours or you have permission to remove them.' });
+          if (body.owns !== true) return json(400, { error: 'Please confirm the items are yours or you have the owner\'s permission.' });
           d.status = 'Accepted'; d.acceptedAt = new Date().toISOString(); d.acceptedName = clean(body.name, 80);
           // What was agreed, kept as it was: later changes to the terms never touch it.
-          d.agreement = { at: d.acceptedAt, name: d.acceptedName, place: clean(body.place, 120), owns: true, startEarly: body.startEarly === true, terms: settings.quoteTerms, total: d.total, deposit: d.deposit, depositPct: d.depositPct == null ? settings.depositPct : d.depositPct, supplier: d.createdBy || '' };
+          d.agreement = { at: d.acceptedAt, name: d.acceptedName, place: clean(body.place, 120), owns: true, startEarly: body.startEarly === true, terms: docs.termsFor(d, settings), total: d.total, deposit: d.deposit, depositPct: d.depositPct == null ? settings.depositPct : d.depositPct, supplier: d.createdBy || '' };
           await store.setJSON(`doc/${d.id}`, d);
           const l = d.leadId && await store.get(`lead/${d.leadId}`, { type: 'json' });
           if (l) { l.notes = [{ at: d.acceptedAt, by: 'Customer', text: `Accepted quote ${d.id} online${d.acceptedName ? ' (' + d.acceptedName + ')' : ''}. ${d.agreement.startEarly ? 'Asked us to start within 10 days.' : 'Did NOT ask to start early: can cancel for a full refund for 10 days.'} Book the job and collect the deposit.` }, ...(l.notes || [])]; l.unread = true; l.followUp = d.acceptedAt.slice(0, 10); l.updated = d.acceptedAt; await store.setJSON(`lead/${l.id}`, l); }
@@ -272,6 +272,8 @@ exports.handle = async (event, store) => {
       if (input.leadId && !input.id) {
         const l = await store.get(`lead/${input.leadId}`, { type: 'json' });
         if (l) Object.assign(input, { customerName: l.name, customerPhone: l.phone, customerEmail: l.email, customerAddress: [l.address, l.town].filter(Boolean).join(', '), jobDate: input.jobDate || l.jobDate });
+        // Heavy item moves get the bear logo and moving terms by themselves; everything else is GTA Junk.
+        if (l && !('kind' in input)) input.kind = playbook.docKind(l, await listRecords(store, 'doc/'));
       }
       const d = await docs.saveDoc(store, input, me.name);
       return json(200, { doc: { ...d, url: docs.docUrl(d) } });

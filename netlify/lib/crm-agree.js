@@ -28,9 +28,9 @@ async function prepare(store, settings, lead, ai, published) {
     const job = clean(ai.job || lead.job || 'Move a heavy item', 200);
     if (old && String(old.subtotal) === price && old.items[0] && old.items[0].desc === job) return null;
     const d = await docs.saveDoc(store, {
-      ...(old ? { id: old.id } : { type: 'quote' }), leadId: lead.id, customerName: lead.name || '', customerPhone: lead.phone || '', customerEmail: lead.email || '',
+      ...(old ? { id: old.id } : { type: 'quote' }), kind: 'move', leadId: lead.id, customerName: lead.name || '', customerPhone: lead.phone || '', customerEmail: lead.email || '',
       customerAddress: [lead.address, lead.town].filter(Boolean).join(', '), items: [{ desc: job, qty: 1, price: Number(price) }],
-      notes: 'Two movers lift, move and set down the items listed above.\nThe price is for those items only. Extra items, more stairs or a longer drive are priced and agreed with you in writing first.'
+      notes: 'Two movers lift, move and set down the items listed above.\nThe price is for those items only. Each extra item is $40 in the same home or $50 to another address, plus HST, and we get your yes first.'
     }, '', settings);
     d.auto = true; await store.setJSON(`doc/${d.id}`, d);
     lead.quote = price;

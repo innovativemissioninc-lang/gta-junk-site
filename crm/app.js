@@ -847,6 +847,7 @@
 
   // ---------- quotes & invoices ----------
   function docsFor(l) { return S.docs.filter((d) => d.leadId === l.id); }
+  const docBiz = (d) => d.kind === 'move' ? 'GTA Heavy Item Helper (by GTA Junk)' : BIZ;
   function viewDoc(id) {
     const qs = new URLSearchParams((location.hash.split('?')[1] || ''));
     const isNew = id && id.startsWith('new');
@@ -868,6 +869,7 @@
       <div class="card"><div class="title">${esc(l.name || d.customerName || '')}</div><div class="muted small">${esc([l.phone, l.address, l.town].filter(Boolean).join(' · '))}</div>${isNew ? '' : `<div class="small" style="margin-top:6px"><span class="pill">${esc(d.status)}</span> ${d.viewedAt ? '· viewed by customer' : ''} ${d.acceptedAt ? '· accepted ' + fmtDay(d.acceptedAt.slice(0, 10)) : ''}</div>`}</div>
       ${d.auto && d.status === 'Draft' ? '<div class="card"><b>They said yes. This is ready for you.</b><div class="small">Check the price, add the job day, save, then send it.</div></div>' : ''}
       ${d.type === 'quote' ? `<label class="f">Job day (goes on the agreement)</label><input class="in" type="date" id="dday" value="${esc(d.jobDate || '')}">` : ''}
+      ${true ? `<label class="f">What kind of job? (sets the logo and the terms)</label><select class="in" id="dkind"><option value="">Taking things away or a cleanout</option><option value="move" ${(isNew ? l0 && PB.docKind(l0, S.docs) : d.kind) === 'move' ? 'selected' : ''}>Moving a heavy item</option></select>` : ''}
       <label class="f">Line items (before HST)</label><div id="rows">${d.items.map(rowHtml).join('')}</div>
       <button class="linkbtn" id="addrow">+ Add line</button>
       <div class="two"><div><label class="f">Discount ($)</label><input class="in" id="disc" inputmode="decimal" value="${esc(d.discount || '')}"></div>${d.type === 'invoice' ? `<div><label class="f">Already paid / deposit ($)</label><input class="in" id="paid" inputmode="decimal" value="${esc(d.paid || '')}"></div>` : `<div><label class="f">Deposit %</label><input class="in" id="dpct" inputmode="decimal" value="${esc(d.depositPct == null ? S.settings.depositPct || 30 : d.depositPct)}"></div>`}</div>
@@ -879,7 +881,7 @@
         <button class="btn dark" id="dtext">💬 Text link to customer</button>
         <a class="btn ghost" href="${esc(d.url)}" target="_blank" rel="noopener">👁 Open</a>
         <button class="btn ghost" id="dcopy">🔗 Copy link</button>
-        ${l.email ? `<a class="btn ghost" href="mailto:${esc(l.email)}?subject=${encodeURIComponent((d.type === 'quote' ? 'Your quote ' : 'Invoice ') + d.id + ' – ' + BIZ)}&body=${encodeURIComponent('Hi ' + first(l.name) + ',\n\n' + (d.type === 'quote' ? 'Here is your written quote' : 'Thank you for choosing us. Here is your invoice') + ': ' + d.url + '\n\n' + S.me.name + '\n' + BIZ + '\n(416) 659-5401')}">✉️ Email</a>` : ''}
+        ${l.email ? `<a class="btn ghost" href="mailto:${esc(l.email)}?subject=${encodeURIComponent((d.type === 'quote' ? 'Your quote ' : 'Invoice ') + d.id + ' – ' + docBiz(d))}&body=${encodeURIComponent('Hi ' + first(l.name) + ',\n\n' + (d.type === 'quote' ? 'Here is your written quote' : 'Thank you for choosing us. Here is your invoice') + ': ' + d.url + '\n\n' + S.me.name + '\n' + docBiz(d) + '\n(416) 659-5401')}">✉️ Email</a>` : ''}
         ${d.type === 'invoice' && d.status !== 'Paid' ? '<button class="btn ghost" id="dpaid">💵 Mark paid in full</button>' : ''}
         ${d.type === 'quote' && l.id ? `<button class="btn ghost" data-go="#/doc/new?lead=${l.id}&type=invoice">🧾 Make invoice from this</button>` : ''}
         <button class="btn ghost" id="dvoid">Void</button></div>`}
@@ -899,7 +901,7 @@
     const save = async (extra = {}) => {
       const items = readItems().filter((it) => it.desc || n(it.price)).map((it) => ({ desc: it.desc, qty: n(it.qty) || 1, price: n(it.price) }));
       if (!items.length) { toast('Add at least one line with a price'); return null; }
-      const r = await api('saveDoc', { doc: { id: isNew ? undefined : d.id, type: d.type, leadId: d.leadId, items, discount: n(document.getElementById('disc').value), paid: d.type === 'invoice' ? n((document.getElementById('paid') || {}).value) : 0, notes: document.getElementById('dnotes').value, ...(d.type === 'quote' ? { depositPct: document.getElementById('dpct').value, jobDate: document.getElementById('dday').value } : {}), ...extra } });
+      const r = await api('saveDoc', { doc: { id: isNew ? undefined : d.id, type: d.type, leadId: d.leadId, items, discount: n(document.getElementById('disc').value), paid: d.type === 'invoice' ? n((document.getElementById('paid') || {}).value) : 0, notes: document.getElementById('dnotes').value, ...(d.type === 'quote' ? { depositPct: document.getElementById('dpct').value, jobDate: document.getElementById('dday').value } : {}), kind: document.getElementById('dkind').value, ...extra } });
       upsert(S.docs, r.doc);
       if (l.id) {
         const patch = d.type === 'quote' ? { quote: String(r.doc.subtotal - (r.doc.discount || 0)), ...(['New', 'Contacted'].includes(l.status) ? { status: 'Quoted', followUp: l.followUp || addDays(today(), 2) } : {}) } : { price: String(r.doc.subtotal - (r.doc.discount || 0)), ...(l.status !== 'Done' ? { status: 'Done' } : {}) };
@@ -910,7 +912,7 @@
     document.getElementById('dsave').onclick = async (e) => { e.target.disabled = true; try { const doc = await save(); if (doc) { toast('Saved ✓'); go('#/doc/' + doc.id, isNew); } } catch (err) { toast(err.message); } e.target.disabled = false; };
     if (isNew) return;
     document.getElementById('dtext').onclick = () => d.auto && d.status === 'Draft' && !d.jobDate ? toast('Add the job day and save first') : confirmSend({ to: l.phone || d.customerPhone, who: l.name || d.customerName, leadId: l.id, purpose: d.type,
-      body: d.type === 'quote' ? `Hi ${first(l.name)}, here's your written quote from ${BIZ}: ${money(d.total)}${d.tax ? ' including HST' : ''}. You can review and accept it here: ${d.url}${d.deposit ? ` A ${d.depositPct}% deposit ($${(+d.deposit).toFixed(2)}) secures your spot.` : ''}` : `Hi ${first(l.name)}, thank you for choosing ${BIZ}! Here's your invoice for ${money(d.balance)}: ${d.url}` }, () => load(true).then(() => viewDoc(d.id)).catch(() => {}));
+      body: d.type === 'quote' ? `Hi ${first(l.name)}, here's your written quote from ${docBiz(d)}: ${money(d.total)}${d.tax ? ' including HST' : ''}. You can review and accept it here: ${d.url}${d.deposit ? ` A ${d.depositPct}% deposit ($${(+d.deposit).toFixed(2)}) secures your spot.` : ''}` : `Hi ${first(l.name)}, thank you for choosing ${docBiz(d)}! Here's your invoice for ${money(d.balance)}: ${d.url}` }, () => load(true).then(() => viewDoc(d.id)).catch(() => {}));
     document.getElementById('dcopy').onclick = () => { navigator.clipboard.writeText(d.url).then(() => toast('Link copied')).catch(() => toast(d.url)); };
     const dp = document.getElementById('dpaid'); if (dp) dp.onclick = async () => { if (!confirm(`Mark ${d.id} paid in full (${money(d.total)})?`)) return; const doc = await save({ paid: d.total, status: 'Paid' }); if (doc) { toast('Marked paid'); viewDoc(doc.id); } };
     document.getElementById('dvoid').onclick = async () => { if (!confirm('Void this ' + d.type + '? The customer link will stop working.')) return; const doc = await save({ status: 'Void' }); if (doc) { toast('Voided'); viewDoc(doc.id); } };
@@ -1429,7 +1431,8 @@
         <div class="two"><div><label class="f">HST %</label><input class="in" name="hstRate" inputmode="decimal" value="${esc(S.settings.hstRate)}"></div><div><label class="f">Deposit %</label><input class="in" name="depositPct" inputmode="decimal" value="${esc(S.settings.depositPct)}"></div></div>
         <label class="f">Quote valid for (days)</label><input class="in" name="quoteValidDays" inputmode="numeric" value="${esc(S.settings.quoteValidDays)}">
         <label class="f">How customers pay (shown on invoices)</label><textarea class="in" name="paymentInstructions">${esc(S.settings.paymentInstructions || '')}</textarea>
-        <label class="f">Quote terms</label><textarea class="in" name="quoteTerms">${esc(S.settings.quoteTerms || '')}</textarea>
+        <label class="f">Quote terms (junk removal and cleanouts)</label><textarea class="in" name="quoteTerms">${esc(S.settings.quoteTerms || '')}</textarea>
+        <label class="f">Quote terms (moving a heavy item)</label><textarea class="in" name="moveTerms">${esc(S.settings.moveTerms || '')}</textarea>
         <label class="f">Invoice terms</label><textarea class="in" name="invoiceTerms">${esc(S.settings.invoiceTerms || '')}</textarea>
         <div class="two"><div><label class="f">Your cell (replies forwarded + morning brief)</label><input class="in" name="ownerMobile" type="tel" value="${esc(S.settings.ownerMobile || '')}"></div><div><label class="f">Morning to-do text</label><select class="in" name="dailyBrief"><option value="on" ${S.settings.dailyBrief === 'on' ? 'selected' : ''}>On (7:30 AM)</option><option value="off" ${S.settings.dailyBrief !== 'on' ? 'selected' : ''}>Off</option></select></div></div>
         <label class="f">CPS AI texting (answers CPS texts, texts new CPS form leads first)</label><select class="in" name="cpsAiText">${[['off', 'Off'], ['test', 'Test: answers only your own phone'], ['on', 'On: answers every customer']].map(([v, t]) => `<option value="${v}" ${(S.settings.cpsAiText || 'test') === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
