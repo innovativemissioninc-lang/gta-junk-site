@@ -67,8 +67,10 @@
   }
   function leadCard(l) {
     const meta = [l.job, l.town].filter(Boolean).join(' · ') || l.source || '';
-    const when = l.status === 'Booked' && l.jobDate ? '🚚 ' + fmtDay(l.jobDate) + (l.jobTime ? ' ' + l.jobTime : '') : l.followUp && isOpen(l) ? (l.followUp <= today() ? '<span class="overdue">⏰ ' + fmtDay(l.followUp) + '</span>' : '⏰ ' + fmtDay(l.followUp)) : ago(l.created);
-    return `<div class="card" data-go="#/lead/${l.id}"><div class="row">${l.unread ? '<span class="dot"></span>' : ''}<div class="grow"><div class="title">${l.biz === 'cps' ? '<span class="biz-cps">CPS</span> ' : ''}${esc(l.name)}</div><div class="muted small">${esc(meta)}</div></div><div style="text-align:right"><span class="pill s-${esc(l.status)}">${esc(l.status)}</span><div class="muted small" style="margin-top:4px">${when}</div></div></div></div>`;
+    const when = l.status === 'Booked' && l.jobDate ? fmtDay(l.jobDate) + (l.jobTime ? ', ' + clock(l.jobTime) : '')
+      : l.visitDate && l.visitDate >= today() && isOpen(l) ? 'Visit ' + fmtDay(l.visitDate)
+      : l.followUp && isOpen(l) ? (l.followUp <= today() ? '<span class="overdue">Follow up</span>' : 'Follow up ' + fmtDay(l.followUp)) : ago(l.created);
+    return `<div class="card lrow s-edge-${esc(l.status)}" data-go="#/lead/${l.id}"><div class="row"><div class="grow"><div class="title">${l.unread ? '<span class="dot" title="New message"></span> ' : ''}${esc(l.name)}${l.biz === 'cps' ? ' <span class="biz-cps">CPS</span>' : ''}</div><div class="muted small one">${esc(meta)}</div></div><div class="lside"><span class="pill s-${esc(l.status)}">${esc(l.status)}</span><div class="muted small">${when}</div></div></div></div>`;
   }
   function partnerCard(p) {
     const due = p.nextTouch && p.nextTouch <= today();
@@ -136,24 +138,34 @@
     `, { tab: 'today', fab: '#/lead/new' });
   }
 
+  // Leads list: one row of tabs, then short groups in the order they need you.
+  const LEAD_TABS = ['Open', 'Booked', 'Done', 'Lost', 'All'];
   function viewLeads() {
-    const filters = ['Open', 'New', 'Follow-up', 'Contacted', 'Quoted', 'Booked', 'Done', 'Lost', 'All'];
-    const q = S.q.toLowerCase();
-    let list = S.leads.filter((l) => {
-      if (S.biz && (l.biz === 'cps' ? 'cps' : 'gtj') !== S.biz) return false;
-      if (S.filter === 'Open' && !isOpen(l)) return false;
-      if (S.filter === 'Follow-up' && !(isOpen(l) && l.followUp && l.followUp <= today())) return false;
-      if (!['Open', 'All', 'Follow-up'].includes(S.filter) && l.status !== S.filter) return false;
-      if (q && ![l.name, l.phone, l.town, l.job, l.address, l.email, l.source].join(' ').toLowerCase().includes(q) && !digits(l.phone).includes(q.replace(/\D/g, '') || '§')) return false;
-      return true;
-    });
+    const t = today(), q = S.q.toLowerCase(), qd = S.q.replace(/\D/g, '');
+    const isDue = (l) => isOpen(l) && l.followUp && l.followUp <= t;
+    const inTab = (l, f) => f === 'All' || (f === 'Open' ? isOpen(l) && l.status !== 'Booked' : f === 'Follow-up' ? isDue(l) : l.status === f);
+    const mine = S.leads.filter((l) => !S.biz || (l.biz === 'cps' ? 'cps' : 'gtj') === S.biz);
+    // A search looks through every lead, whatever tab is open.
+    const list = q ? mine.filter((l) => [l.name, l.phone, l.town, l.job, l.address, l.email, l.source].join(' ').toLowerCase().includes(q) || (qd.length > 2 && digits(l.phone).includes(qd))) : mine.filter((l) => inTab(l, S.filter));
+    const byJob = (a, b) => ((a.jobDate || '9999') + (a.jobTime || '99')).localeCompare((b.jobDate || '9999') + (b.jobTime || '99'));
+    let groups;
+    if (q) groups = [['Results', list]];
+    else if (S.filter === 'Open') {
+      const left = new Set(list), take = (fn) => { const g = list.filter((l) => left.has(l) && fn(l)); g.forEach((l) => left.delete(l)); return g; };
+      groups = [['New', take((l) => l.status === 'New')], ['Your turn', take((l) => l.unread || isDue(l)), 'New message, or follow-up due'], ['Quote sent', take((l) => l.status === 'Quoted')], ['In touch', take(() => true)]];
+    } else if (S.filter === 'Booked') {
+      const b = [...list].sort(byJob);
+      groups = [['Date passed', b.filter((l) => l.jobDate && l.jobDate < t), 'Done? Open it and close it off'], ['Coming up', b.filter((l) => !l.jobDate || l.jobDate >= t)]];
+    } else groups = [['', list]];
+    const body = groups.filter((g) => g[1].length).map(([h, g, sub]) => `${h ? `<h2 class="gh">${h} <b>${g.length}</b>${sub ? `<small>${sub}</small>` : ''}</h2>` : ''}<div class="list rows">${g.map(leadCard).join('')}</div>`).join('');
+    const extra = LEAD_TABS.includes(S.filter) ? '' : `<button class="chip on" data-filter="Open">${esc(S.filter)} ✕</button>`;
     shell('Leads', `
-      <button class="btn full ghost" data-go="#/shot" data-newshot style="margin-bottom:8px">📸 Add lead from screenshot</button>
-      <input class="search" id="q" placeholder="Search name, phone, town, job" value="${esc(S.q)}">
-      <div class="chips">${[['', 'Both businesses'], ['gtj', 'GTA Junk'], ['cps', 'CPS']].map(([v, t]) => `<button class="chip ${(S.biz || '') === v ? 'on' : ''}" data-biz="${v}">${t}</button>`).join('')}</div>
-      <div class="chips">${filters.map((f) => `<button class="chip ${S.filter === f ? 'on' : ''}" data-filter="${f}">${f}${f === 'New' ? ' (' + S.leads.filter((l) => l.status === 'New').length + ')' : ''}</button>`).join('')}</div>
-      <div class="list">${list.map(leadCard).join('') || '<div class="empty">No leads here.</div>'}</div>
+      <div class="findbar"><input class="search" id="q" placeholder="Search name, phone, town" value="${esc(S.q)}"><button class="iconbtn" data-go="#/shot" data-newshot aria-label="Add lead from screenshot">📸</button></div>
+      <div class="ltabs">${LEAD_TABS.map((f) => `<button class="${!q && S.filter === f ? 'on' : ''}" data-filter="${f}">${f}${['Open', 'Booked'].includes(f) ? ` <i>${mine.filter((l) => inTab(l, f)).length}</i>` : ''}</button>`).join('')}</div>
+      <div class="bizrow">${extra}<select id="bizsel" aria-label="Business">${[['', 'Both businesses'], ['gtj', 'GTA Junk only'], ['cps', 'CPS only']].map(([v, n]) => `<option value="${v}" ${(S.biz || '') === v ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+      ${body || '<div class="empty">No leads here.</div>'}
     `, { tab: 'leads', fab: '#/lead/new' });
+    document.getElementById('bizsel').onchange = (e) => { S.biz = e.target.value; viewLeads(); };
     const qi = document.getElementById('q');
     qi.addEventListener('input', () => { S.q = qi.value; const pos = qi.selectionStart; viewLeads(); const n = document.getElementById('q'); n.focus(); n.setSelectionRange(pos, pos); });
   }
@@ -778,11 +790,17 @@
   const LOG = { onway: '🚚 On the way', arrived: '📍 Arrived', done: '✓ Finished', problem: '⚠️ Problem', note: '📝' };
   const jobLog = (l) => (l.crewLog || []).length ? l.crewLog.map((x) => `<div class="note"><div class="meta">${esc(x.by || '')} · ${new Date(x.at).toLocaleString('en-CA', { dateStyle: 'medium', timeStyle: 'short' })}</div><p>${LOG[x.kind] || ''}${x.text ? (x.kind === 'note' ? ' ' : ': ') + esc(x.text) : ''}</p></div>`).join('') : '<div class="muted small" style="margin-top:8px">No job notes yet.</div>';
   const talkHere = () => talk();
+  function leadFacts(l) {
+    const addr = [l.address, l.town].filter(Boolean).join(', ');
+    const whenLine = l.visitDate && l.visitDate >= today() && l.status !== 'Booked' ? '🔎 Site visit ' + fmtDay(l.visitDate) + (l.visitTime ? ', ' + clock(l.visitTime) : '') : l.jobDate ? '🚚 ' + fmtDay(l.jobDate) + (l.jobTime ? ', ' + clock(l.jobTime) : '') : '';
+    const amount = money(l.price || l.quote);
+    return `${whenLine ? `<span>${whenLine}</span>` : ''}<span>${addr ? '📍 ' + esc(addr) : '📍 <b class="overdue">No address yet</b>'}</span>${amount ? `<span>💵 ${amount}</span>` : ''}${l.crew ? `<span>👷 ${esc(l.crew)}</span>` : ''}`;
+  }
   function viewLead(id) {
     const isNew = id === 'new';
     const l = isNew ? { id: '', name: '', phone: '', status: 'New', notes: [], links: [], source: 'Added by ' + S.me.name } : lead(id);
     if (!l) return go('#/leads');
-    if (!isNew && l.unread) { l.unread = false; api('markRead', { id: l.id }).catch(() => {}); }
+    if (!isNew && l.unread) { S.freshMsg = l.id; l.unread = false; api('markRead', { id: l.id }).catch(() => {}); }
     const ph = e164(l.phone);
     const cps = l.biz === 'cps';
     const addr = [l.address, l.town].filter(Boolean).join(', ');
@@ -790,31 +808,15 @@
     const crewOpts = '<option value="">—</option>' + S.users.map((u) => `<option ${l.crew === u.name ? 'selected' : ''}>${esc(u.name)}</option>`).join('') + (l.crew && !S.users.some((u) => u.name === l.crew) ? `<option selected>${esc(l.crew)}</option>` : '');
     const tpl = (key, label) => `<a class="btn ghost" href="${smsHref(l.phone, T[key](l))}" data-tpl="${key}">${label}</a>`;
     const f = (name, label, type = 'text', extra = '') => `<label class="f">${label}</label><input class="in" name="${name}" type="${type}" value="${esc(l[name] || '')}" ${extra}>`;
-    shell(isNew ? 'New lead' : l.name, `
-      ${isNew ? '<button class="btn full ghost" data-go="#/shot" data-newshot style="margin-bottom:8px">📸 Fill this in from a screenshot</button>' : `
-      ${l.issue ? `<div class="card issue"><div class="title">⚠️ Problem from ${esc(l.issue.by)}</div><div>${esc(l.issue.text)}</div><div class="muted small">${ago(l.issue.at)}</div><div class="btns"><button class="btn dark" type="button" id="fixed">Mark sorted</button></div></div>` : ''}
-      <div class="actions">
-        <a class="act ${ph ? '' : 'dis'}" href="tel:${ph}"><span class="ic">📞</span>Call</a>
-        <a class="act ${ph ? '' : 'dis'}" href="${smsHref(l.phone, '')}"><span class="ic">💬</span>Text</a>
-        ${l.wa ? '<a class="act" href="javascript:void 0" id="wago"><span class="ic">🟢</span>WhatsApp</a>' : `<a class="act ${ph ? '' : 'dis'}" href="https://wa.me/${ph.replace('+', '')}" target="_blank" rel="noopener"><span class="ic">🟢</span>WhatsApp</a>`}
-        <a class="act ${addr ? '' : 'dis'}" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(addr)}" target="_blank" rel="noopener"><span class="ic">🧭</span>Directions</a>
-      </div>
-      ${l.status === 'Booked' && l.jobDate && !cps && ph ? '<div class="btns" style="margin:0 0 10px"><button class="btn ghost" type="button" id="remind">💬 Text a reminder</button></div>' : ''}
-      <h2>Job notes</h2>
-      <div class="card" id="jobfile">${l.details ? `<p style="white-space:pre-wrap;margin:0 0 10px">${esc(l.details)}</p>` : ''}
-        <textarea class="in" id="jn" rows="2" placeholder="Gate code, parking, what stays, what you found…"></textarea>
-        <div class="btns"><button class="btn" type="button" id="jnadd">Add job note</button><button class="btn ghost" type="button" id="jtalk">🎙️ Talk about this job</button></div>
-        <div class="muted small">The crew on this job sees these notes. They don’t see prices.</div>
-        <div id="jnlist">${jobLog(l)}</div></div>
-      <div class="btns"><label class="btn ghost">📷 Before<input type="file" accept="image/*" capture="environment" multiple data-photo="before" hidden></label><label class="btn ghost">📷 After<input type="file" accept="image/*" capture="environment" multiple data-photo="after" hidden></label><label class="btn ghost">📎 Other<input type="file" accept="image/*" multiple data-photo="other" hidden></label></div>
-      <div class="thumbs" id="pthumbs">${(l.photos || []).slice(-16).map((p) => `<div class="pth" data-key="${esc(p.key)}"><span>${esc(p.kind)}</span></div>`).join('')}</div>
-      <div class="card"><dl class="kv"><dt>Source</dt><dd>${esc(l.source)}</dd><dt>Came in</dt><dd>${new Date(l.created).toLocaleString('en-CA', { dateStyle: 'medium', timeStyle: 'short' })}</dd>${l.email ? `<dt>Email</dt><dd><a href="mailto:${esc(l.email)}">${esc(l.email)}</a></dd>` : ''}${l.timing ? `<dt>Timing</dt><dd>${esc(l.timing)}</dd>` : ''}${l.status === 'Booked' && l.jobDate ? `<dt>Calendar</dt><dd>${l.gcalLink ? `<a href="${esc(l.gcalLink)}" target="_blank" rel="noopener">✅ On Google Calendar</a>` : `<a href="${gcalLink(l)}" target="_blank" rel="noopener">📅 Add to Google Calendar</a>`}</dd>` : ''}${(l.links || []).map((u, i) => `<dt>${i ? '' : 'Links'}</dt><dd><a href="${esc(u)}" target="_blank" rel="noopener">${esc(/elevenlabs/.test(u) ? 'Call recording & transcript' : 'Open attachment')}</a></dd>`).join('')}</dl></div>`}
-      ${!isNew && (l.wa || l.waOld) ? (() => { const left = l.wa ? Date.parse(l.wa.last) + 864e5 - Date.now() : 0; return `<h2 id="wabox">WhatsApp ${esc(first(l.name))}</h2>
-      <div class="card">${(l.notes || []).filter((n) => n.in || n.out || /^(AI|Auto-reply) \(text\)$/.test(n.by)).slice(0, 12).reverse().map((n) => `<div class="note ${n.in ? 'msg-in' : 'msg-out'}"><div class="meta">${esc(n.by)} · ${new Date(n.at).toLocaleString('en-CA', { dateStyle: 'medium', timeStyle: 'short' })}</div><p>${esc(n.text)}</p></div>`).join('')}
-        ${left > 0 ? `<textarea class="in" id="watext" rows="3" placeholder="Write your WhatsApp reply"></textarea><div class="btns"><button class="btn" id="wasend" type="button">Send on WhatsApp</button></div><div class="muted small">You can reply for another ${left > 36e5 ? Math.floor(left / 36e5) + ' h' : Math.ceil(left / 6e4) + ' min'}. The AI reads what you write and won’t repeat it.</div>` : !l.wa ? '<div class="muted small">Copied from your phone. The reply box opens here as soon as they message the business number again.</div>' : '<div class="muted small">More than 24 hours since their last message, so WhatsApp won\'t allow a reply here. Call or text them instead.</div>'}</div>`; })() : ''}
+    // Four tabs, one thing at a time. The page opens where the work is: a new message opens Messages.
+    const hasMsg = !isNew && S.freshMsg === l.id; S.freshMsg = null;
+    S.leadTab = S.leadTab && S.leadTab.id === l.id ? S.leadTab : { id: l.id, tab: hasMsg ? 'msg' : 'job' };
+    const tabNow = S.leadTab.tab, nDocs = isNew || cps ? 0 : docsFor(l).length, nPh = (l.photos || []).length;
+    const pane = (k, html) => `<section class="pane" data-pane="${k}" ${tabNow === k ? '' : 'hidden'}>${html}</section>`;
+    const formHtml = `
       <form id="lf">
         <label class="f">Status</label>
-        <div class="seg">${S.statuses.map((s) => `<button type="button" class="${l.status === s ? 'on' : ''}" data-status="${s}">${s}</button>`).join('')}</div>
+        <div class="seg" id="fseg">${S.statuses.map((s) => `<button type="button" class="${l.status === s ? 'on' : ''}" data-status="${s}">${s}</button>`).join('')}</div>
         <input type="hidden" name="status" value="${esc(l.status)}">
         <label class="f">Business</label><select class="in" name="biz"><option value="gtj" ${cps ? '' : 'selected'}>GTA Junk</option><option value="cps" ${cps ? 'selected' : ''}>CPS Hot Tub Movers</option></select>
         ${f('name', 'Name', 'text', 'required')}
@@ -830,24 +832,69 @@
         ${l.status === 'Lost' ? f('lostReason', 'Why lost?') : ''}
         ${isNew ? f('source', 'Source (e.g. Phone call, Referral, Walk-up)') : ''}
         <div class="btns"><button class="btn full" type="submit">${isNew ? 'Add lead' : 'Save'}</button></div>
-      </form>
-      ${isNew ? '' : `
-      ${(() => { const mine = (S.tasks || allTasks()).filter((t) => t.leadId === l.id); return mine.length ? `<h2>Next step</h2><div class="list">${mine.map(taskCard).join('')}</div>` : ''; })()}
+      </form>`;
+    shell(isNew ? 'New lead' : l.name, isNew ? `<button class="btn full ghost" data-go="#/shot" data-newshot style="margin-bottom:8px">📸 Fill this in from a screenshot</button>${formHtml}` : `
+      ${l.issue ? `<div class="card issue"><div class="title">⚠️ Problem from ${esc(l.issue.by)}</div><div>${esc(l.issue.text)}</div><div class="muted small">${ago(l.issue.at)}</div><div class="btns"><button class="btn dark" type="button" id="fixed">Mark sorted</button></div></div>` : ''}
+      <div class="lhead"><div class="row"><div class="grow"><div class="ljob">${esc(l.job || 'No job written yet')}</div>${cps ? '<span class="biz-cps">CPS</span>' : ''}</div><select id="stsel" class="pill s-${esc(l.status)}" aria-label="Status">${S.statuses.map((s) => `<option ${l.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
+        <div class="lfacts">${leadFacts(l)}</div></div>
+      <div class="actions">
+        <a class="act ${ph ? '' : 'dis'}" href="tel:${ph}"><span class="ic">📞</span>Call</a>
+        <a class="act ${ph ? '' : 'dis'}" href="${smsHref(l.phone, '')}"><span class="ic">💬</span>Text</a>
+        ${l.wa ? '<a class="act" href="javascript:void 0" id="wago"><span class="ic">🟢</span>WhatsApp</a>' : `<a class="act ${ph ? '' : 'dis'}" href="https://wa.me/${ph.replace('+', '')}" target="_blank" rel="noopener"><span class="ic">🟢</span>WhatsApp</a>`}
+        <a class="act ${addr ? '' : 'dis'}" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(addr)}" target="_blank" rel="noopener"><span class="ic">🧭</span>Directions</a>
+      </div>
+      ${(() => { const mine = (S.tasks || allTasks()).filter((t) => t.leadId === l.id); return mine.length ? `<div class="list next"><div class="nlabel">Next step</div>${taskCard(mine[0])}</div>${mine.length > 1 ? `<details class="fold tight"><summary>${mine.length - 1} more to do</summary><div class="list">${mine.slice(1).map(taskCard).join('')}</div></details>` : ''}` : ''; })()}
+      <div class="ptabs" role="tablist">${[['job', 'Job', nPh ? '' : ''], ['msg', 'Messages', ''], ...(cps ? [] : [['money', 'Quotes', nDocs || '']]), ['info', 'Details', '']].map(([k, n, c]) => `<button type="button" role="tab" data-ptab="${k}" class="${tabNow === k ? 'on' : ''}">${n}${c ? ` <i>${c}</i>` : ''}</button>`).join('')}</div>
+      ${pane('job', `
+      <h2>Job notes</h2>
+      <div class="card" id="jobfile">${l.details ? `<p style="white-space:pre-wrap;margin:0 0 10px">${esc(l.details)}</p>` : ''}
+        <textarea class="in" id="jn" rows="2" placeholder="Gate code, parking, what stays, what you found…"></textarea>
+        <div class="btns"><button class="btn" type="button" id="jnadd">Add job note</button><button class="btn ghost" type="button" id="jtalk">🎙️ Talk about this job</button></div>
+        <div class="muted small">The crew on this job sees these notes. They don’t see prices.</div>
+        <div id="jnlist">${jobLog(l)}</div></div>
+      <h2>Photos${nPh ? ' <b>' + nPh + '</b>' : ''}</h2>
+      <div class="btns"><label class="btn ghost">📷 Before<input type="file" accept="image/*" capture="environment" multiple data-photo="before" hidden></label><label class="btn ghost">📷 After<input type="file" accept="image/*" capture="environment" multiple data-photo="after" hidden></label><label class="btn ghost">📎 Other<input type="file" accept="image/*" multiple data-photo="other" hidden></label></div>
+      <div class="thumbs" id="pthumbs">${(l.photos || []).slice(-16).map((p) => `<div class="pth" data-key="${esc(p.key)}"><span>${esc(p.kind)}</span></div>`).join('')}</div>
       ${cps ? `<div class="card cps-note"><b>CPS lead.</b> For now, call or text from your own phone (647-204-0632), then set the status here. CPS texts, checklist, quotes and invoices come in the next steps.</div>` : `
-      <h2>Job checklist</h2>
+      <details class="fold"><summary>Job checklist</summary>
       <div class="card checklist">${(() => { const st = PB.stateOf(l, S.docs); let stage = ''; return PB.STEPS.map(([k, sg, label]) => { const done = st.c[k]; const h = sg !== stage ? `<div class="stage">${sg}</div>` : ''; stage = sg; return `${h}<div class="ck ${done ? 'done' : ''}" data-ck="${k}"><span class="box">${done ? '✓' : ''}</span><span class="grow">${label}${k === 'deposit' && l.depositPaid ? ' ($' + l.depositPaid + ')' : ''}</span><span class="muted small">${done ? fmtDay(done) : ''}</span></div>`; }).join(''); })()}</div>
-      <div class="muted small">Tap a step to tick it off (or untick it). Texts, quotes and invoices tick themselves.</div>`}
+      <div class="muted small">Tap a step to tick it off (or untick it). Texts, quotes and invoices tick themselves.</div></details>`}
+      `)}
+      ${pane('msg', `
+      ${l.status === 'Booked' && l.jobDate && !cps && ph ? '<div class="btns" style="margin:0 0 10px"><button class="btn ghost" type="button" id="remind">💬 Text a reminder</button></div>' : ''}
+      ${(l.wa || l.waOld) ? (() => { const left = l.wa ? Date.parse(l.wa.last) + 864e5 - Date.now() : 0; return `<h2 id="wabox">WhatsApp</h2>
+      <div class="card">${(l.notes || []).filter((n) => n.in || n.out || /^(AI|Auto-reply) \(text\)$/.test(n.by)).slice(0, 12).reverse().map((n) => `<div class="note ${n.in ? 'msg-in' : 'msg-out'}"><div class="meta">${esc(n.by)} · ${new Date(n.at).toLocaleString('en-CA', { dateStyle: 'medium', timeStyle: 'short' })}</div><p>${esc(n.text)}</p></div>`).join('')}
+        ${left > 0 ? `<textarea class="in" id="watext" rows="3" placeholder="Write your WhatsApp reply"></textarea><div class="btns"><button class="btn" id="wasend" type="button">Send on WhatsApp</button></div><div class="muted small">You can reply for another ${left > 36e5 ? Math.floor(left / 36e5) + ' h' : Math.ceil(left / 6e4) + ' min'}. The AI reads what you write and won’t repeat it.</div>` : !l.wa ? '<div class="muted small">Copied from your phone. The reply box opens here as soon as they message the business number again.</div>' : '<div class="muted small">More than 24 hours since their last message, so WhatsApp won\'t allow a reply here. Call or text them instead.</div>'}</div>`; })() : ''}
       ${cps ? '' : `
       <h2>Text ${esc(first(l.name))} from the business number</h2>
       <div class="btns">${[['reply', 'First reply'], ['quote', 'Quote'], ['deposit', 'Deposit'], ['booking', 'Booking'], ['reminder', 'Reminder'], ['onway', 'On the way'], ['invoice', 'Invoice'], ['payReminder', 'Payment reminder'], ['review', '⭐ Review'], ['thanks', 'Thanks + referral']].filter(([k]) => pbText(k, l)).map(([k, t]) => `<button class="btn ghost small-btn" data-pb="${k}">${t}</button>`).join('')}<button class="btn ghost small-btn" data-pb="">✏️ Write your own</button></div>
       ${(l.checks || {}).optOut ? '<div class="overdue small">This customer replied STOP. Don\'t text them again.</div>' : ''}
-      <h2>Quotes & invoices</h2>
-      <div class="list">${docsFor(l).map((d) => `<div class="card" data-go="#/doc/${d.id}"><div class="row"><div class="grow"><div class="title">${d.type === 'quote' ? '📄 Quote' : '🧾 Invoice'} ${esc(d.id)}</div><div class="muted small">${fmtDay(d.created.slice(0, 10))}${d.viewedAt ? ' · viewed' : ''}</div></div><div style="text-align:right"><b>${money(d.total)}</b><div><span class="pill">${esc(d.status)}</span></div></div></div></div>`).join('')}</div>
-      <div class="btns"><button class="btn" data-go="#/walk?lead=${l.id}" data-newwalk>🎥 Video estimate</button><button class="btn dark" data-go="#/doc/new?lead=${l.id}&type=quote">📄 New quote</button><button class="btn dark" data-go="#/doc/new?lead=${l.id}&type=invoice">🧾 New invoice</button></div>`}
+`}
       <h2>Office notes & history</h2><div class="muted small">Only the office sees these.</div>
       <div class="card"><textarea class="in" id="nt" placeholder="Add a note (what they said, access, items, etc.)"></textarea><div class="btns"><button class="btn dark" id="addnote">Add note</button></div></div>
-      ${(l.notes || []).map((n) => `<div class="note ${n.auto ? 'auto' : ''} ${n.in ? 'msg-in' : ''} ${n.out ? 'msg-out' : ''}"><div class="meta">${n.in ? '📩 ' : n.out ? '📤 ' : ''}${esc(n.by)} · ${new Date(n.at).toLocaleString('en-CA', { dateStyle: 'medium', timeStyle: 'short' })}</div><p>${esc(n.text)}</p></div>`).join('')}`}
+      ${(l.notes || []).map((n) => `<div class="note ${n.auto ? 'auto' : ''} ${n.in ? 'msg-in' : ''} ${n.out ? 'msg-out' : ''}"><div class="meta">${n.in ? '📩 ' : n.out ? '📤 ' : ''}${esc(n.by)} · ${new Date(n.at).toLocaleString('en-CA', { dateStyle: 'medium', timeStyle: 'short' })}</div><p>${esc(n.text)}</p></div>`).join('')}
+      `)}
+      ${cps ? '' : pane('money', `
+      
+      <div class="list">${docsFor(l).map((d) => `<div class="card" data-go="#/doc/${d.id}"><div class="row"><div class="grow"><div class="title">${d.type === 'quote' ? '📄 Quote' : '🧾 Invoice'} ${esc(d.id)}</div><div class="muted small">${fmtDay(d.created.slice(0, 10))}${d.viewedAt ? ' · viewed' : ''}</div></div><div style="text-align:right"><b>${money(d.total)}</b><div><span class="pill">${esc(d.status)}</span></div></div></div></div>`).join('') || '<div class="empty">No quotes or invoices yet.</div>'}</div>
+      <div class="btns"><button class="btn" data-go="#/walk?lead=${l.id}" data-newwalk>🎥 Video estimate</button><button class="btn dark" data-go="#/doc/new?lead=${l.id}&type=quote">📄 New quote</button><button class="btn dark" data-go="#/doc/new?lead=${l.id}&type=invoice">🧾 New invoice</button></div>
+      `)}
+      ${pane('info', `<div class="hasstatus">${formHtml}</div>
+      <h2>Where it came from</h2><div class="card"><dl class="kv"><dt>Source</dt><dd>${esc(l.source)}</dd><dt>Came in</dt><dd>${new Date(l.created).toLocaleString('en-CA', { dateStyle: 'medium', timeStyle: 'short' })}</dd>${l.email ? `<dt>Email</dt><dd><a href="mailto:${esc(l.email)}">${esc(l.email)}</a></dd>` : ''}${l.timing ? `<dt>Timing</dt><dd>${esc(l.timing)}</dd>` : ''}${l.status === 'Booked' && l.jobDate ? `<dt>Calendar</dt><dd>${l.gcalLink ? `<a href="${esc(l.gcalLink)}" target="_blank" rel="noopener">✅ On Google Calendar</a>` : `<a href="${gcalLink(l)}" target="_blank" rel="noopener">📅 Add to Google Calendar</a>`}</dd>` : ''}${(l.links || []).map((u, i) => `<dt>${i ? '' : 'Links'}</dt><dd><a href="${esc(u)}" target="_blank" rel="noopener">${esc(/elevenlabs/.test(u) ? 'Call recording & transcript' : 'Open attachment')}</a></dd>`).join('')}</dl></div>
+      `)}
     `, { tab: 'leads', back: true });
+    if (!isNew) {
+      const show = (k) => { S.leadTab = { id: l.id, tab: k }; $app.querySelectorAll('[data-pane]').forEach((x) => { x.hidden = x.dataset.pane !== k; }); $app.querySelectorAll('[data-ptab]').forEach((x) => x.classList.toggle('on', x.dataset.ptab === k)); };
+      S.showLeadTab = show;
+      $app.querySelectorAll('[data-ptab]').forEach((b) => { b.onclick = () => show(b.dataset.ptab); });
+      // Status at the top saves on its own. Booked needs a date and Lost can take a reason, so those open Details.
+      document.getElementById('stsel').onchange = (e) => {
+        const st = e.target.value, fm = document.getElementById('lf');
+        fm.querySelector(`[data-status="${st}"]`).click();
+        if (st === 'Booked' && !fm.jobDate.value) { show('info'); fm.jobDate.scrollIntoView({ block: 'center' }); return toast('Pick the job date, then tap Save'); }
+        fm.requestSubmit();
+      };
+    }
 
     const form = document.getElementById('lf');
     S.formBase = { id: l.id, v: Object.fromEntries(new FormData(form)) };
@@ -864,12 +911,12 @@
       if (data.status === 'Done' && !data.price && data.quote) data.price = data.quote;
       const btn = form.querySelector('[type=submit]'); btn.disabled = true;
       try { const r = await api('saveLead', { lead: { id: l.id || undefined, ...data } }); upsert(S.leads, r.lead); toast(r && r.calendar === 'created' ? 'Saved and added to Google Calendar' : r && r.calendar === 'error' ? 'Saved. Google Calendar did not update' : 'Saved'); if (isNew) go('#/lead/' + r.lead.id, true); else viewLead(r.lead.id); }
-      catch (err) { toast(err.message); btn.disabled = false; }
+      catch (err) { toast(err.message); btn.disabled = false; const ss = document.getElementById('stsel'); if (ss && ss.value !== l.status) { ss.value = l.status; form.querySelector(`[data-status="${l.status}"]`).click(); } }
     });
     if (isNew) return;
     const fx = document.getElementById('fixed'); if (fx) fx.onclick = async () => { try { const r = await api('clearIssue', { leadId: l.id }); upsert(S.leads, r.lead); toast('Sorted ✓'); viewLead(l.id); } catch (e) { toast(e.message); } };
     const rem = document.getElementById('remind'); if (rem) rem.onclick = () => confirmSend({ to: l.phone, who: l.name, leadId: l.id, purpose: 'reminder', body: reminderText(l) });
-    const wago = document.getElementById('wago'); if (wago) wago.onclick = (e) => { e.preventDefault(); document.getElementById('wabox').scrollIntoView({ behavior: 'smooth' }); };
+    const wago = document.getElementById('wago'); if (wago) wago.onclick = (e) => { e.preventDefault(); S.showLeadTab('msg'); document.getElementById('wabox').scrollIntoView({ behavior: 'smooth' }); };
     const wasend = document.getElementById('wasend'); if (wasend) wasend.onclick = async () => {
       const t = document.getElementById('watext').value.trim(); if (!t) return toast('Type a message first');
       if ((l.checks || {}).optOut && !confirm(l.name + ' asked for no more messages. Send anyway?')) return;
@@ -1323,6 +1370,8 @@
       el.value = now; S.formBase.v[k] = el.value;
       if (k === 'status') form.querySelectorAll('[data-status]').forEach((x) => x.classList.toggle('on', x.dataset.status === now));
     }
+    const facts = $app.querySelector('.lfacts'), ss = document.getElementById('stsel'); if (facts) facts.innerHTML = leadFacts(l);
+    if (ss && ss.value !== l.status && document.activeElement !== ss) { ss.value = l.status; ss.className = 'pill s-' + l.status; }
   }
   function softRefresh() {
     // Re-render list views after a background sync; leave forms alone so typing isn't lost.
@@ -1345,7 +1394,7 @@
     const g = e.target.closest('[data-go]'); if (g) { e.preventDefault(); if (g.hasAttribute('data-newwalk')) S.walk = null; if (g.hasAttribute('data-newshot')) S.shot = null; return go(g.dataset.go); }
     if (e.target.closest('[data-back]')) return history.length > 1 ? history.back() : go('#/today');
     const bz = e.target.closest('[data-biz]'); if (bz) { S.biz = bz.dataset.biz; return viewLeads(); }
-    const fl = e.target.closest('[data-filter]'); if (fl) { S.filter = fl.dataset.filter; return location.hash === '#/leads' ? viewLeads() : go('#/leads'); }
+    const fl = e.target.closest('[data-filter]'); if (fl) { S.filter = fl.dataset.filter; S.q = ''; return location.hash === '#/leads' ? viewLeads() : go('#/leads'); }
     const tk = e.target.closest('[data-task]'); if (tk) { const t = (S.tasks || allTasks()).find((x) => x.id === tk.dataset.task); if (t) doTask(t).catch((err) => toast(err.message)); return; }
     const pf = e.target.closest('[data-pfilter]'); if (pf) { S.pfilter = pf.dataset.pfilter; return viewPartners(); }
   });
