@@ -204,7 +204,7 @@
       if (booked || l.status === 'Quoted' || mine.some((d) => d.type === 'quote' && d.status !== 'Draft')) r.quoted++;
       if (booked) r.booked++;
       if (l.status === 'Done') r.done++;
-      r.paid += inv.length ? inv.reduce((s, d) => s + cash(d.paid), 0) : cash(l.depositPaid);
+      r.paid += inv.length ? inv.reduce((s, d) => s + cash(d.paid), 0) : l.status === 'Done' ? Math.max(cash(l.price), cash(l.depositPaid)) : cash(l.depositPaid);
     }
     for (const [id, v] of Object.entries(spend || {})) { const i = id.indexOf('|'); if (!month || id.slice(0, i) === month) row(id.slice(i + 1)).spend += Number(v) || 0; }
     return Object.values(rows).map((r) => ({ ...r, perBooked: r.spend && r.booked ? r.spend / r.booked : 0 })).sort((a, b) => b.paid - a.paid || b.booked - a.booked || b.leads - a.leads);
