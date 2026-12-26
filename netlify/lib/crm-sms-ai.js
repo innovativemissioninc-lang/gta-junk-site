@@ -124,7 +124,7 @@ function history(lead) {
   for (const n of [...(lead.notes || [])].reverse()) {
     const t = String(n.text || '');
     if (n.in) turns.push({ role: 'user', content: t });
-    else if (n.by === 'AI (text)' || n.by === 'Auto-reply (text)') turns.push({ role: 'assistant', content: t });
+    else if (n.by === 'AI (text)' || n.by === 'AI (email)' || n.by === 'Auto-reply (text)') turns.push({ role: 'assistant', content: t });
     else if (/^Texted from /.test(t)) turns.push({ role: 'assistant', content: '[Fabian texted] ' + t.replace(/^Texted from [^:]+: /, '').replace(/^"|"$/g, '') });
   }
   const merged = [];
