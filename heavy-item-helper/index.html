@@ -223,14 +223,14 @@ nav b small{display:none}
       m='<g transform="translate(-22 -51) scale(1.2)">'+use(66-W/2,214-w)+'<path d="M2 208h128v-26a8 8 0 0 1 8-8h24a10 10 0 0 1 9 6l10 22 14 4a8 8 0 0 1 6 8v24H8a6 6 0 0 1-6-6z" fill="'+N+'"/><path d="M142 184h18l8 20h-26z" fill="#fff"/><g fill="#fff" stroke="'+N+'" stroke-width="7"><circle cx="40" cy="240" r="13"/><circle cx="164" cy="240" r="13"/></g></g>';
     }else{
       b=house(70,570,84)+win(100,116)+win(506,104);
-      if(fl)b+=stairs(270,110,H)+'<path d="M379 '+(G-H)+'H578V'+G+'H379z" fill="'+D+'"/>';
+      if(fl)b+=stairs(215,95,H)+'<path d="M309 '+(G-H)+'H578V'+G+'H309z" fill="'+D+'"/>';
       if(lift)b+='<path d="M399 '+(G-H)+'H578V'+G+'H399z" fill="'+D+'"/><rect x="236" y="60" width="164" height="196" rx="8" fill="#FFB27F"/>';
       var bear='<g class="lg" stroke="'+N+'" stroke-width="7" stroke-linecap="round"><path d="M-5-18V-3"/><path d="M5-18V-3"/></g><rect x="-12" y="-46" width="24" height="32" rx="9" fill="'+N+'"/><path d="M-5-46v30M5-46v30" stroke="'+'#FF6A0A'+'" stroke-width="3"/><circle cx="-9" cy="-66" r="5" fill="#8C4515"/><circle cx="9" cy="-66" r="5" fill="#8C4515"/><circle cy="-58" r="12.5" fill="#8C4515"/><ellipse cx="4" cy="-54" rx="6" ry="5" fill="#EDBB7E"/><circle cx="8" cy="-56" r="2.2" fill="'+N+'"/><path d="M-12-61a12 11 0 0 1 24 0h7v3h-31z" fill="#fff"/>';
       bear='<g transform="scale(1.6)">'+bear+'</g>'; m='<g class="b1">'+bear+'</g><g class="b2">'+bear+'</g><g class="it"><g>'+use(-W/2,-w-12)+'</g></g>';
     }
     m='<g id="r">'+m+'</g>'; $('bg').innerHTML=b+'<path d="M0 '+(G-1)+'h640v17H0z" fill="'+N+'"/>'; $('mv').innerHTML=m;
     var r=$('r'),q=function(c){return r.querySelector(c)},h=W/2+16;
-    function gy(x){return lift?G:x<270?G:x>380?G-H:G-H*(x-270)/110}
+    function gy(x){return lift?G:x<215?G:x>310?G-H:G-H*(x-215)/95}
     function at(t){
       if(away){r.setAttribute('transform','translate('+(190+22*t)+' '+(t<1?Math.sin(t*40)*.8:0)+')');return}
       var x0=76+h+22,x1=564-h-22,x,y1,y2,rise=0;
