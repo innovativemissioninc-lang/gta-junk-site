@@ -26,8 +26,19 @@ const ESTIMATOR_DEFAULTS = {
   // Big-job extras. 0 = Fabian has not set a rate, so the app asks for the price instead of guessing.
   bobcatPerHour: 120,   // Fabian, Dec 25 2026: rough rate, he can change it
   excavatorPerHour: 0,
-  binEach: 0,           // roll-off bin, each, with disposal
+  binEach: 1000,        // what the customer pays for one brick/concrete bin, haulage and dumping included (Fabian, Dec 25 2026)
+  // His budget uses the HIGHEST published prices, never the cheapest or the average (Fabian, Dec 25 2026). Before HST.
+  binCost: 750,         // 14 yd clean brick/concrete/soil bin, flat, dumping included (others $500 to $650)
+  mixBinCost: 750,      // 40 yd mixed garbage bin (others from $495)
+  mixBinTonnes: 3.5,    // tonnes included in that bin
+  extraTonne: 155,      // each tonne over
+  junkTonnePerYard: 0.15, // loose garbage, on the heavy side
+  dumpPerTonne: 190,    // small jobs taken to a City drop-off in the trailer
+  keepPct: 30,          // profit to aim for, share of the price. Our starting point: he can change it
+  binTonnes: 10,        // most brick or concrete to put in one bin. Our assumption: he should confirm it with his bin company
   vehicleRemoval: 0,    // camper, trailer, boat or vehicle removal, each
+  labourPerHour: 75,    // what Fabian bills per person per hour when he sends two or more
+  crewDayPay: 350,      // he pays $250 to $350 a day and budgets the top. His side only, never on a quote
   bigJobYards: 40,      // loose yards from which a job needs more than trailer trips
   confidenceBuffer: { high: 1.0, medium: 1.12, low: 1.25 }
 };
@@ -40,22 +51,25 @@ Return ONLY one JSON object, no markdown:
   "areas": ["short names of the rooms/areas seen, e.g. basement, garage, backyard shed"],
   "items": [{"label": "plain item or group", "quantity": <int>, "bulk": "small"|"medium"|"large"}],
   "cubic_yards": <number, loose volume of everything to remove, what you can see plus what the notes say>,
-  "heavy_tonnes": <number, only soil/concrete/brick/shingles/tile/pool sand, else 0>,
+  "heavy": [{"what": "red brick" | "concrete" | "block" | "patio stone" | "soil" | "shingles" | "tile" | "other", "where": "short place name", "how": "how you sized it, e.g. 'pile about 6 ft x 4 ft x 2 ft, next to a 4 ft fence' or 'about 300 loose bricks'", "tonnes": <number>}] (every pile of heavy material you can see, one entry each, the same pile only once; empty if none),
+  "heavy_tonnes": <number, the total of the list above, else 0>,
+  "heavy_low": <number, the least it could be>, "heavy_high": <number, the most it could be, counting parts you cannot see>,
   "stairs_flights": <int, flights the crew must carry down/up, from frames or notes>,
   "long_carry": <true|false, long walk to the truck, no driveway access, laneway, condo elevator>,
   "dismantle_hours": <number, crew-hours of dismantling/demolition beyond simple carry-out, else 0>,
   "equipment": [{"type": "bobcat" | "excavator", "hours": <number>}] (only when piles of brick, concrete, soil or debris are too big or heavy to load by hand, else empty),
   "bins": <int, roll-off bins this really needs because of the weight or volume, else 0. Clean brick/concrete and mixed garbage go in separate bins>,
-  "vehicles": ["campers, trailers, boats, vehicles or sheds-on-wheels to remove, else empty"],
+  "vehicles": ["campers, trailers, boats, vehicles or sheds-on-wheels that may have to go, else empty. Plain name only, like 'camper trailer': no plate numbers, no comments"],
   "crew_size": <int, 2-4>,
   "onsite_hours": <number, total hours on site for that crew incl. loading and a broom sweep>,
   "hazards": ["visible or mentioned: paint/solvents, propane, chemicals, fuel, suspected asbestos, mould, biohazard/sharps/pest waste"],
   "confidence": "high"|"medium"|"low",
   "missing": ["what you could not see that could change the price, e.g. 'far side of garage', 'what's inside closets'"],
-  "scope_for_quote": "3-6 short lines in plain English for the customer's written quote: what's being removed, from where, what's included (loading, haul-away, disposal/recycling/donation, broom sweep), and anything excluded (e.g. items they are keeping). No prices.",
+  "scope_for_quote": "3-6 short lines in plain English for the customer's written quote: what's being removed, from where, what's included (loading, haul-away, disposal/recycling/donation, broom sweep), and anything excluded (e.g. items they are keeping). The customer reads this: be polite and neutral. No prices, no plate numbers, no names, no remarks about people living there, and never the word hoarding.",
   "summary_for_owner": "2-3 sentences for the owner: the job, volume in trailer loads, main time drivers, risks."
 }
-Volume reference: fridge ~0.7 yd³, 3-seat sofa ~1.5, queen mattress+box ~1, pickup bed heaped ~3, single-car garage packed to shoulder height ~15-20, our 12 ft x 8 ft trailer with 56-inch sides holds ~16.5 loose yd³ level-full. Report what is really there; don't pad (pricing adds its own buffer) and don't lowball. Trust the owner's notes over the frames when they conflict (e.g. "there's a second room just like this"). If biohazard, sharps, trauma or heavy pest waste is involved, list it in hazards: the company does not do that work.`;
+Heavy material: the owner cannot weigh it, so working out the tonnes is your job. Never leave it blank and never ask him for it. Size each pile against something of known size in the picture (a standard red brick is 8 x 4 x 2.5 inches, a concrete block 16 x 8 x 8, a pallet 48 x 40, a door 80 high, a fence panel 4 to 6 ft, a tire about 26 across), then convert. Weights: loose brick or broken concrete about 1.2 tonnes per cubic yard, neatly stacked brick about 1.5, solid concrete 1.8, one red brick about 2 kg, one concrete block about 16 kg, a 2 ft x 2 ft patio stone about 40 kg, damp soil 1.3 per cubic yard, shingles about 0.4 per cubic yard loose. Piles are usually cones or slopes, not boxes: take about half of length x width x height. A pile seen through a fence or partly buried widens the low-high range; say so in "how". Brick or concrete the owner says is staying does not count.
+Volume reference: fridge ~0.7 yd³, 3-seat sofa ~1.5, queen mattress+box ~1, pickup bed heaped ~3, single-car garage packed to shoulder height ~15-20, our 12 ft x 8 ft trailer with 56-inch sides holds ~16.5 loose yd³ level-full. Report what is really there; don't pad (pricing adds its own buffer) and don't lowball. The ticked checklist items can carry the owner's own answers after a colon (what stays, access, parking, timing): treat them like his notes, use them in the scope, and do not list something as missing once he has answered it. Trust the owner's notes over the frames when they conflict (e.g. "there's a second room just like this"). If biohazard, sharps, trauma or heavy pest waste is involved, list it in hazards: the company does not do that work.`;
 
 // Settings saved before Nov 2026 stored minimum = 1500 for every job. The
 // $1,500 minimum is now estate-only, so read an old saved 1500 as the estate
@@ -69,11 +83,16 @@ function estimatorFrom(settings) {
 }
 
 const YARD_TONNES = 1.2; // loose broken concrete / brick, rough
+// A quote line must never carry a plate number or an internal remark.
+const plain = (v) => clean(v, 120).replace(/\([^)]*\)/g, '').replace(/[,;–-]?\s*(licen[cs]e\s+)?plate\b.*$/i, '').replace(/[,;–-]?\s*(removal\s+)?(not|un)\s*-?confirmed.*$/i, '').replace(/\s+/g, ' ').replace(/[\s,;–-]+$/, '').trim();
 const given = (v) => v !== undefined && v !== null && String(v).trim() !== '';
 // x = what the owner typed in "Heavy stuff, equipment and bins". Anything he fills in beats the AI's read.
 function priceFrom(read0, est, x = {}) {
   const read = { ...read0 };
   if (given(x.loads)) read.cubic_yards = Math.round(num(x.loads) * est.trailerYards * 10) / 10;
+  // The AI lists each pile: the total is the sum of the list, so the two can never disagree.
+  const piles = (Array.isArray(read.heavy) ? read.heavy : []).filter((h) => h && num(h.tonnes) > 0);
+  if (piles.length) read.heavy_tonnes = Math.round(piles.reduce((s, h) => s + num(h.tonnes), 0) * 10) / 10;
   if (given(x.heavy)) read.heavy_tonnes = Math.round(num(x.heavy) * (x.heavyUnit === 'yards' ? YARD_TONNES : 1) * 10) / 10;
   const conf = ['high', 'medium', 'low'].includes(read.confidence) ? read.confidence : 'medium';
   const yards = Math.max(0, num(read.cubic_yards));
@@ -86,15 +105,23 @@ function priceFrom(read0, est, x = {}) {
   const dh = Math.max(0, num(read.dismantle_hours));
   if (dh) lines.push({ desc: 'Dismantling / light demolition', qty: Math.round(dh * 2) / 2, price: est.dismantlePerHour, key: 'dismantle' });
   const t = Math.max(0, num(read.heavy_tonnes));
-  if (t) lines.push({ desc: 'Heavy materials by the tonne (scale tickets provided)', qty: Math.round(t * 10) / 10, price: est.heavyPerTonne, key: 'heavy' });
+  // A bin price already covers dumping what is in it, so brick in a bin is not charged again by weight.
+  // From 1.5 tonnes it gets its own bin, one per binTonnes. Less than that rides in the trailer, by weight.
+  const cap = num(est.binTonnes) || 10, heavyBins = t >= 1.5 ? Math.ceil(t / cap) : 0, notes = [];
+  const binsWanted = Math.max(0, Math.round(num(given(x.bins) ? x.bins : heavyBins || (t ? 0 : read.bins))));
+  const binRate = given(x.binPrice) ? x.binPrice : num(est.binEach) || ESTIMATOR_DEFAULTS.binEach;
+  if (t && binsWanted) notes.push(`About ${Math.round(t * 10) / 10} tonnes of brick, concrete or soil: ${binsWanted} bin${binsWanted > 1 ? 's' : ''} at $${num(binRate)}${binsWanted > 1 ? ' each' : ''}, dumping included, so nothing extra by weight.`);
+  if (binsWanted && !given(x.heavy) && !given(x.bins) && num(read.heavy_high) > cap * binsWanted) notes.push(`It could be as much as ${num(read.heavy_high)} tonnes. That would need ${Math.ceil(num(read.heavy_high) / cap)} bins, so tell the customer before the extra one.`);
+  if (binsWanted > Math.max(1, heavyBins)) notes.push('More than one bin: the price per cubic yard already includes dumping, so check that the extra bin is not charged twice.');
+  if (t && !binsWanted) lines.push({ desc: 'Heavy materials by the tonne (scale tickets provided)', qty: Math.round(t * 10) / 10, price: est.heavyPerTonne, key: 'heavy' });
   // Big-job extras: priced from the owner's rates, or left open for him to fill in. Never guessed.
   const extras = [];
   const extra = (desc, qty, rate, key) => { extras.push(desc); lines.push({ desc, qty, price: num(rate) || 0, key, ...(num(rate) ? {} : { needsPrice: true }) }); };
   const aiHours = (t) => (Array.isArray(read.equipment) ? read.equipment : []).filter((e) => e && e.type === t).reduce((s, e) => s + num(e.hours), 0);
   const machines = [['bobcat', 'Bobcat with operator', est.bobcatPerHour], ['excavator', 'Excavator with operator', est.excavatorPerHour]]
     .map(([k, name, rate]) => ({ k, name, hours: Math.max(0, Math.round(num(given(x[k + 'Hours']) ? x[k + 'Hours'] : aiHours(k)) * 2) / 2), rate: given(x[k + 'Rate']) ? x[k + 'Rate'] : rate })).filter((m) => m.hours > 0);
-  const bins = Math.min(20, Math.max(0, Math.round(num(given(x.bins) ? x.bins : read.bins)))), binRate = given(x.binPrice) ? x.binPrice : est.binEach;
-  const vehicles = (Array.isArray(read.vehicles) ? read.vehicles : []).map((v) => clean(v, 80)).filter(Boolean).slice(0, 4);
+  const bins = Math.min(20, binsWanted);
+  const vehicles = (Array.isArray(read.vehicles) ? read.vehicles : []).map(plain).filter(Boolean).slice(0, 4);
   if (given(x.vehiclePrice) && num(x.vehiclePrice) && !vehicles.length) vehicles.push('camper / trailer');
   for (const m of machines) extra(`${m.name} (${m.hours} hour${m.hours === 1 ? '' : 's'})`, m.hours, m.rate, m.k);
   if (bins) extra(`Roll-off bin${bins > 1 ? 's' : ''} for heavy or bulk material (${bins})`, bins, binRate, 'bins');
@@ -116,7 +143,7 @@ function priceFrom(read0, est, x = {}) {
   // Round the headline to a clean number (nearest $25) by adjusting the main line.
   const rounded = subtotal === floor[0] ? subtotal : Math.ceil(subtotal / 25) * 25;
   lines[0].price += rounded - subtotal;
-  return { lines, bigJob, subtotal: rounded, buffer: est.confidenceBuffer[conf] || 1.12, confidence: conf };
+  return { lines, bigJob, notes, subtotal: rounded, buffer: est.confidenceBuffer[conf] || 1.12, confidence: conf };
 }
 
 // Many pictures do not fit in one request, so the phone sends them in parts first.
@@ -161,12 +188,12 @@ async function analyze({ store, me, leadId, frames, up, parts, labels, notes, ch
     content.push({ type: 'text', text: `Picture ${i + 1} of ${imgs.length}${Array.isArray(labels) && labels[i] ? ' - ' + clean(labels[i], 80) : ''}` });
     content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: d.split(',')[1] } });
   });
-  content.push({ type: 'text', text: `Owner's notes: ${clean(notes, 3000) || '(none)'}\nWalkthrough checklist the owner confirmed: ${clean(checklist, 600) || '(none)'}\nCustomer: ${lead ? `${lead.name}, ${[lead.address, lead.town].filter(Boolean).join(', ')}. Lead details: ${clean(lead.details, 800)}. Job notes: ${clean((lead.crewLog || []).filter((x) => x.kind === 'note').map((x) => x.text).join(' | '), 1500) || '(none)'}` : 'not linked'}` });
+  content.push({ type: 'text', text: `Owner's notes: ${clean(notes, 3000) || '(none)'}\nWalkthrough checklist the owner confirmed: ${clean(checklist, 1800) || '(none)'}\nCustomer: ${lead ? `${lead.name}, ${[lead.address, lead.town].filter(Boolean).join(', ')}. Lead details: ${clean(lead.details, 800)}. Job notes: ${clean((lead.crewLog || []).filter((x) => x.kind === 'note').map((x) => x.text).join(' | '), 1500) || '(none)'}` : 'not linked'}` });
 
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-    body: JSON.stringify({ model: MODEL, max_tokens: 6000, system: PROMPT, messages: [{ role: 'user', content }] })
+    body: JSON.stringify({ model: MODEL, max_tokens: 9000, system: PROMPT, messages: [{ role: 'user', content }] })
   });
   if (!res.ok) { console.error('walkthrough api', res.status, (await res.text()).slice(0, 300)); return { error: 'The AI could not read the video right now. Try again.' }; }
   const data = await res.json();
@@ -180,7 +207,7 @@ async function analyze({ store, me, leadId, frames, up, parts, labels, notes, ch
   // Keep up to 6 frames as a record for the crew (small JPEGs).
   const keep = imgs.filter((_, i) => i % Math.ceil(imgs.length / 6) === 0).slice(0, 6);
   for (let i = 0; i < keep.length; i++) await store.set(`media/${id}/${i}.jpg`, Buffer.from(keep[i].split(',')[1], 'base64'));
-  const walk = { id, created: now, by: me.name, leadId: leadId || '', notes: clean(notes, 3000), checklist: clean(checklist, 600), read, price, extras: extras || {}, frames: keep.length, seen: imgs.length, token: crypto.randomBytes(8).toString('hex') };
+  const walk = { id, created: now, by: me.name, leadId: leadId || '', notes: clean(notes, 3000), checklist: clean(checklist, 1800), read, price, extras: extras || {}, frames: keep.length, seen: imgs.length, token: crypto.randomBytes(8).toString('hex') };
   await store.setJSON(`walk/${id}`, walk);
 
   if (lead) {
@@ -189,7 +216,7 @@ async function analyze({ store, me, leadId, frames, up, parts, labels, notes, ch
     if (!lead.job && read.job_type) lead.job = read.job_type;
     lead.checks = { ...(lead.checks || {}), walkthrough: now.slice(0, 10) };
     if (lead.status === 'New') lead.status = 'Contacted';
-    lead.walkDoc = clean(checklist, 600);
+    lead.walkDoc = clean(checklist, 1800);
     lead.updated = now;
     await store.setJSON(`lead/${lead.id}`, lead);
   }

@@ -626,6 +626,9 @@
   }
   async function frameFromPhoto(file) { const img = new Image(); img.src = URL.createObjectURL(file); await once(img, 'load'); const d = toJpeg(img, img.naturalWidth, img.naturalHeight); URL.revokeObjectURL(img.src); return d; }
   const WALK_CHECKS = ['Filmed every room/area, inside closets and corners', 'Customer showed what STAYS (marked or set aside)', 'Stairs, elevator, door widths, carry distance to the truck', 'Where the truck and trailer can park', 'Heavy items: concrete, soil, appliances, pianos, hot tub', 'Asked about paint, chemicals, propane, anything hazardous', 'Timing: when they need it done, deadlines (closing, move-out)', 'Who decides and who will be home on the day'];
+  // Ticking is not enough for these: the AI needs the answer.
+  const WALK_ASK = { 1: 'What stays? e.g. bricks by the wall, two bikes', 2: 'e.g. 5 steps, gate 40 inches wide', 3: 'e.g. truck in the lane, bin on the driveway', 6: 'e.g. first week of January', 7: 'e.g. the owner decides, the son will be home' };
+  const walkChecklist = (W) => WALK_CHECKS.map((c, i) => ((W.checks || {})[i] ? '✓ ' : '✗ ') + c + ((W.ans || {})[i] ? ': ' + W.ans[i] : '')).join('; ');
   function viewWalk() {
     const qs = new URLSearchParams((location.hash.split('?')[1] || ''));
     const W = S.walk || (S.walk = { leadId: qs.get('lead') || '', clips: [], notes: '', result: null, busy: '' });
@@ -636,6 +639,7 @@
     shell('Video estimate', `
       <label class="f">Customer</label><select class="in" id="wlead">${opts}</select>
       <div id="newc" style="display:${W.leadId === '__new' ? 'block' : 'none'}"><div class="two"><div><label class="f">Name</label><input class="in" id="nc_name" data-nc="name" value="${esc((W.nc || {}).name)}"></div><div><label class="f">Phone</label><input class="in" id="nc_phone" data-nc="phone" type="tel" value="${esc((W.nc || {}).phone)}"></div></div><label class="f">Address</label><input class="in" id="nc_addr" data-nc="addr" value="${esc((W.nc || {}).addr)}"></div>
+      <div id="wprev" style="margin-top:12px"></div>
       <h2>1 · Walkthrough</h2>
       <div class="muted small">Meta glasses: open the Meta AI app → import the video to your phone's gallery, then pick it here. Phone videos and photos work too. Pick as many videos as you need: short ones for each area work best. The video stays on your phone; only still frames are sent.</div>
       <div class="btns"><label class="btn dark">🎥 ${W.clips.some((c) => !c.photos) ? 'Add more videos' : 'Choose videos'}<input type="file" accept="video/*" multiple id="wvid" hidden></label><label class="btn ghost">📷 Add photos<input type="file" accept="image/*" multiple id="wpic" hidden></label>${nFr ? '<button class="btn ghost" id="wclear">Clear all</button>' : ''}</div>
@@ -643,7 +647,7 @@
       ${W.clips.map((c, i) => { if (!c.photos) vno++; return `<div class="clip"><div class="row"><b class="grow">${c.photos ? 'Photos' : 'Video ' + vno + ' · ' + mmss(c.sec)} <span class="muted small">${c.frames.length} picture${c.frames.length === 1 ? '' : 's'}</span></b><button class="linkbtn" type="button" data-rmclip="${i}">Remove</button></div><div class="thumbs strip">${c.frames.map((f) => `<img src="${f.src}" alt="">`).join('')}</div></div>`; }).join('')}
       ${nFr ? `<div class="muted small">${nFr > WALK_MAX ? `${nFr} pictures. The AI looks at ${WALK_MAX} of them, spread evenly over every video.` : `${nFr} pictures ready. The AI looks at all of them.`}</div>` : ''}
       <h2>2 · Make sure you covered</h2>
-      <div class="card checklist">${WALK_CHECKS.map((c, i) => `<label class="ck ${(W.checks || {})[i] ? 'done' : ''}"><input type="checkbox" data-wc="${i}" ${(W.checks || {})[i] ? 'checked' : ''} hidden><span class="box">${(W.checks || {})[i] ? '✓' : ''}</span><span class="grow">${c}</span></label>`).join('')}</div>
+      <div class="card checklist">${WALK_CHECKS.map((c, i) => `<label class="ck ${(W.checks || {})[i] ? 'done' : ''}"><input type="checkbox" data-wc="${i}" ${(W.checks || {})[i] ? 'checked' : ''} hidden><span class="box">${(W.checks || {})[i] ? '✓' : ''}</span><span class="grow">${c}</span></label>${WALK_ASK[i] ? `<input class="in ans" data-wa="${i}" ${(W.checks || {})[i] ? '' : 'hidden'} placeholder="${WALK_ASK[i]}" value="${esc((W.ans || {})[i] || '')}">` : ''}`).join('')}</div>
       <h2>3 · Notes</h2>
       <div class="composer" style="position:static;padding:0"><button class="micbtn" id="wmic" aria-label="Talk">🎙️</button><textarea class="in grow" id="wnotes" rows="3" placeholder="What the customer said: what goes, what stays, stairs, parking, timing, anything the camera missed">${esc(W.notes)}</textarea></div>
       ${walkExtras(W)}
@@ -653,7 +657,8 @@
     const sel = document.getElementById('wlead');
     sel.onchange = () => { W.leadId = sel.value; W.result = null; viewWalk(); };
     const notes = document.getElementById('wnotes'); notes.oninput = () => { W.notes = notes.value; };
-    $app.querySelectorAll('[data-wc]').forEach((cb) => cb.onchange = () => { W.checks = W.checks || {}; W.checks[cb.dataset.wc] = cb.checked; const row = cb.closest('.ck'); row.classList.toggle('done', cb.checked); row.querySelector('.box').textContent = cb.checked ? '✓' : ''; });
+    $app.querySelectorAll('[data-wc]').forEach((cb) => cb.onchange = () => { W.checks = W.checks || {}; W.checks[cb.dataset.wc] = cb.checked; const row = cb.closest('.ck'); row.classList.toggle('done', cb.checked); row.querySelector('.box').textContent = cb.checked ? '✓' : ''; const a = $app.querySelector(`[data-wa="${cb.dataset.wc}"]`); if (a) { a.hidden = !cb.checked; if (cb.checked && !a.value) a.focus(); } });
+    $app.querySelectorAll('[data-wa]').forEach((i) => i.oninput = () => { W.ans = W.ans || {}; W.ans[i.dataset.wa] = i.value; });
     $app.querySelectorAll('[data-nc]').forEach((i) => i.oninput = () => { W.nc = W.nc || {}; W.nc[i.dataset.nc] = i.value; });
     document.getElementById('wmic').onclick = () => listen(notes, (t) => { W.notes = t; });
     const clr = document.getElementById('wclear'); if (clr) clr.onclick = () => { W.clips = []; W.result = null; viewWalk(); };
@@ -678,9 +683,17 @@
       if (!ph.frames.length) W.clips.splice(W.clips.indexOf(ph), 1);
       W.busy = ''; W.result = null; viewWalk();
     };
+    // An estimate made earlier can be opened again without the videos, with today's rules and rates.
+    const prev = document.getElementById('wprev');
+    if (prev && l && !W.result) api('walks', { leadId: l.id }).then((r) => {
+      const last = (r.walks || [])[0]; if (!last || !document.getElementById('wprev') || W.result) return;
+      prev.innerHTML = `<button class="btn ghost full" type="button">↩ Open the last estimate (${new Date(last.created).toLocaleString('en-CA', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}, $${Number(last.price.subtotal).toLocaleString('en-CA')})</button>`;
+      prev.querySelector('button').onclick = async () => { try { const o = await api('walkPrice', { walkId: last.id, extras: last.extras || {} }); W.result = o.walk; W.x = { ...(o.walk.extras || {}) }; W.notes = W.notes || o.walk.notes || ''; viewWalk(); const h = document.getElementById('west'); if (h) h.scrollIntoView(); } catch (e) { toast(e.message); } };
+    }).catch(() => {});
     W.x = W.x || {};
     $app.querySelectorAll('[data-x]').forEach((i) => i.oninput = () => { W.x[i.dataset.x] = i.value; });
     document.getElementById('wx').ontoggle = (e) => { W.xOpen = e.target.open; };
+    const wai = document.getElementById('wai'); if (wai) wai.onclick = () => { ['heavy', 'heavyUnit', 'bins', 'binPrice', 'bobcatHours', 'bobcatRate', 'excavatorHours', 'excavatorRate', 'loads'].forEach((k) => { delete W.x[k]; }); document.getElementById('wre').click(); };
     const re = document.getElementById('wre'); if (re) re.onclick = async () => {
       re.disabled = true; W.notes = notes.value;
       try { const out = await api('walkPrice', { walkId: W.result.id, extras: W.x }); W.result = out.walk; W.xOpen = true; const y = window.scrollY; viewWalk(); window.scrollTo(0, y); toast('New price: $' + out.walk.price.subtotal.toLocaleString('en-CA')); }
@@ -694,10 +707,10 @@
           const x = await api('saveLead', { lead: { name, phone: document.getElementById('nc_phone').value, address: document.getElementById('nc_addr').value, source: 'Site visit / walkthrough', status: 'Contacted' } });
           upsert(S.leads, x.lead); W.leadId = x.lead.id;
         }
-        const missed = WALK_CHECKS.filter((c, i) => !(W.checks || {})[i]);
+        const missed = WALK_CHECKS.map((c, i) => !(W.checks || {})[i] ? c : i === 1 && !(W.ans || {})[1] ? 'You ticked what STAYS, but did not say what it is' : '').filter(Boolean);
         if (missed.length && !confirm(`Not covered yet:\n• ${missed.join('\n• ')}\n\nGet the estimate anyway?`)) return;
         W.busy = 'Sending pictures…'; viewWalk();
-        const out = await sendWalk(W, { leadId: W.leadId, notes: W.notes, extras: W.x, checklist: WALK_CHECKS.map((c, i) => ((W.checks || {})[i] ? '✓ ' : '✗ ') + c).join('; ') }, busy);
+        const out = await sendWalk(W, { leadId: W.leadId, notes: W.notes, extras: W.x, checklist: walkChecklist(W) }, busy);
         W.result = out.walk; W.busy = ''; load(true).catch(() => {}); viewWalk();
         say(`About ${Math.round(out.walk.read.cubic_yards)} cubic yards. ${out.walk.price.bigJob ? `This is a big job: ${out.walk.price.bigJob.reasons.join(', ')}. ${out.walk.price.bigJob.unpriced.length ? `${out.walk.price.subtotal} dollars covers the labour and hauling only. You still need to add ${out.walk.price.bigJob.unpriced.length} extra${out.walk.price.bigJob.unpriced.length > 1 ? 's' : ''}.` : `Suggested price ${out.walk.price.subtotal} dollars before HST.`}` : `Suggested price ${out.walk.price.subtotal} dollars before HST.`}`);
       } catch (err) { W.busy = ''; toast(err.message); viewWalk(); }
@@ -710,30 +723,45 @@
     const ai = (v, u) => v ? `AI: ${v}${u || ''}` : '0'; const hrs = (t) => (rd.equipment || []).filter((q) => q.type === t).reduce((s, q) => s + (+q.hours || 0), 0);
     const inp = (k, ph) => `<input class="in" inputmode="decimal" data-x="${k}" value="${esc(x[k] || '')}" placeholder="${esc(ph)}">`;
     const rate = (v) => v ? '$' + v : 'Price?';
-    return `<details class="fold xtra" ${W.xOpen || (W.result && W.result.price.bigJob) ? 'open' : ''} id="wx"><summary>🧱 Heavy stuff, equipment and bins</summary><div class="card">
+    return `<details class="fold xtra" ${W.xOpen ? 'open' : ''} id="wx"><summary>🧱 Change the brick, bobcat or bin numbers (optional)</summary><div class="card">
+      <div class="small" style="margin-bottom:4px"><b>You don’t need to fill this in.</b> The AI works out the tonnes, the bins and the machine time from your videos. Type a number only if you know better.</div>
       <label class="f">Concrete, brick or soil</label><div class="two"><div>${inp('heavy', ai(rd.heavy_tonnes, ' t'))}</div><div><select class="in" data-x="heavyUnit"><option value="tonnes">tonnes</option><option value="yards" ${x.heavyUnit === 'yards' ? 'selected' : ''}>cubic yards</option></select></div></div>
       <label class="f">Bobcat: hours × $ per hour</label><div class="two"><div>${inp('bobcatHours', ai(hrs('bobcat'), ' h'))}</div><div>${inp('bobcatRate', rate(e.bobcatPerHour))}</div></div>
       <label class="f">Excavator: hours × $ per hour</label><div class="two"><div>${inp('excavatorHours', ai(hrs('excavator'), ' h'))}</div><div>${inp('excavatorRate', rate(e.excavatorPerHour))}</div></div>
       <label class="f">Bins: how many × $ each</label><div class="two"><div>${inp('bins', ai(rd.bins))}</div><div>${inp('binPrice', rate(e.binEach))}</div></div>
       <div class="two"><div><label class="f">Trailer loads</label>${inp('loads', rd.cubic_yards ? 'AI: ' + (Math.ceil(rd.cubic_yards / (e.trailerYards || 16.5) * 10) / 10) : 'AI decides')}</div><div><label class="f">Camper / trailer removal $</label>${inp('vehiclePrice', rate(e.vehicleRemoval))}</div></div>
-      <div class="muted small">Leave a box empty and the AI’s number is used. Type 0 for none.</div>
+      <div class="muted small">Type 0 for none.</div>${W.result && ['heavy', 'bins', 'binPrice', 'bobcatHours', 'bobcatRate', 'excavatorHours', 'excavatorRate', 'loads'].some((k) => String(x[k] || '').trim()) ? '<div class="btns"><button class="btn ghost full" id="wai" type="button">↺ Use the AI’s numbers instead</button></div>' : ''}
       ${W.result ? '<div class="btns"><button class="btn dark full" id="wre">↻ Update the price</button></div>' : ''}</div></details>`;
+  }
+  // Brick and concrete: what the AI saw, pile by pile, and how it got to the tonnes.
+  function walkHeavy(rd, x) {
+    const t = +rd.heavy_tonnes || 0, piles = (rd.heavy || []).filter((h) => h && +h.tonnes > 0), mine = String(x.heavy || '').trim();
+    if (!t && !piles.length) return '';
+    const sum = piles.length ? Math.round(piles.reduce((s, h) => s + +h.tonnes, 0) * 10) / 10 : t, range = +rd.heavy_high > +rd.heavy_low ? ` (could be ${+rd.heavy_low} to ${+rd.heavy_high})` : '';
+    return `<div class="heavybox"><b>🧱 AI’s guess: about ${sum} tonnes${range}</b>${piles.map((h) => `<div class="row small"><span class="grow">${esc(h.what)}, ${esc(h.where || '')}<br><span class="muted">${esc(h.how || '')}</span></span><b>${+h.tonnes} t</b></div>`).join('')}${mine ? `<div class="small overdue">You typed ${esc(mine)} ${x.heavyUnit === 'yards' ? 'cubic yards' : 'tonnes'}, so your number is used.</div>` : ''}</div>`;
   }
   function walkResult(w, l) {
     const rd = w.read, p = w.price;
     const list = (arr) => (arr || []).map((x) => `<li>${esc(typeof x === 'string' ? x : `${x.quantity > 1 ? x.quantity + ' × ' : ''}${x.label}`)}</li>`).join('');
     const big = p.bigJob;
-    return `<h2>4 · Estimate</h2>
-      ${big ? `<div class="card issue"><div class="title">⚠️ Big job, not a truck-load price</div><div>${esc(big.reasons.join(' · '))}</div>${big.unpriced.length ? `<div style="margin-top:6px"><b>Not in the price yet:</b> ${esc(big.unpriced.join('; '))}. Fill it in above and tap Update the price, or put a price on each line below.</div>` : ''}</div>` : ''}
+    const cam = p.lines.some((x) => x.key === 'vehicle' && x.needsPrice);
+    return `<h2 id="west">4 · Estimate</h2>
+      ${big ? `<div class="card issue"><div class="title">⚠️ Big job, not a truck-load price</div><div>${esc(big.reasons.join(' · '))}</div>${big.unpriced.length ? `<div style="margin-top:6px"><b>Not in the price yet:</b> ${esc(big.unpriced.join('; '))}. Put a price on the line below.</div>` : ''}</div>` : ''}
       <div class="card"><div class="title">$${p.subtotal.toLocaleString('en-CA')} <span class="muted small">before HST · ${esc(p.confidence)} confidence</span></div>
         <p class="small" style="margin:6px 0">${esc(rd.summary_for_owner || '')}</p>
-        <dl class="kv"><dt>Job</dt><dd>${esc(rd.job_type || '')}</dd><dt>Volume</dt><dd>~${Math.round(rd.cubic_yards)} cu yd${rd.heavy_tonnes ? ' + ' + rd.heavy_tonnes + ' t heavy' : ''}</dd><dt>Crew</dt><dd>${esc(rd.crew_size)} people · ~${esc(rd.onsite_hours)} h on site</dd><dt>Access</dt><dd>${rd.stairs_flights ? rd.stairs_flights + ' flight(s) of stairs' : 'No stairs'}${rd.long_carry ? ', long carry' : ''}</dd></dl>
+        ${walkHeavy(rd, w.extras || {})}${(p.notes || []).map((t) => `<p class="small muted" style="margin:6px 0">ℹ️ ${esc(t)}</p>`).join('')}<dl class="kv"><dt>Job</dt><dd>${esc(rd.job_type || '')}</dd><dt>Volume</dt><dd>~${Math.round(rd.cubic_yards)} cu yd${rd.heavy_tonnes ? ' + ' + rd.heavy_tonnes + ' t heavy' : ''}</dd><dt>Crew</dt><dd>${esc(rd.crew_size)} people · ~${esc(rd.onsite_hours)} h on site</dd><dt>Access</dt><dd>${rd.stairs_flights ? rd.stairs_flights + ' flight(s) of stairs' : 'No stairs'}${rd.long_carry ? ', long carry' : ''}</dd></dl>
         ${(rd.hazards || []).length ? `<div class="overdue small" style="margin-top:8px">⚠️ ${esc(rd.hazards.join(', '))}</div>` : ''}
         ${(rd.missing || []).length ? `<details class="more"><summary>Confirm before sending (${rd.missing.length})</summary><ul class="small">${list(rd.missing)}</ul></details>` : ''}
         <details class="more"><summary>Items seen (${(rd.items || []).length})</summary><ul class="small">${list(rd.items)}</ul></details></div>
-      <label class="f">Quote lines (before HST) — change anything</label>
-      <div id="wrows">${p.lines.map((it, i) => `<div class="itemrow ${it.needsPrice ? 'need' : ''}" data-row="${i}"><input class="in" data-k="desc" value="${esc(it.desc)}"><input class="in qty" data-k="qty" inputmode="decimal" value="${esc(it.qty)}"><input class="in price" data-k="price" inputmode="decimal" value="${it.needsPrice ? '' : esc(it.price)}" ${it.needsPrice ? 'placeholder="Price?"' : ''}><span></span></div>`).join('')}</div>
+      <label class="f">How the price adds up (only you see this)</label>
+      <div id="wrows">${p.lines.map((it, i) => `<div class="itemrow ${it.needsPrice ? 'need' : ''}" data-row="${i}" data-key="${esc(it.key || '')}"><input class="in" data-k="desc" value="${esc(it.desc)}"><input class="in qty" data-k="qty" inputmode="decimal" value="${esc(it.qty)}"><input class="in price" data-k="price" inputmode="decimal" value="${it.needsPrice ? '' : esc(it.price)}" ${it.needsPrice ? 'placeholder="Price?"' : ''}><span></span></div>`).join('')}</div>
       <div class="muted small" id="wtot"></div>
+      ${cam ? '<div class="muted small">No price on the camper: it stays off the quote, and the quote says it is not included.</div>' : ''}
+      ${walkSide(w)}
+      <h2>5 · What the customer sees</h2>
+      <label class="f">One line on the quote</label><input class="in" id="wline" value="${esc(custLine(w, l))}">
+      <label class="ck" style="border:0"><input type="checkbox" id="wall" hidden><span class="box"></span><span class="grow">Show the customer every line instead</span></label>
+      <div class="card" id="wsee"></div>
       <label class="f">Deposit %</label><input class="in" id="wdep" inputmode="decimal" style="max-width:120px" value="${big ? 50 : esc(S.settings.depositPct || 30)}">
       <label class="f">Scope on the quote</label><textarea class="in" id="wscope" rows="5">${esc(rd.scope_for_quote || '')}</textarea>
       <div class="btns"><button class="btn full" id="wsend" ${l ? '' : 'disabled'}>📄 Create quote & text ${esc(l ? first(l.name) : 'customer')}</button>
@@ -742,23 +770,65 @@
         ${l ? `<button class="btn ghost" data-go="#/lead/${l.id}">Open lead</button>` : ''}</div>
       <div class="muted small">Suggested from your estimating rates (⚙️ → Estimating rates). Check the price before sending.</div>`;
   }
+  const JOBNAME = { 'hoarding cleanout': 'Property cleanup', other: 'Property cleanup', 'light demolition': 'Light demolition and removal' };
+  const custLine = (w, l) => { const j = String(w.read.job_type || 'other').toLowerCase(), n = JOBNAME[j] || j[0].toUpperCase() + j.slice(1), a = l && (l.address || l.town); return `${n}${a ? ' at ' + a : ''}: labour, equipment, loading, haul-away and disposal`; };
+  // His side of the job: what it costs him and what he keeps. Never sent to a customer.
+  // Garbage bins and dumping, budgeted at the highest prices around.
+  function dumpBudget(rd, e) {
+    const y = +rd.cubic_yards || 0, t = Math.round(y * (e.junkTonnePerYard || 0.15) * 10) / 10;
+    if (y < 25) return { cost: Math.round(t * (e.dumpPerTonne || 190)), how: `about ${t} t to the dump in your trailer, at $${e.dumpPerTonne || 190} a tonne` };
+    const n = Math.ceil(y / 40), over = Math.max(0, Math.round((t - n * (e.mixBinTonnes || 3.5)) * 10) / 10);
+    return { cost: Math.round(n * (e.mixBinCost || 750) + over * (e.extraTonne || 155)), how: `${n} × 40-yard bin at $${e.mixBinCost || 750}, about ${t} t${over ? `, ${over} t over at $${e.extraTonne || 155}` : ''}` };
+  }
+  function walkSide(w) {
+    const rd = w.read, x = w.extras || {}, e = S.settings.estimator || {}, line = (k) => { const q = w.price.lines.find((v) => v.key === k); return q ? q.qty * q.price : 0; }, dump = dumpBudget(w.price.read || rd, e), nb = (w.price.lines.find((v) => v.key === 'bins') || {}).qty || 0;
+    const f = (k, label, v, hint) => `<div><label class="f">${label}</label><input class="in" inputmode="decimal" data-c="${k}" value="${esc(x[k] !== undefined && x[k] !== '' ? x[k] : v)}">${hint ? `<div class="muted small">${esc(hint)}</div>` : ''}</div>`;
+    return `<h2>What you keep</h2><div class="card" id="wside"><div class="two">${f('cPeople', 'People', rd.crew_size || 2)}${f('cDays', 'Days', Math.max(1, Math.ceil((+rd.onsite_hours || 4) / 9)))}</div>
+      <div class="two">${f('cPay', 'Pay per person per day $', e.crewDayPay || 350)}${f('cMach', 'Bobcat / machine $', line('bobcat') + line('excavator') || 0)}</div>
+      ${f('cBins', 'Brick bins cost you $', nb * (e.binCost || 750), nb ? `${nb} × $${e.binCost || 750}, dumping included` : 'none needed')}
+      ${f('cMix', 'Garbage bins and dumping $', dump.cost, dump.how)}
+      <div class="two">${f('cDump', 'Gas, trailer, other $', '')}${f('cKeep', 'Profit you want %', e.keepPct || 30)}</div>
+      <div id="wkeep" style="margin-top:10px"></div><div class="muted small">Only you see this. Bins use the highest price we found, so you have room. Change the days to compare one day with two.</div></div>`;
+  }
   function bindWalkResult(w, l) {
     const n = (v) => parseFloat(String(v).replace(/[^0-9.]/g, '')) || 0;
-    const rows = () => [...$app.querySelectorAll('#wrows .itemrow')].map((r) => ({ desc: r.querySelector('[data-k=desc]').value, qty: n(r.querySelector('[data-k=qty]').value) || 1, price: n(r.querySelector('[data-k=price]').value) }));
+    const rows = () => [...$app.querySelectorAll('#wrows .itemrow')].map((r) => ({ key: r.dataset.key, desc: r.querySelector('[data-k=desc]').value, qty: n(r.querySelector('[data-k=qty]').value) || 1, price: n(r.querySelector('[data-k=price]').value) }));
     const tot = () => { const s = rows().reduce((a, it) => a + it.qty * it.price, 0); const h = S.settings.hstNumber ? +S.settings.hstRate || 13 : 0; document.getElementById('wtot').textContent = `Subtotal ${money(s)}${h ? ` · with HST $${(s * (1 + h / 100)).toFixed(2)}` : ''} · deposit ${n(document.getElementById('wdep').value)}% = ${money(s * (1 + h / 100) * (n(document.getElementById('wdep').value)) / 100)}`; };
+    // The customer gets one price for the whole job. A camper or vehicle is a separate line, or left out if it has no price.
+    const all = document.getElementById('wall');
+    const custItems = () => {
+      const rs = rows().filter((r) => r.desc && r.price);
+      if (all.checked) return rs.map(({ desc, qty, price }) => ({ desc, qty, price }));
+      const own = rs.filter((r) => r.key === 'vehicle'), rest = rs.filter((r) => r.key !== 'vehicle'), sum = Math.round(rest.reduce((s, r) => s + r.qty * r.price, 0) * 100) / 100;
+      return [...(sum ? [{ desc: document.getElementById('wline').value.trim() || custLine(w, l), qty: 1, price: sum }] : []), ...own.map(({ desc, qty, price }) => ({ desc, qty, price }))];
+    };
+    const leftOut = () => rows().filter((r) => r.key === 'vehicle' && r.desc && !r.price).map((r) => r.desc.replace(/^Remove\s+/i, ''));
+    const scope = () => { const t = document.getElementById('wscope').value.trim(), o = leftOut().filter((v) => !t.toLowerCase().includes(v.toLowerCase())); return t + (o.length ? `\nNot included: ${o.join(', ')}. We can price ${o.length > 1 ? 'them' : 'it'} separately.` : ''); };
+    const see = () => {
+      document.getElementById('wsee').innerHTML = custItems().map((i) => `<div class="row" style="padding:4px 0"><span class="grow">${esc(i.desc)}</span><b>${money(i.qty * i.price)}</b></div>`).join('') + (leftOut().length ? `<div class="muted small">Not included: ${esc(leftOut().join(', '))}</div>` : '');
+      const c = (k) => n((document.querySelector(`[data-c="${k}"]`) || {}).value), rs = rows(), tl = rs.reduce((s, r) => s + r.qty * r.price, 0), people = c('cPeople'), days = c('cDays');
+      const wages = people * days * c('cPay'), cost = wages + c('cBins') + c('cMix') + c('cMach') + c('cDump'), safe = cost * 1.1, keep = tl - safe;
+      const pct = Math.min(80, c('cKeep')), goal = Math.ceil(safe / (1 - pct / 100) / 50) * 50;
+      const extra = rs.filter((r) => ['bins', 'bobcat', 'excavator', 'vehicle'].includes(r.key)).reduce((s, r) => s + r.qty * r.price, 0), labour = people * days * 8 * ((S.settings.estimator || {}).labourPerHour || 75);
+      const el = document.getElementById('wkeep'); if (el) el.innerHTML = `<div class="row"><span class="grow">Your costs, with 10% to be safe</span><b>${money(safe)}</b></div><div class="row"><span class="grow"><b>You keep, before tax</b></span><b class="${keep <= 0 ? 'overdue' : ''}" style="font-size:20px">${keep < 0 ? '-' : ''}${money(Math.abs(keep)) || '$0'}</b></div>${goal > tl + 25 ? `<div class="small" style="margin-top:8px">To keep ${pct}%, charge <b>${money(goal)}</b>.</div><button class="btn ghost full" type="button" id="wgoal" style="margin-top:6px">Use ${money(goal)}</button>` : `<div class="small" style="margin-top:8px">That is ${tl ? Math.round(keep / tl * 100) : 0}% of the price ✓</div>`}${tl - extra < labour ? `<div class="overdue small">Price looks low: ${people} people for ${days} day${days === 1 ? '' : 's'} at your hourly rate is ${money(labour)} for the labour alone.</div>` : ''}`;
+      const g = document.getElementById('wgoal'); if (g) g.onclick = () => { const v = $app.querySelector('[data-key=volume] [data-k=price]'); if (!v) return; v.value = Math.round((n(v.value) + goal - tl) * 100) / 100; see(); tot(); toast('Price is now ' + money(goal) + ' before HST'); };
+    };
+    $app.querySelectorAll('[data-c]').forEach((i) => { i.oninput = () => { S.walk.x[i.dataset.c] = i.value; see(); }; });
+    all.onchange = () => { const b = all.closest('.ck'); b.classList.toggle('done', all.checked); b.querySelector('.box').textContent = all.checked ? '✓' : ''; document.getElementById('wline').disabled = all.checked; see(); };
+    document.getElementById('wline').addEventListener('input', see); $app.querySelector('#wrows').addEventListener('input', see); see();
     tot(); $app.querySelector('#wrows').addEventListener('input', tot); document.getElementById('wdep').addEventListener('input', tot);
     document.getElementById('wask').onclick = () => {
       S.chat.push({ role: 'user', text: `I just did a video walkthrough${l ? ' for ' + l.name + ' (lead ' + l.id + ')' : ''}. The read: ${w.read.summary_for_owner} About ${Math.round(w.read.cubic_yards)} cu yd, ${w.read.crew_size} crew, ${w.read.onsite_hours} h. Suggested lines: ${rows().map((r) => r.desc + ' $' + r.qty * r.price).join('; ')}. Help me finalize the price and quote.` });
       saveChat(); go('#/ask'); ask(S.chat.pop().text);
     };
     const sendAs = (type, btn) => { if (btn && l) btn.onclick = async () => {
-      const open = [...$app.querySelectorAll('#wrows .itemrow.need')].filter((r) => r.querySelector('[data-k=desc]').value.trim() && !n(r.querySelector('[data-k=price]').value));
+      const open = [...$app.querySelectorAll('#wrows .itemrow.need')].filter((r) => r.dataset.key !== 'vehicle' && r.querySelector('[data-k=desc]').value.trim() && !n(r.querySelector('[data-k=price]').value));
       if (open.length) { open[0].querySelector('[data-k=price]').focus(); return toast('Put a price on: ' + open[0].querySelector('[data-k=desc]').value); }
-      const items = rows().filter((it) => it.desc && it.price);
+      const items = custItems();
       if (!items.length) return toast('Add a price');
       btn.disabled = true;
       try {
-        const r = await api('saveDoc', { doc: { type, leadId: l.id, items, ...(type === 'quote' ? { depositPct: document.getElementById('wdep').value } : {}), notes: document.getElementById('wscope').value } });
+        const r = await api('saveDoc', { doc: { type, leadId: l.id, items, ...(type === 'quote' ? { depositPct: document.getElementById('wdep').value } : {}), notes: scope() } });
         upsert(S.docs, r.doc);
         api('saveLead', { lead: { id: l.id, quote: String(r.doc.subtotal), ...(['New', 'Contacted'].includes(l.status) ? { status: 'Quoted', followUp: addDays(today(), 1) } : {}) } }).then((x) => upsert(S.leads, x.lead)).catch(() => {});
         confirmSend({ to: l.phone, who: l.name, leadId: l.id, purpose: type, body: type === 'invoice' ? `Hi ${first(l.name)}, it’s GTA Junk and Property Cleanout. Here is your invoice for ${money(r.doc.total)}${r.doc.tax ? ' including HST' : ''}: ${r.doc.url}` : `Hi ${first(l.name)}, thanks for walking us through the job. Your fixed price is ${money(r.doc.total)}${r.doc.tax ? ' including HST' : ' plus HST'}, all-in: labour, loading, haul-away and disposal. A ${r.doc.depositPct}% deposit locks in your date. Review and accept here: ${r.doc.url}` }, () => { S.walk = null; go('#/doc/' + r.doc.id); });
@@ -1324,7 +1394,7 @@
         <label class="f">Google review link</label><input class="in" name="reviewUrl" value="${esc(S.settings.reviewUrl || '')}">
         <div class="btns"><button class="btn dark" type="submit">Save business settings</button></div></form>
       <h2>Estimating rates (video estimates)</h2>
-      <form id="er" class="card"><div class="two">${[['minimum', 'Junk/garage minimum $'], ['estateMinimum', 'Estate minimum $'], ['hotTubMinimum', 'Hot tub from $'], ['perYard', '$ per cubic yard'], ['stairsPerFlight', 'Stairs $ per flight'], ['longCarry', 'Long carry $'], ['dismantlePerHour', 'Dismantle/demo $ per crew-hour'], ['heavyPerTonne', 'Heavy materials $ per tonne'], ['bobcatPerHour', 'Bobcat $ per hour'], ['excavatorPerHour', 'Excavator $ per hour'], ['binEach', 'Bin $ each'], ['vehicleRemoval', 'Camper/trailer removal $'], ['trailerYards', 'Trailer size (cu yd)']].map(([k, t]) => `<div><label class="f">${t}</label><input class="in" name="${k}" inputmode="decimal" value="${esc((S.settings.estimator || {})[k])}"></div>`).join('')}</div>
+      <form id="er" class="card"><div class="two">${[['minimum', 'Junk/garage minimum $'], ['estateMinimum', 'Estate minimum $'], ['hotTubMinimum', 'Hot tub from $'], ['perYard', '$ per cubic yard'], ['stairsPerFlight', 'Stairs $ per flight'], ['longCarry', 'Long carry $'], ['dismantlePerHour', 'Dismantle/demo $ per crew-hour'], ['heavyPerTonne', 'Heavy materials $ per tonne'], ['bobcatPerHour', 'Bobcat $ per hour'], ['excavatorPerHour', 'Excavator $ per hour'], ['binEach', 'Brick bin: you charge $'], ['binCost', 'Brick bin: costs you $'], ['binTonnes', 'Most tonnes in one brick bin'], ['mixBinCost', '40-yard garbage bin: costs you $'], ['mixBinTonnes', 'Tonnes included in it'], ['extraTonne', 'Each extra tonne $'], ['keepPct', 'Profit you want %'], ['labourPerHour', 'You bill per person per hour $'], ['crewDayPay', 'Crew pay per person per day $'], ['vehicleRemoval', 'Camper/trailer removal $'], ['trailerYards', 'Trailer size (cu yd)']].map(([k, t]) => `<div><label class="f">${t}</label><input class="in" name="${k}" inputmode="decimal" value="${esc((S.settings.estimator || {})[k])}"></div>`).join('')}</div>
         <div class="muted small">The AI measures the job; these rates turn it into a price. Starting values are placeholders, so set them to your real numbers.</div>
         <div class="btns"><button class="btn dark" type="submit">Save rates</button></div></form>` : ''}
       <h2>My profile (email signature)</h2>
