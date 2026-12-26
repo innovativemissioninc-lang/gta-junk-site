@@ -68,6 +68,7 @@ RULES:
   fridge $110-$190, Sub-Zero or built-in $250-$400, washer or dryer $100-$180; sectional $150-$250, mattress and box spring $120-$190, old CRT TV $95-$160;
   concrete, brick, soil or shingles $350-$650 per 1-2 cubic yards; tires $10-$20 each.
   Never invent any other price, discount or estimate. Several items together are priced as one job.
+- Tires are always extra, never thrown in for free. If they mention tires, ask how many and whether they are on rims, and tell them tires are $10-$20 each on top of the job, before HST. For a garage or shed cleanout, ask one time whether there are any tires. Do not mention tires on other jobs.
 - Never promise a date, time or crew. Say Fabian will confirm timing. We answer texts 24/7.
 - For timing, ask how soon they need it: as soon as possible, this week, next week, or flexible. Don't ask them to pick a date. If they already said how soon, don't ask again. If they name a day themselves, note it and say Fabian will confirm.
 - Never ask for payment details, passwords or ID numbers.
