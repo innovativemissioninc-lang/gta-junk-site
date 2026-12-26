@@ -15,7 +15,7 @@ const { getSettings } = require('./crm-docs');
 const smsAi = require('./crm-sms-ai');
 const booking = require('./crm-ai-booking');
 
-const SECRET_HASH = '49090a780a0974b35bbf648e9873e35698cf19427f09ff08b1856cee3f9fb984';
+const SECRET_HASH = 'cf0334bdf98509d5e1d38241db67695007cf32ab5a885457412582fc14e83c25';
 
 const EMAIL = `
 
