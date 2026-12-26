@@ -13,6 +13,7 @@ const notify = require('./crm-notify');
 const ITEMS = { couch: 'a couch', bed: 'a bed', dresser: 'a dresser', fridge: 'a fridge', washer: 'a washer or dryer', treadmill: 'a treadmill', tv: 'a TV', box: 'a heavy item' };
 const { tripOf, LONG } = require('./crm-trip');
 const STAIRS = [0, 40, 65, 90];
+const SOON = { asap: 'as soon as possible', this: 'this week', next: 'next week', flex: 'flexible' };
 const LIMITS = { ip: 5, phone: 3, all: 80 }; // a day
 
 const list = (a) => (a.length < 2 ? a[0] || 'a heavy item' : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
@@ -27,17 +28,20 @@ function read(body) {
   const trip = away ? tripOf(from, to) : '';
   const price = heavy === 'heavy' || keys.length > 3 || trip === 'out' ? 0 : (away ? 199 : 99) + Math.max(0, keys.length - 1) * (away ? 50 : 40) + STAIRS[fl] + (trip === 'long' ? LONG : 0);
   const other = clean(String(body.other || '').replace(/[^\p{L}\p{N} ,.'’-]+/gu, ' '), 60), items = list(keys.map((k) => ITEMS[k])), stairs = lift ? 'an elevator' : fl ? `${fl} flight${fl > 1 ? 's' : ''} of stairs` : 'no stairs';
-  return { keys, items, other: keys.includes('box') ? other : '', away, stairs, heavy, from, to, trip, price };
+  return { keys, items, other: keys.includes('box') ? other : '', away, stairs, heavy, from, to, trip, price, soon: Object.prototype.hasOwnProperty.call(SOON, body.soon) ? SOON[body.soon] : '' };
 }
 
 const nameOf = (v) => { const n = String(v || '').trim().split(/\s+/)[0] || ''; return /^[\p{L}'’-]{2,30}$/u.test(n) ? n.charAt(0).toUpperCase() + n.slice(1) : ''; };
 
 function texts(r, name) {
   const customer = [`Hi, I need ${r.items} moved ${r.away ? 'to another address' : 'inside my home'}.`, r.away ? [r.from && `Pickup: ${r.from}.`, r.to && `Drop-off: ${r.to}.`].filter(Boolean).join(' ') : r.from && `Address: ${r.from}.`,
-    `Access: ${r.stairs}.`, r.other && `The other item: ${r.other}.`, r.heavy === 'heavy' ? 'It is over 250 lb.' : r.heavy ? 'Not sure how heavy it is.' : '', name && `My name is ${name}.`, r.price ? `The page says from $${r.price} + HST.` : 'The page says you will price it.'].filter(Boolean).join(' ');
+    `Access: ${r.stairs}.`, r.other && `The other item: ${r.other}.`, r.heavy === 'heavy' ? 'It is over 250 lb.' : r.heavy ? 'Not sure how heavy it is.' : '', r.soon && (r.soon === 'flexible' ? 'I am flexible on when.' : `I need it ${r.soon}.`), name && `My name is ${name}.`, r.price ? `The page says from $${r.price} + HST.` : 'The page says you will price it.'].filter(Boolean).join(' ');
+  const n = r.keys.length, sure = r.price && !r.heavy && !r.keys.includes('box'), only = n > 1 ? 'those are the only items' : "that's the only item";
   const reply = [`Hi${name ? ' ' + name : ''}! This is the AI assistant at GTA Heavy Item Helper, part of GTA Junk.`, `Got it: ${r.items}, ${r.away ? 'going to another address' : 'inside your home'}, ${r.stairs}.`,
-    r.price ? `That starts from $${r.price} + HST${r.trip === 'long' ? ', with the longer drive included' : r.away && !r.trip ? ' for a short trip (a longer drive in the GTA adds $50)' : ''}, and Fabian confirms the price before we come.` : 'This one needs a quick look, so Fabian will text you the price.',
-    r.keys.includes('box') ? 'You can send a photo here too.' : '', name ? 'What day works best for you?' : "What's your first name, and what day works best for you?", 'Reply STOP to opt out.'].filter(Boolean).join(' ');
+    r.price ? `That starts from $${r.price} + HST${r.trip === 'long' ? ', with the longer drive included' : r.away && !r.trip ? ' for a short trip (a longer drive in the GTA adds $50)' : ''}${sure ? `. That price is good as long as ${only}. ${n < 3 ? `Each extra item is $${r.away ? 50 : 40}.` : 'Anything extra changes the price.'}` : ', and Fabian confirms the price before we come.'}` : 'This one needs a quick look, so Fabian will text you the price.',
+    r.keys.includes('box') ? 'You can send a photo here too.' : '', r.soon && (r.soon === 'flexible' ? "You're flexible on timing, so Fabian will text you our availability shortly." : `You need it ${r.soon}, so Fabian will text you our availability shortly.`),
+    sure ? (n > 1 ? 'Are those the only items you need moved?' : 'Is that the only item you need moved?') : '',
+    name ? (r.soon ? '' : 'How soon do you need it?') : r.soon ? "What's your first name?" : "What's your first name, and how soon do you need it?", 'Reply STOP to opt out.'].filter(Boolean).join(' ');
   return { customer, reply };
 }
 
@@ -70,6 +74,7 @@ async function handle({ body, ip, store }) {
   if (fresh) lead.source = 'Heavy Item Helper page';
   if (name && (!lead.name || digits(lead.name) === digits(lead.phone))) lead.name = name;
   if (r.from && !lead.address) lead.address = r.from;
+  if (r.soon) lead.timing = r.soon;
   if (!lead.job) lead.job = `Move ${r.items} ${r.away ? 'to another address' : 'inside the home'}`;
   lead.checks = { ...(lead.checks || {}), smsAsked: now };
   let sent = { ok: false, error: 'opted out' };

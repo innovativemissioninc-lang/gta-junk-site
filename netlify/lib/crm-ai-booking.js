@@ -43,7 +43,11 @@ function pricesOk(text, published) {
   // Heavy item moves: $99 at home (+$40 an item) or $199 to another address (+$50), up to 3 items, stairs +$40, $65 or $90, longer drive +$50.
   if (/GTA Heavy Item Helper/.test(published)) for (const [first, extra] of [[99, 40], [199, 50]]) for (let i = 0; i < 3; i++) for (const stairs of [0, 40, 65, 90]) { list.add('$' + (first + i * extra + stairs)); if (first === 199) list.add('$' + (first + i * extra + stairs + 50)); }
   const s = String(text || '');
-  return pricesIn(s).every((p) => list.has(p) && (p.includes('-') || new RegExp(`(from|start\\w*( at)?)\\s+${p.replace('$', '\\$\\s?').replace(/(\d)(?=(\d{3})+$)/g, '$1,?')}\\b`, 'i').test(s)));
+  // "Each extra item is $40", "$50 for every additional item", "a longer drive adds $50": published add-ons, not totals.
+  const t = !/GTA Heavy Item Helper/.test(published) ? s : s
+    .replace(/((?:extra|additional) item[^.$\n]{0,25})\$(?:40|50)\b(?!\s*-|[.,]\d)/gi, '$1').replace(/\$(?:40|50)\b(?=(?: more| extra)? (?:for |per )?(?:each |every |any )?(?:extra|additional) item)/gi, '')
+    .replace(/(longer drive[^.$\n]{0,30})\$50\b(?!\s*-|[.,]\d)/gi, '$1');
+  return pricesIn(t).every((p) => list.has(p) && (p.includes('-') || new RegExp(`(from|start\\w*( at)?)\\s+${p.replace('$', '\\$\\s?').replace(/(\d)(?=(\d{3})+$)/g, '$1,?')}\\b`, 'i').test(t)));
 }
 
 // '' when the slot can be booked, otherwise why not.
