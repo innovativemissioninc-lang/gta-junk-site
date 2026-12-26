@@ -38,7 +38,7 @@
     S.partners.sort((a, b) => (a.nextTouch || '9999').localeCompare(b.nextTouch || '9999'));
     if (!quiet) render(); else softRefresh();
   }
-  function logout() { S.token = null; S.me = null; S.chat = []; S.leads = []; S.partners = []; S.docs = []; S.pics = {}; try { sessionStorage.removeItem('gtjcrm_chat'); } catch (e) {} try { localStorage.removeItem('gtjcrm_token'); } catch (e) {} renderLogin(); }
+  function logout() { stopLive(); S.token = null; S.me = null; S.chat = []; S.leads = []; S.partners = []; S.docs = []; S.pics = {}; try { sessionStorage.removeItem('gtjcrm_chat'); } catch (e) {} try { localStorage.removeItem('gtjcrm_token'); } catch (e) {} renderLogin(); }
   const lead = (id) => S.leads.find((l) => l.id === id);
   const partner = (id) => S.partners.find((p) => p.id === id);
   function upsert(list, rec) { const i = list.findIndex((x) => x.id === rec.id); if (i >= 0) list[i] = rec; else list.unshift(rec); }
@@ -276,9 +276,11 @@
     return speechSynthesis.getVoices().filter((v) => /^en/i.test(v.lang)).sort((x, y) => score(y) - score(x))[0] || null;
   }
   // Short first piece so it starts talking quickly; the rest is fetched while that plays.
+  // "1 p.m." is not the end of a sentence: without this the voice stops in the middle.
+  const plainAbbr = (t) => String(t).replace(/\b([aApP])\.\s?[mM]\.(?=(\s+[A-Z])?)/g, (m, l, next) => l.toUpperCase() + 'M' + (next ? '.' : '')).replace(/\b(St|Rd|Ave|Dr|Mr|Mrs|Ms|Blvd|approx|vs|No)\.(?=\s)/g, '$1');
   function speechParts(text) {
     const out = []; let cur = '';
-    for (const x of (String(text).match(/[^.!?]+(?:[.!?]+(?=\s|$)|[.!?]+|$)/g) || [String(text)])) { cur += x; if (/[.!?]\s*$/.test(cur) && cur.trim().length >= (out.length ? 220 : 25)) { out.push(cur.trim()); cur = ''; } }
+    for (const x of (plainAbbr(text).match(/[^.!?]+(?:[.!?]+(?=\s|$)|[.!?]+|$)/g) || [plainAbbr(text)])) { cur += x; if (/[.!?]\s*$/.test(cur) && cur.trim().length >= (out.length ? 220 : 25)) { out.push(cur.trim()); cur = ''; } }
     if (cur.trim()) out.push(cur.trim());
     return out;
   }
@@ -314,7 +316,7 @@
         const loud = rms > need; m.recent.push(loud); if (m.recent.length > 6) m.recent.shift();
         if (!loud) { m.floor = rms < m.floor ? m.floor * 0.8 + rms * 0.2 : Math.min(0.05, m.floor * 1.01 + 0.00002); }
         if (m.recent.filter(Boolean).length >= (S.talking ? 4 : 3)) { m.buf = m.pre; m.pre = []; m.recent = []; m.voiced = 3; m.quiet = 0; m.idle = 0; onStart(); }
-        else if ((m.idle += ms) > 180e3 && !S.busy && !S.talking) stopLive('Stopped listening. Tap the mic to talk again');
+        else if ((m.idle += ms) > (document.hidden ? 120e3 : 600e3) && !S.busy && !S.talking) stopLive('Stopped listening. Tap the mic to talk again');
         return;
       }
       m.buf.push(f);
@@ -377,8 +379,21 @@
 
   // ---------- hands-free conversation: it listens, answers out loud, then listens again ----------
   const LIVE_TEXT = { listen: 'Listening… just talk', think: 'Thinking…', speak: 'Speaking', hear: 'I hear you…' };
+  const onAsk = () => (location.hash || '').startsWith('#/ask');
+  // The conversation goes with him to every page: a small call bar sits above the tabs.
+  function refreshAsk() { if (onAsk()) viewAssistant(); drawBar(); }
+  function drawBar() {
+    let bar = document.getElementById('livebar'); const show = S.live && !onAsk();
+    document.body.classList.toggle('in-call', !!show);
+    if (!show) { if (bar) bar.remove(); return; }
+    if (!bar) {
+      bar = document.createElement('div'); bar.id = 'livebar'; bar.innerHTML = '<button id="lbOpen"><i></i><span></span></button><button id="lbEnd">Hang up</button>'; document.body.appendChild(bar);
+      bar.querySelector('#lbOpen').onclick = () => go('#/ask'); bar.querySelector('#lbEnd').onclick = () => stopLive();
+    }
+    bar.className = S.liveState || ''; bar.querySelector('span').textContent = S.needTap ? 'Tap here to check and send' : { listen: 'Listening…', hear: 'I hear you…', think: 'Thinking…', speak: 'Speaking' }[S.liveState] || 'On a call';
+  }
   function liveState(st) {
-    S.liveState = st; const el = document.getElementById('live'); if (el) el.textContent = (LIVE_TEXT[st] || '') + (st === 'speak' ? (M ? '. Just talk to cut in' : '. Tap the button to cut in') : '');
+    S.liveState = st; drawBar(); const el = document.getElementById('live'); if (el) el.textContent = (LIVE_TEXT[st] || '') + (st === 'speak' ? (M ? '. Just talk to cut in' : '. Tap the button to cut in') : '');
     const mic = document.getElementById('mic'); if (mic) { mic.className = 'micbtn on ' + st; mic.textContent = st === 'speak' ? '✋' : '■'; }
   }
   async function startLive() {
@@ -403,9 +418,9 @@
     if (S.rec) { const r = S.rec; S.rec = null; r.onend = r.onresult = r.onerror = null; try { r.abort(); } catch (e) {} }
     hush(); if (S.wake) { S.wake.release().catch(() => {}); S.wake = null; }
     if (msg) toast(msg);
-    if ((location.hash || '').startsWith('#/ask')) viewAssistant();
+    refreshAsk();
   }
-  const GOODBYE = /^(ok(ay)?[, ]+)?(stop( listening)?|that'?s (all|it)( for now)?|goodbye|bye|we'?re done|i'?m done)[.! ]*$/i;
+  const GOODBYE = /^((ok(ay)?|alright|all right|yeah|thanks?( you)?|perfect|great|cool)[,.! ]+)*(stop( listening)?|that'?(s| will be| ll be) (all|it)( for now)?|(good ?)?bye([, ]+(good ?)?bye)*|we'?re done|i'?m done|hang up|(close|end|stop|finish) (the |this |our )?(conversation|call|chat))( now| please)?[.! ]*$/i;
   // Stopped on "and", "um", "for the"...: he is still thinking, so keep listening.
   const UNFINISHED = /\b(and|or|but|so|because|um+|uh+|like|the|a|an|to|for|with|at|on|in|of|is|my|his|her|their)$/i;
   function liveListen(carry) {
@@ -468,6 +483,7 @@
     $app.querySelectorAll('[data-pcancel]').forEach((b) => b.onclick = () => { const [i, j] = b.dataset.pcancel.split('-').map(Number); S.chat[i].pending[j].done = 'cancelled'; saveChat(); viewAssistant(); });
   }
   function listen(box, onDone) {
+    if (S.live) stopLive(); // one user of the microphone at a time
     if (!Rec) return toast('Use the mic on your keyboard to talk');
     if (S.rec) { S.rec.stop(); return; }
     hush();
@@ -500,21 +516,22 @@
   async function ask(text, spoken, photos) {
     text = String(text || '').trim(); if (!text || S.busy) return;
     hush();
-    S.chat.push({ role: 'user', text, ...(photos && photos.length ? { photos } : {}) }); S.busy = true; if (S.live) S.liveState = 'think'; saveChat(); viewAssistant();
+    S.chat.push({ role: 'user', text, ...(photos && photos.length ? { photos } : {}) }); S.busy = true; if (S.live) S.liveState = 'think'; S.needTap = false; saveChat(); refreshAsk();
     if (S.rec) { const r = S.rec; S.rec = null; try { r.abort(); } catch (e) {} }
     let reply = '', filler = null, firstPart = null;
     // A long look-up gets a quick word, like a person would, instead of dead air.
     const wait = setTimeout(() => { if (S.live && S.busy) filler = say(FILLERS[S.chat.length % FILLERS.length]); }, 3000);
     try {
-      const r = await api('assistant', { history: S.chat.map((m) => ({ role: m.role, text: m.text, photos: m.photos })), voice: !!(S.live && !(S.voiceOff > Date.now())) });
+      const r = await api('assistant', { history: S.chat.map((m) => ({ role: m.role, text: m.unheard ? m.text + '\n[The user did not hear this reply. Include what matters from it in your next one.]' : m.text, photos: m.photos })), page: location.hash, voice: !!(S.live && !(S.voiceOff > Date.now())) });
       S.chat.push({ role: 'assistant', text: r.reply, pending: r.pending || [], docs: r.docs || [] });
-      reply = r.reply; firstPart = r.first;
+      reply = r.reply; firstPart = r.first; S.needTap = !!(r.pending || []).length && !onAsk();
       if (r.changed && (r.changed.leads || r.changed.partners) || (r.docs || []).length) load(true).catch(() => {});
     } catch (err) { S.chat.push({ role: 'assistant', text: 'Sorry: ' + err.message }); reply = 'Sorry, that did not work. Try again.'; }
     clearTimeout(wait); if (filler) await filler;
-    S.busy = false; if (S.live) S.liveState = 'speak'; saveChat(); if ((location.hash || '').startsWith('#/ask')) viewAssistant();
-    if (S.live && S.next) { const more = S.next; S.next = ''; return ask(more, true); }
-    if (reply && (location.hash || '').startsWith('#/ask')) await say(reply, firstPart);
+    S.busy = false; if (S.live) S.liveState = 'speak'; saveChat(); refreshAsk();
+    // He said more before hearing this one: the next answer has to carry it.
+    if (S.live && S.next) { S.chat[S.chat.length - 1].unheard = true; const more = S.next; S.next = ''; return ask(more, true); }
+    if (reply && (S.live || onAsk())) await say(reply, firstPart);
     if (S.live) liveListen();
   }
 
@@ -1239,12 +1256,13 @@
     const v = (location.hash || '#/today').split('/')[1] || 'today';
     if (['today', 'leads', 'calendar', 'partners'].includes(v) && !document.activeElement.matches('input,textarea,select')) render();
   }
-  window.addEventListener('hashchange', () => { if (!(location.hash || '').startsWith('#/ask')) { stopLive(); hush(); } render(); });
+  window.addEventListener('hashchange', () => { if (onAsk()) S.needTap = false; else if (!S.live) hush(); render(); drawBar(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) {
       // The photo picker covers the app for a moment: pause, don't hang up.
       if (S.picking && Date.now() - S.picking < 3000) { if (S.rec) { const r = S.rec; S.rec = null; try { r.abort(); } catch (e) {} } return; }
-      stopLive();
-    } else if (S.live && S.picking) setTimeout(() => { if (S.picking) { S.picking = 0; liveListen(); } }, 2500); });
+      if (!M) stopLive(); // the phone's own listening can't run in the background; the open mic can
+    } else if (S.live && !S.picking) { if (S.ac && S.ac.state !== 'running') S.ac.resume(); try { navigator.wakeLock.request('screen').then((w) => { if (S.live) S.wake = w; else w.release(); }).catch(() => {}); } catch (e) {} }
+    else if (S.live && S.picking) setTimeout(() => { if (S.picking) { S.picking = 0; liveListen(); } }, 2500); });
   document.addEventListener('click', (e) => {
     const g = e.target.closest('[data-go]'); if (g) { e.preventDefault(); if (g.hasAttribute('data-newwalk')) S.walk = null; if (g.hasAttribute('data-newshot')) S.shot = null; return go(g.dataset.go); }
     if (e.target.closest('[data-back]')) return history.length > 1 ? history.back() : go('#/today');

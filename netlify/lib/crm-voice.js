@@ -33,7 +33,9 @@ async function speak(store, text) {
   } catch (e) { console.error('voice', e && e.message); return { off: 'voice service problem' }; }
 }
 // Same split as the app: a short first piece, so the reply and its first words travel together.
-function firstPart(text) {
+const plainAbbr = (t) => String(t).replace(/\b([aApP])\.\s?[mM]\.(?=(\s+[A-Z])?)/g, (m, l, next) => l.toUpperCase() + 'M' + (next ? '.' : '')).replace(/\b(St|Rd|Ave|Dr|Mr|Mrs|Ms|Blvd|approx|vs|No)\.(?=\s)/g, '$1');
+function firstPart(raw) {
+  const text = plainAbbr(raw);
   let cur = '';
   for (const x of (String(text).match(/[^.!?]+(?:[.!?]+(?=\s|$)|[.!?]+|$)/g) || [String(text)])) { cur += x; if (/[.!?]\s*$/.test(cur) && cur.trim().length >= 25) break; }
   return cur.trim();

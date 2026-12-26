@@ -149,7 +149,7 @@ exports.handle = async (event, store) => {
     if (a === 'speak') return json(200, await require('./crm-voice').speak(store, body.text));
     if (a === 'hear') return json(200, await require('./crm-voice').hear(store, body));
     if (a === 'assistant') {
-      const out = await runAssistant({ store, me, history: body.history });
+      const out = await runAssistant({ store, me, history: body.history, page: body.page });
       if (body.voice && out.reply) { const v = require('./crm-voice'), text = v.firstPart(out.reply), r = await v.speak(store, text); if (r.src) out.first = { text, src: r.src }; }
       return json(200, out);
     }

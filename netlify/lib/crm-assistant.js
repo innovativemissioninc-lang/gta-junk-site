@@ -231,11 +231,12 @@ async function withPhotos(store, history, ctx) {
   return out;
 }
 
-async function runAssistant({ store, me, history }) {
+async function runAssistant({ store, me, history, page }) {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) return { reply: 'The assistant is not set up yet: the Anthropic API key is missing on Netlify.', pending: [], docs: [] };
   const settings = await getSettings(store);
   const now = torontoNow();
+  const onLead = (/^#\/lead\/([\w-]{3,60})$/.exec(String(page || '')) || [])[1];
   const isCrew = me.role !== 'owner'; // crews get their own small set of tools, never these
   const ctx = { store, me, settings, today: now.date, pending: [], docs: [], changed: {}, photos: [] };
   const messages = await withPhotos(store, (history || []).slice(-16), ctx);
@@ -246,7 +247,7 @@ async function runAssistant({ store, me, history }) {
     const res = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-      body: JSON.stringify({ model: MODEL, max_tokens: 6000, output_config: { effort: 'low' }, system: [{ type: 'text', text: isCrew ? crew.prompt(me) : systemPrompt(me, settings, now), cache_control: { type: 'ephemeral' } }, { type: 'text', text: `Now: ${now.human} (Toronto). Today = ${now.date}.` }], tools: isCrew ? crew.TOOLS : TOOLS, messages })
+      body: JSON.stringify({ model: MODEL, max_tokens: 6000, output_config: { effort: 'low' }, system: [{ type: 'text', text: isCrew ? crew.prompt(me) : systemPrompt(me, settings, now), cache_control: { type: 'ephemeral' } }, { type: 'text', text: `Now: ${now.human} (Toronto). Today = ${now.date}.${onLead ? ` The user has lead ${onLead} open on screen, so "this job" or "this customer" means that one.` : ''}` }], tools: isCrew ? crew.TOOLS : TOOLS, messages })
     });
     if (!res.ok) { const t = await res.text(); console.error('assistant api', res.status, t.slice(0, 300)); return { reply: 'Sorry, the assistant had a problem. Try again in a moment.', pending: ctx.pending, docs: ctx.docs, changed: ctx.changed }; }
     const data = await res.json();
