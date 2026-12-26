@@ -145,6 +145,24 @@ section{padding-top:76px}.costs,.after,.two,.end .in{grid-template-columns:1fr}.
 nav b small{display:none}
 .bar{display:flex;position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:40;align-items:center;gap:12px;padding:8px 8px 8px 18px;border-radius:24px;background:rgba(10,20,40,.94);color:#fff;box-shadow:0 14px 40px rgba(10,20,40,.35);transition:transform .25s}.bar.off{transform:translateY(140%);visibility:hidden}.bar div{line-height:1.1;font-size:13.5px;color:#B7C4DB}.bar strong{display:block;color:#fff;font-size:1.4rem;letter-spacing:-.035em;white-space:nowrap}.bar .btn{margin-left:auto;min-height:50px;padding:10px 18px;border-radius:17px;background:var(--orange);color:var(--navy)}#ckbar{bottom:92px!important}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+/* Colour: bright blue page, yellow app panel, orange for the bears' scene. */
+:root{--blue:#2447F9;--blue2:#1A36D2;--sun:#FFC525;--cream:#FFF1C2;--mist:#FFF1C2;--soft:#4A4128;--line:#E0A800}
+body{background:var(--blue);color:#fff}.app,.cost,.chat,.send,form.card{color:var(--ink)}
+:focus-visible{outline-color:#fff}
+nav>div{background:rgba(255,197,37,.94);color:var(--ink);box-shadow:0 10px 30px rgba(8,18,90,.28)}nav b small{color:#4A3A00}
+.sky{position:relative;isolation:isolate}.sky>svg{position:absolute;z-index:-1;left:0;right:0;top:70px;width:100%;height:430px}
+.top p,.after li p,.fine,.say p,.end p{color:#E3E9FF}
+.app{background:var(--sun);box-shadow:0 40px 80px -30px rgba(6,14,80,.6)}
+.tiles input:checked+span::after{background:var(--sun)}.seg input:checked+span{background:var(--navy);color:#fff}
+legend small,.hint,.send .n{color:#4A3A00}.route input::placeholder{color:#66592F}.route input:focus,form.card input:focus,form.card textarea:focus{border-color:var(--navy)}
+.app .o input:focus-visible+span{outline-color:var(--blue)}.bub{background:#fff}
+.cost{background:var(--sun)}.cost p{color:#4A3A00}.cost.a{background:var(--orange);color:var(--ink)}.cost.a p{color:#3A1500}.a dl div{border-color:#C94E00}
+.chat{background:#C9F2D6}.chat header{border-color:#8FD3A5}.chat header small{color:#2C5A3B}.chat header i{background:var(--navy);color:#fff}.chat p{background:#fff}.chat p.me{background:#0F7A3D;color:#fff}
+.say blockquote{color:var(--sun)}
+details{background:var(--blue2)}details p{color:#E3E9FF}summary::before,summary::after{background:var(--sun)}
+.end .in{background:var(--orange);color:var(--ink)}.end p{color:#2B1000}.end .go{background:var(--navy);color:#fff}.end .btn.alt{background:var(--sun);color:var(--ink)}form.card{background:var(--sun)}
+footer,footer b{color:#E3E9FF}footer b{color:#fff}
+.bar .btn{background:var(--sun)}
 </style>
 </head>
 <body>
@@ -158,7 +176,7 @@ nav b small{display:none}
 <symbol id="i-box" viewBox="0 0 48 48"><g fill="#fff" stroke="#0A1428" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"><path d="M7 14h34v26H7z"/><path d="M7 14l5-7h24l5 7M20 14v9h8v-9"/></g></symbol></defs></svg>
 <nav><div><img src="/assets/heavy-item-helper-bear.webp" alt="" width="559" height="491"><b>GTA Heavy Item Helper<small>by GTA Junk and Property Cleanout</small></b><a class="btn tel" href="tel:+14166595401">Call</a></div></nav>
 <main>
-<header class="top"><div class="w"><h1>Heavy couch?<br>No extra hands?</h1><p>We send two movers to your door across Toronto and the GTA. Pick what needs to move and see your price now.</p></div></header>
+<div class="sky"><svg viewBox="0 0 1440 430" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs><linearGradient id="sg" x1="0" y1="0" x2="0" y2="1"><stop offset=".55" stop-color="#1A36D2"/><stop offset="1" stop-color="#1A36D2" stop-opacity="0"/></linearGradient></defs><circle cx="1378" cy="74" r="56" fill="#FFC525"/><path fill="url(#sg)" d="M0 430V290h70v-60h90v90h60V190h80v60h50v-90h84v130h50v-60h76v-90h66v150h60v-50h70v60h50V130h20l6-70 4-56h4l4 56 6 70h20v130h40v-70h90v50h60V160h84v100h50v-50h80v-70h70v120h70v-50h66v220z"/><path fill="#1A36D2" d="M776 96h52l-8 26h-36z"/></svg><header class="top"><div class="w"><h1>Heavy couch?<br>No extra hands?</h1><p>We send two movers to your door across Toronto and the GTA. Pick what needs to move and see your price now.</p></div></header>
 <div class="w"><div class="app" id="price">
   <div class="live"><div class="tag" aria-live="polite"><div><span id="lab">Your price starts at</span><div class="big" id="amt">$99<small>+ HST</small></div></div></div>
     <svg id="sc" viewBox="0 0 640 272" role="img" aria-label="Two bears in work caps moving your item"><g id="bg"></g><g id="mv"></g></svg></div>
@@ -172,7 +190,7 @@ nav b small{display:none}
   </form>
   <div class="send" id="send"><p class="n" id="why"></p><div class="bub"><small>Your message</small><span id="msg"></span></div>
     <a class="btn wa" id="go" data-wa="builder" href="https://wa.me/14166595401?text=Hi%2C%20I%20need%20help%20moving%20a%20heavy%20item.%20Can%20I%20get%20a%20price%3F" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-12.6 7.4L3 20.5l1.7-5.1A8.5 8.5 0 1 1 21 11.5z"/></svg>Send on WhatsApp</a></div>
-</div></div>
+</div></div></div>
 <section><div class="w after"><div><h2>Send it, and we take it from there</h2>
   <ol><li><h3>You get an answer right on WhatsApp</h3><p>Our AI assistant replies first and asks for anything that's missing. A photo helps too.</p></li><li><h3>Fabian confirms your price</h3><p>You know what you're paying before we come.</p></li><li><h3>Two movers show up</h3><p>They lift it, move it and set it down where it belongs. Our crew is insured.</p></li></ol></div>
   <div class="chat"><header><img src="/assets/heavy-item-helper-bear.webp" alt="" width="559" height="491" loading="lazy"><span>GTA Heavy Item Helper<small>WhatsApp</small></span><i>Example</i></header><p class="me">Hi, I need a fridge moved inside my home. There is 1 flight of stairs. What would it cost?</p><p><b>AI assistant</b>Hi, I'm Fabian's AI assistant. That starts at $139 plus HST. What's your first name, and what day works for you?</p><p class="me">It's Dana. Saturday morning?</p><p><b>Fabian</b>Hi Dana, $139 plus HST is confirmed. See you Saturday morning.</p></div></div></section>
@@ -212,10 +230,10 @@ nav b small{display:none}
   // The little scene: two bears carry the chosen items through the house, or drive them to the next address.
   var raf;
   function scene(items,away,s){
-    var fl=+s||0,lift=s==='lift',G=256,H=lift?74:fl*25,N='#0A1428',L='#FF8D42',D='#D95400',b='',m='',n=items.length,w=away?[84,60,43][n-1]:[122,88,60][n-1],W=w*items.length;
+    var fl=+s||0,lift=s==='lift',G=256,H=lift?74:fl*25,N='#0A1428',L='#FFC525',D='#2447F9',b='',m='',n=items.length,w=away?[84,60,43][n-1]:[122,88,60][n-1],W=w*items.length;
     function use(x,y){return items.map(function(k,j){return '<use href="#i-'+k+'" x="'+(x+j*w)+'" y="'+y+'" width="'+w+'" height="'+w+'"/>'}).join('')}
     function house(x,r,c){return '<path d="M'+x+' '+G+'V'+c+'L'+(x+r)/2+' '+(c-(r-x)*.14)+'L'+r+' '+c+'V'+G+'Z" fill="'+L+'" stroke="'+L+'" stroke-width="16" stroke-linejoin="round"/>'}
-    function win(x,y){return '<rect x="'+x+'" y="'+y+'" width="34" height="34" rx="5" fill="#FFB27F"/>'}
+    function win(x,y){return '<rect x="'+x+'" y="'+y+'" width="34" height="34" rx="5" fill="#FFE79A"/>'}
     function stairs(x,wd,h){var c=fl*4,o='M'+x+' '+G,j;for(j=1;j<=c;j++)o+='V'+(G-h*j/c)+'H'+(x+wd*j/c);return '<path d="'+o+'V'+G+'Z" fill="'+D+'"/>'}
     if(away){
       b=house(34,176,150)+win(62,164)+win(114,164)+house(476,606,150)+win(504,164)+win(552,164);
@@ -224,7 +242,7 @@ nav b small{display:none}
     }else{
       b=house(70,570,84)+win(100,116)+win(506,104);
       if(fl)b+=stairs(215,95,H)+'<path d="M309 '+(G-H)+'H578V'+G+'H309z" fill="'+D+'"/>';
-      if(lift)b+='<path d="M399 '+(G-H)+'H578V'+G+'H399z" fill="'+D+'"/><rect x="236" y="60" width="164" height="196" rx="8" fill="#FFB27F"/>';
+      if(lift)b+='<path d="M399 '+(G-H)+'H578V'+G+'H399z" fill="'+D+'"/><rect x="236" y="60" width="164" height="196" rx="8" fill="#FFE79A"/>';
       var bear='<g class="lg" stroke="'+N+'" stroke-width="7" stroke-linecap="round"><path d="M-5-18V-3"/><path d="M5-18V-3"/></g><rect x="-12" y="-46" width="24" height="32" rx="9" fill="'+N+'"/><path d="M-5-46v30M5-46v30" stroke="'+'#FF6A0A'+'" stroke-width="3"/><circle cx="-9" cy="-66" r="5" fill="#8C4515"/><circle cx="9" cy="-66" r="5" fill="#8C4515"/><circle cy="-58" r="12.5" fill="#8C4515"/><ellipse cx="4" cy="-54" rx="6" ry="5" fill="#EDBB7E"/><circle cx="8" cy="-56" r="2.2" fill="'+N+'"/><path d="M-12-61a12 11 0 0 1 24 0h7v3h-31z" fill="#fff"/>';
       bear='<g transform="scale(1.6)">'+bear+'</g>'; m='<g class="b1">'+bear+'</g><g class="b2">'+bear+'</g><g class="it"><g>'+use(-W/2,-w-12)+'</g></g>';
     }
