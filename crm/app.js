@@ -1012,7 +1012,7 @@
       <div class="btns"><button class="btn" data-go="#/walk?lead=${l.id}" data-newwalk>🎥 Video estimate</button><button class="btn dark" data-go="#/doc/new?lead=${l.id}&type=quote">📄 New quote</button><button class="btn dark" data-go="#/doc/new?lead=${l.id}&type=invoice">🧾 New invoice</button></div>
       `)}
       ${pane('info', `<div class="hasstatus">${formHtml}</div>
-      <h2>Where it came from</h2><div class="card"><dl class="kv"><dt>Source</dt><dd>${esc(l.source)}</dd><dt>Came in</dt><dd>${new Date(l.created).toLocaleString('en-CA', { dateStyle: 'medium', timeStyle: 'short' })}</dd>${l.email ? `<dt>Email</dt><dd><a href="mailto:${esc(l.email)}">${esc(l.email)}</a></dd>` : ''}${l.timing ? `<dt>Timing</dt><dd>${esc(l.timing)}</dd>` : ''}${l.status === 'Booked' && l.jobDate ? `<dt>Calendar</dt><dd>${l.gcalLink ? `<a href="${esc(l.gcalLink)}" target="_blank" rel="noopener">✅ On Google Calendar</a>` : `<a href="${gcalLink(l)}" target="_blank" rel="noopener">📅 Add to Google Calendar</a>`}</dd>` : ''}${(l.links || []).map((u, i) => `<dt>${i ? '' : 'Links'}</dt><dd><a href="${esc(u)}" target="_blank" rel="noopener">${esc(/elevenlabs/.test(u) ? 'Call recording & transcript' : 'Open attachment')}</a></dd>`).join('')}</dl></div>
+      <h2>Where it came from</h2><div class="card"><dl class="kv"><dt>Source</dt><dd>${esc(l.source)}</dd>${l.origin ? `<dt>Came from</dt><dd>${esc(PB.sourceOf(l))}</dd>` : ''}<dt>Came in</dt><dd>${new Date(l.created).toLocaleString('en-CA', { dateStyle: 'medium', timeStyle: 'short' })}</dd>${l.email ? `<dt>Email</dt><dd><a href="mailto:${esc(l.email)}">${esc(l.email)}</a></dd>` : ''}${l.timing ? `<dt>Timing</dt><dd>${esc(l.timing)}</dd>` : ''}${l.status === 'Booked' && l.jobDate ? `<dt>Calendar</dt><dd>${l.gcalLink ? `<a href="${esc(l.gcalLink)}" target="_blank" rel="noopener">✅ On Google Calendar</a>` : `<a href="${gcalLink(l)}" target="_blank" rel="noopener">📅 Add to Google Calendar</a>`}</dd>` : ''}${(l.links || []).map((u, i) => `<dt>${i ? '' : 'Links'}</dt><dd><a href="${esc(u)}" target="_blank" rel="noopener">${esc(/elevenlabs/.test(u) ? 'Call recording & transcript' : 'Open attachment')}</a></dd>`).join('')}</dl></div>
       `)}
     `, { tab: 'leads', back: true });
     if (!isNew) {
@@ -1409,6 +1409,19 @@
     });
   }
 
+  // ---------- results: which ads and sources turn into paid jobs ----------
+  function viewResults() {
+    if (S.me.role !== 'owner') return go('#/more', true);
+    const t = today(), prev = new Date(Date.UTC(+t.slice(0, 4), +t.slice(5, 7) - 2, 1)).toISOString().slice(0, 7), m = S.rmonth == null ? t.slice(0, 7) : S.rmonth;
+    const rows = PB.results(S.leads, S.docs, m, S.settings.spend), sum = (k) => rows.reduce((s, r) => s + r[k], 0), tag = (v, l) => `<button class="chip ${m === v ? 'on' : ''}" data-rm-month="${v}">${l}</button>`;
+    shell('Results', `<div class="chips">${tag(t.slice(0, 7), 'This month')}${tag(prev, 'Last month')}${tag('', 'All time')}</div>
+      <div class="card"><div class="title">${sum('leads')} leads · ${sum('booked')} booked · ${money(sum('paid'))} paid</div><p class="muted small">Leads count in the month they came in. Paid is what you marked as paid on invoices, or the deposit if there is no invoice yet.</p></div>
+      <div class="list">${rows.map((r) => `<div class="card"><div class="title" style="white-space:normal">${esc(r.key)}</div><dl class="kv"><dt>Leads</dt><dd>${r.leads}</dd><dt>Quoted</dt><dd>${r.quoted}</dd><dt>Booked</dt><dd>${r.booked}</dd><dt>Paid</dt><dd>${money(r.paid)}</dd>${r.spend ? `<dt>Ad spend</dt><dd>${money(r.spend)}</dd><dt>Cost per booked job</dt><dd><b>${r.perBooked ? money(r.perBooked) : 'No booked job yet'}</b></dd>` : ''}</dl>
+        ${m && / ad(:|$)|lead form/i.test(r.key) ? `<label class="f">Spent on this ad this month ($)</label><div class="btns"><input class="in" inputmode="decimal" data-spend="${esc(r.key)}" value="${r.spend || ''}"><button class="btn ghost" data-spendsave="${esc(r.key)}">Save</button></div>` : ''}</div>`).join('') || '<div class="empty">No leads in this time.</div>'}</div>`, { tab: 'more', back: true });
+    $app.querySelectorAll('[data-rm-month]').forEach((b) => { b.onclick = () => { S.rmonth = b.dataset.rmMonth; viewResults(); }; });
+    $app.querySelectorAll('[data-spendsave]').forEach((b) => { b.onclick = async () => { try { const el = [...$app.querySelectorAll('[data-spend]')].find((x) => x.dataset.spend === b.dataset.spendsave); const r = await api('saveSpend', { month: m, key: b.dataset.spendsave, amount: el.value }); S.settings.spend = r.spend; toast('Saved'); viewResults(); } catch (e) { toast(e.message); } }; });
+  }
+
   function viewMore() {
     const owner = S.me.role === 'owner';
     const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
@@ -1416,6 +1429,7 @@
       <div class="card"><div class="title">${esc(S.me.name)}</div><div class="muted">${owner ? 'Owner' : 'Crew'} · ${S.leads.length} leads · ${S.partners.length} partners</div>
         <div class="btns"><button class="btn ghost" id="refresh">↻ Refresh</button><button class="btn ghost" id="logout">Log out</button></div></div>
       ${standalone ? '' : `<div class="card"><div class="title">📲 Install on your phone</div><p class="muted">iPhone: tap Share → <b>Add to Home Screen</b>. Android: tap ⋮ → <b>Install app</b> (or Add to Home screen). It then opens like a normal app.</p>${S.installEvt ? '<button class="btn" id="install">Install now</button>' : ''}</div>`}
+      ${owner ? '<div class="card" data-go="#/results"><div class="title">📊 Results</div><p class="muted">Which ads and sources turn into paid jobs.</p></div>' : ''}
       <h2>Export</h2>
       <div class="btns"><button class="btn ghost" data-csv="leads">Leads (CSV)</button><button class="btn ghost" data-csv="partners">Partners (CSV)</button></div>
       ${owner ? `<h2>Team</h2>
@@ -1527,6 +1541,7 @@
     if (view === 'scan') return viewScan();
     if (view === 'shot') return viewShot();
     if (view === 'more') return viewMore();
+    if (view === 'results') return viewResults();
     return viewToday();
   }
   // The assistant may change the lead that is open on screen. Boxes he has not touched take the new value,

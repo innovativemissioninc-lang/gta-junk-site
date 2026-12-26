@@ -293,6 +293,17 @@ exports.handle = async (event, store) => {
       return json(200, { settings: next });
     }
 
+    // What was spent on one ad or source in one month (typed by Fabian), so Results can show cost per booked job.
+    if (a === 'saveSpend') {
+      if (me.role !== 'owner') return json(403, { error: 'Only the owner can do that.' });
+      const month = String(body.month || ''), key = clean(body.key, 160), amount = Math.max(0, docs.num(body.amount));
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || !key) return json(400, { error: 'Pick a month first.' });
+      const cur = await docs.getSettings(store), spend = { ...(cur.spend || {}) }, id = month + '|' + key;
+      if (amount) spend[id] = amount; else delete spend[id];
+      await store.setJSON('config/settings', { ...cur, spend });
+      return json(200, { spend });
+    }
+
     // Fill in who and what on leads that are still just a number. A few at a time; the app asks again until none are left.
     if (a === 'labelLeads') {
       const todo = (await listRecords(store, 'lead/')).filter(labels.needsLabel).sort((x, y) => y.created.localeCompare(x.created));

@@ -443,6 +443,8 @@ function tripOf(from, to) {
   function openMe(on){$('me').hidden=!on;$('flip').setAttribute('aria-expanded',on);if(on){$('mok').hidden=true;$('mn').focus({preventScroll:true});$('me').scrollIntoView({block:'center'})}}
   $('flip').addEventListener('click',function(){openMe($('me').hidden)});
   document.querySelectorAll('#gotext,[data-text]').forEach(function(x){x.addEventListener('click',function(e){if(!phoneLike){e.preventDefault();openMe(true)}})});
+  // Which ad's link brought them here, so we know which ads bring jobs. Read from this page's address only; nothing is stored.
+  function tags(){try{var q=new URLSearchParams(location.search),v=function(k){return(q.get(k)||'').slice(0,60)};return{source:v('utm_source'),medium:v('utm_medium'),campaign:v('utm_campaign'),content:v('utm_content'),g:q.has('gclid'),f:q.has('fbclid')}}catch(e){return null}}
   // "Text me my price": saves the request in the CRM and the AI texts them first.
   $('me').addEventListener('submit',function(e){
     e.preventDefault(); var p=$('mp').value.replace(/\D/g,'').replace(/^1(?=\d{10}$)/,''),bad=function(t){$('mb').textContent=t;$('mb').hidden=false;$('ms').disabled=false};
@@ -450,7 +452,7 @@ function tripOf(from, to) {
     var fine=function(t){$('me').hidden=true;$('flip').hidden=true;$('mof').textContent=t;$('mok').hidden=false};
     if(window.PREVIEW){fine('This is the preview, so nothing was sent. On the live page, the text arrives right away.');return}
     $('ms').disabled=true;
-    fetch('/api/move-request',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items:[].filter.call(f.i,function(x){return x.checked}).map(function(x){return x.getAttribute('data-i')}),other:$('what').value,where:f.w.value,stairs:f.s.value,soon:f.t.value,weight:$('wt').hidden?'':f.h.value,from:$('from').value,to:f.w.value==='away'?$('to').value:'',name:$('mn').value,phone:p,website:$('mw').value})})
+    fetch('/api/move-request',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items:[].filter.call(f.i,function(x){return x.checked}).map(function(x){return x.getAttribute('data-i')}),other:$('what').value,where:f.w.value,stairs:f.s.value,soon:f.t.value,weight:$('wt').hidden?'':f.h.value,from:$('from').value,to:f.w.value==='away'?$('to').value:'',name:$('mn').value,phone:p,website:$('mw').value,tags:tags()})})
       .then(function(x){return x.json().then(function(j){if(!x.ok||!j.ok)throw j;fine('We just texted you'+(j.from?' from '+j.from:'')+'. Answer that text and we\'ll take it from there.');if(typeof fbq==='function')fbq('track','Lead');if(typeof gtag==='function')gtag('event','generate_lead',{form_name:'move-request',page_path:location.pathname})})})
       .catch(function(j){bad(j&&j.error==='phone'?'Please check your cell number.':'The text did not go through. Please call us at 416-659-5401.')});
   });

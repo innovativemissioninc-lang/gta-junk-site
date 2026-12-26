@@ -7,6 +7,7 @@
  */
 const crypto = require('crypto');
 const { clean, digits, prettyPhone, listRecords, newId, bizOf } = require('./crm-lib');
+const origins = require('./crm-origin');
 const { getSettings } = require('./crm-docs');
 const smsAi = require('./crm-sms-ai');
 const agree = require('./crm-agree');
@@ -49,7 +50,7 @@ async function logText(store, { from, text, media = [], line = '', biz = 'gtj', 
   lead.notes = [{ at: now, by: 'Customer (text' + (line ? ' to ' + line : '') + ')', text: text + (media.length ? `\n[${media.length} photo${media.length > 1 ? 's' : ''}]` : ''), in: true }, ...(lead.notes || [])];
   if (media.length) lead.links = [...(lead.links || []), ...media].slice(-20);
   if (photos.length) lead.photos = [...(lead.photos || []), ...photos].slice(-60);
-  if (wa) { const { name, ...chat } = wa; if (name) lead.waName = name; lead.wa = { ...(lead.wa || {}), ...chat }; if (wa.username) lead.waUser = wa.username; }
+  if (wa) { const { name, origin, ...chat } = wa; origins.stamp(lead, origin); if (name) lead.waName = name; lead.wa = { ...(lead.wa || {}), ...chat }; if (wa.username) lead.waUser = wa.username; }
   lead.unread = true; lead.unreadReply = true; lead.updated = now;
   if (/^\s*(stop|unsubscribe|cancel|end|quit)\s*$/i.test(text)) { lead.checks = { ...(lead.checks || {}), optOut: now.slice(0, 10) }; lead.unreadReply = false; }
   await store.setJSON(`lead/${lead.id}`, lead);

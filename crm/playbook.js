@@ -190,5 +190,25 @@
   /** Which check a text with this purpose completes. */
   const PURPOSE_CHECK = { reply: 'replied', photos: 'photosAsked', quote: 'quoteSent', followup1: 'followup1', followup2: 'followup2', followup3: 'followup3', deposit: 'depositAsked', booking: 'bookingSent', reminder: 'reminderSent', onway: 'onWaySent', invoice: 'invoiceSent', review: 'reviewAsked', thanks: 'thanksSent', nurture30: 'nurture30', nurture180: 'nurture180' };
 
-  return { who, title, blankName, shortJob, shortTown, STEPS, stateOf, docKind, message, tasks, PURPOSE_CHECK, addDays };
+  /** Results by where leads came from. month 'YYYY-MM' (by the day the lead came in, Toronto time) or '' for all. */
+  const sourceOf = (l) => (l.origin && l.origin.via ? l.origin.via + (l.origin.ad ? ': ' + l.origin.ad : '') : /^added by /i.test(l.source || '') || !l.source ? 'Not recorded' : l.source);
+  const monthOf = (iso) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'America/Toronto' }).slice(0, 7);
+  function results(leads, docs, month, spend) {
+    const cash = (v) => Number(String(v == null ? '' : v).replace(/[^0-9.]/g, '')) || 0, rows = {};
+    const row = (k) => rows[k] || (rows[k] = { key: k, leads: 0, quoted: 0, booked: 0, done: 0, paid: 0, spend: 0 });
+    for (const l of leads || []) {
+      if (!l.created || (month && monthOf(l.created) !== month)) continue;
+      const r = row(sourceOf(l)), mine = (docs || []).filter((d) => d.leadId === l.id && d.status !== 'Void');
+      const inv = mine.filter((d) => d.type === 'invoice'), booked = ['Booked', 'Done'].includes(l.status);
+      r.leads++;
+      if (booked || l.status === 'Quoted' || mine.some((d) => d.type === 'quote' && d.status !== 'Draft')) r.quoted++;
+      if (booked) r.booked++;
+      if (l.status === 'Done') r.done++;
+      r.paid += inv.length ? inv.reduce((s, d) => s + cash(d.paid), 0) : cash(l.depositPaid);
+    }
+    for (const [id, v] of Object.entries(spend || {})) { const i = id.indexOf('|'); if (!month || id.slice(0, i) === month) row(id.slice(i + 1)).spend += Number(v) || 0; }
+    return Object.values(rows).map((r) => ({ ...r, perBooked: r.spend && r.booked ? r.spend / r.booked : 0 })).sort((a, b) => b.paid - a.paid || b.booked - a.booked || b.leads - a.leads);
+  }
+
+  return { sourceOf, results, who, title, blankName, shortJob, shortTown, STEPS, stateOf, docKind, message, tasks, PURPOSE_CHECK, addDays };
 });

@@ -60,6 +60,7 @@ export default async (req) => {
         const phone = field(fb, 'phone_number', 'phone');
         const r = await lib.addInboundLead(store, {
           biz: 'cps', source: 'Facebook lead form', name, phone, email: field(fb, 'email'),
+          origin: { via: 'Facebook/Instagram ad', ad: String(fb.ad_name || fb.campaign_name || '').slice(0, 100), id: '' },
           note: `Facebook lead form${fb.campaign_name ? ` (${fb.campaign_name}${fb.ad_name ? ' / ' + fb.ad_name : ''})` : ''}.`
         });
         await store.set(seen, r.id);

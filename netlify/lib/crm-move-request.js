@@ -9,6 +9,7 @@ const { clean, digits, newId, listRecords, prettyPhone } = require('./crm-lib');
 const { logText } = require('./crm-sms-in');
 const docs = require('./crm-docs');
 const notify = require('./crm-notify');
+const origins = require('./crm-origin');
 
 const ITEMS = { couch: 'a couch', bed: 'a bed', dresser: 'a dresser', fridge: 'a fridge', washer: 'a washer or dryer', treadmill: 'a treadmill', tv: 'a TV', box: 'a heavy item' };
 const { tripOf, LONG } = require('./crm-trip');
@@ -73,6 +74,7 @@ async function handle({ body, ip, store }) {
   const lead = await logText(store, { from: '+1' + d, text: t.customer, line: 'the Heavy Item Helper page' });
   const now = new Date().toISOString();
   if (fresh) lead.source = 'Heavy Item Helper page';
+  origins.stamp(lead, origins.fromLink(body.tags));
   if (name && (!lead.name || digits(lead.name) === digits(lead.phone))) lead.name = name;
   if (r.from && !lead.address) lead.address = r.from;
   if (r.soon) lead.timing = r.soon;

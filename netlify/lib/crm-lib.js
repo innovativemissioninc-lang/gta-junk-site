@@ -62,6 +62,7 @@ async function addInboundLead(store, data) {
     if (data.links && data.links.length) existing.links = [...(existing.links || []), ...data.links.filter(Boolean)].slice(-20);
     existing.unread = true;
     if (existing.status === 'New') existing.unread = true;
+    if (data.origin && !existing.origin) existing.origin = { ...data.origin, at: now };
     if (data.partnerId && !existing.partnerId) existing.partnerId = clean(data.partnerId, 60);
     existing.updated = now;
     await store.setJSON(`lead/${existing.id}`, existing);
@@ -73,6 +74,7 @@ async function addInboundLead(store, data) {
     created: now,
     updated: now,
     source: clean(data.source, 60),
+    ...(data.origin ? { origin: { ...data.origin, at: now } } : {}),
     status: 'New',
     unread: true,
     name: clean(data.name, 120) || '(no name)',

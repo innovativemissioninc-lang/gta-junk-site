@@ -20,6 +20,7 @@ import labels from '../lib/crm-label.js';
 import lib from '../lib/crm-lib.js';
 import notify from '../lib/crm-notify.js';
 import waLib from '../lib/crm-whatsapp.js';
+import origins from '../lib/crm-origin.js';
 
 const FABIAN = '6472040632';
 
@@ -97,7 +98,7 @@ export async function handleChange(value, store, settings) {
     const isFabian = from.replace(/\D/g, '').slice(-10) === FABIAN;
     const text = textOf(m).slice(0, 1500);
     // Remember which WhatsApp chat this is, so Fabian can answer it from the CRM.
-    const wa = { phoneId, id: chatId, last: new Date().toISOString(), ...(uid ? { uid } : {}), ...(profile.username ? { username: String(profile.username).replace(/^@/, '').slice(0, 60) } : {}), ...(profile.name ? { name: String(profile.name).slice(0, 60) } : {}) };
+    const wa = { phoneId, id: chatId, last: new Date().toISOString(), ...(uid ? { uid } : {}), ...(profile.username ? { username: String(profile.username).replace(/^@/, '').slice(0, 60) } : {}), ...(profile.name ? { name: String(profile.name).slice(0, 60) } : {}), ...(m.referral ? { origin: origins.fromWhatsApp(m.referral) } : {}) };
     const media1 = await waLib.saveMedia(store, m);
     const photos = media1 ? [media1] : [];
     const before = await smsIn.findWaLead(store, { from, wa, biz });
