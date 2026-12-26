@@ -40,8 +40,8 @@ const norm = (p) => p.replace(/[\s,]/g, '').replace(/–|—|to/g, '-').replace(
 const pricesIn = (text) => (String(text || '').match(PRICE) || []).map((p) => norm(p.replace(/[,.\s]+$/, '')));
 function pricesOk(text, published) {
   const list = new Set(pricesIn(published));
-  // Heavy item moves: $99 at home (+$40 an item) or $199 to another address (+$50), up to 3 items, +$40 a flight.
-  if (/GTA Heavy Item Helper/.test(published)) for (const [first, extra] of [[99, 40], [199, 50]]) for (let i = 0; i < 3; i++) for (let f = 0; f < 7; f++) list.add('$' + (first + i * extra + f * 40));
+  // Heavy item moves: $99 at home (+$40 an item) or $199 to another address (+$50), up to 3 items, stairs +$40, $65 or $90.
+  if (/GTA Heavy Item Helper/.test(published)) for (const [first, extra] of [[99, 40], [199, 50]]) for (let i = 0; i < 3; i++) for (const stairs of [0, 40, 65, 90]) list.add('$' + (first + i * extra + stairs));
   const s = String(text || '');
   return pricesIn(s).every((p) => list.has(p) && (p.includes('-') || new RegExp(`(from|start\\w*( at)?)\\s+${p.replace('$', '\\$\\s?').replace(/(\d)(?=(\d{3})+$)/g, '$1,?')}\\b`, 'i').test(s)));
 }
