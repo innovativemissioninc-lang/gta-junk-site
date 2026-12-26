@@ -28,7 +28,8 @@ const TOOLS = [
   { name: 'update_lead', description: 'Change fields on a lead: status, contact info, job, quote amount, final price, job date (YYYY-MM-DD) and time (HH:MM 24h), crew lead, follow-up date. Use this to schedule, reschedule, book or mark done.',
     input_schema: { type: 'object', properties: { id: { type: 'string' }, business: { type: 'string', enum: ['GTA Junk', 'CPS'], description: 'Which business the job is for. CPS = CPS Hot Tub Movers (hot tub, piano, safe, pool table, vending machine moves). Default GTA Junk.' }, status: { type: 'string', enum: STATUSES }, name: { type: 'string' }, phone: { type: 'string' }, email: { type: 'string' }, address: { type: 'string' }, town: { type: 'string' }, job: { type: 'string' }, details: { type: 'string' }, quote: { type: 'string' }, price: { type: 'string' }, jobDate: { type: 'string' }, jobTime: { type: 'string' }, visitDate: { type: 'string', description: 'Site visit (going to look at a job, not the job itself), YYYY-MM-DD' }, visitTime: { type: 'string', description: 'Site visit start, HH:MM 24h' }, crew: { type: 'string' }, followUp: { type: 'string' }, lostReason: { type: 'string' } }, required: ['id'] } },
   { name: 'add_note', description: 'Add a note to a lead (what the customer said, access details, items, etc.).', input_schema: { type: 'object', properties: { id: { type: 'string' }, text: { type: 'string' } }, required: ['id', 'text'] } },
-  { name: 'save_photos', description: 'Put photos the user sent in this chat on a lead\'s photo list.', input_schema: { type: 'object', properties: { leadId: { type: 'string' }, which: { type: 'string', enum: ['latest', 'all'], description: 'latest = the last ones sent (default). all = every photo in this chat.' } }, required: ['leadId'] } },
+  { name: 'job_note', description: 'Add a job note: what matters for doing the job (gate code, parking, access, what stays, what was found on site). The crew on the job sees these. Office-only remarks and anything about price go in add_note instead.', input_schema: { type: 'object', properties: { id: { type: 'string' }, text: { type: 'string' } }, required: ['id', 'text'] } },
+  { name: 'save_photos', description: 'Put photos the user sent in this chat on a lead\'s photo list.', input_schema: { type: 'object', properties: { leadId: { type: 'string' }, which: { type: 'string', enum: ['latest', 'all'], description: 'latest = the last ones sent (default). all = every photo in this chat.' }, kind: { type: 'string', enum: ['before', 'after', 'other'], description: 'before/after = photos of the job itself (the crew sees them). other = screenshots and everything else (default).' } }, required: ['leadId'] } },
   { name: 'schedule', description: 'Booked jobs, follow-ups and partner visits between two dates (inclusive). Use to answer "what do we have Tuesday", find free slots, or plan the week.',
     input_schema: { type: 'object', properties: { from: { type: 'string', description: 'YYYY-MM-DD' }, to: { type: 'string', description: 'YYYY-MM-DD' } }, required: ['from', 'to'] } },
   { name: 'create_quote', description: 'Create a written quote for a lead with line items (prices BEFORE HST, in dollars). Only use prices the user stated; never invent them. Sets the lead to Quoted. Returns the customer link; then use draft_text to send it.',
@@ -102,11 +103,16 @@ async function runTool(name, input, ctx) {
       l.notes = [{ at: now, by: me.name, text: clean(input.text, 3000) }, ...(l.notes || [])];
       await saveLead(l); return { ok: true };
     }
+    case 'job_note': {
+      const r = await crew.update(store, me, { leadId: input.id, kind: 'note', text: input.text });
+      if (r.ok) ctx.changed.leads = true;
+      return r.error ? r : { ok: true };
+    }
     case 'save_photos': {
       const l = await getLead(input.leadId); if (!l) return { error: 'No lead with that id' };
       const keys = (input.which === 'all' ? ctx.photos.flat() : ctx.photos[ctx.photos.length - 1] || []).filter((k) => !(l.photos || []).some((p) => p.key === k));
       if (!keys.length) return { error: 'No new photos in this chat to save' };
-      l.photos = [...(l.photos || []), ...keys.map((key) => ({ key, kind: 'other', at: now, by: me.name }))].slice(-60);
+      l.photos = [...(l.photos || []), ...keys.map((key) => ({ key, kind: ['before', 'after'].includes(input.kind) ? input.kind : 'other', at: now, by: me.name }))].slice(-60);
       await saveLead(l, `${keys.length} photo${keys.length > 1 ? 's' : ''} added from the assistant.`);
       return { saved: keys.length, lead: l.name };
     }
@@ -247,7 +253,7 @@ async function runAssistant({ store, me, history, page }) {
     const res = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-      body: JSON.stringify({ model: MODEL, max_tokens: 6000, output_config: { effort: 'low' }, system: [{ type: 'text', text: isCrew ? crew.prompt(me) : systemPrompt(me, settings, now), cache_control: { type: 'ephemeral' } }, { type: 'text', text: `Now: ${now.human} (Toronto). Today = ${now.date}.${onLead ? ` The user has lead ${onLead} open on screen, so "this job" or "this customer" means that one.` : ''}` }], tools: isCrew ? crew.TOOLS : TOOLS, messages })
+      body: JSON.stringify({ model: MODEL, max_tokens: 6000, output_config: { effort: 'low' }, system: [{ type: 'text', text: isCrew ? crew.prompt(me) : systemPrompt(me, settings, now), cache_control: { type: 'ephemeral' } }, { type: 'text', text: `Now: ${now.human} (Toronto). Today = ${now.date}.${onLead ? ` The user has lead ${onLead} open on screen (or just had), so "this job" or "this customer" means that one.` : ''}` }], tools: isCrew ? crew.TOOLS : TOOLS, messages })
     });
     if (!res.ok) { const t = await res.text(); console.error('assistant api', res.status, t.slice(0, 300)); return { reply: 'Sorry, the assistant had a problem. Try again in a moment.', pending: ctx.pending, docs: ctx.docs, changed: ctx.changed }; }
     const data = await res.json();

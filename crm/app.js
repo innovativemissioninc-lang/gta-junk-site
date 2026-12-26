@@ -189,17 +189,17 @@
     const l = lead(id); if (!l) return go('#/calendar');
     const ph = e164(l.phone), addr = [l.address, l.town].filter(Boolean).join(', '), log = l.crewLog || [], did = (k) => log.some((x) => x.kind === k), done = l.status === 'Done';
     const pics = (k) => (l.photos || []).filter((p) => p.kind === k).length;
-    const LOG = { onway: '🚚 On the way', arrived: '📍 Arrived', done: '✓ Finished', problem: '⚠️ Problem' };
     shell(l.job || l.name, `
       <div class="card"><div class="title">${fmtDay(l.jobDate)} · ${clock(l.jobTime)}</div><div>${esc(l.name)}${l.biz === 'cps' ? ' <span class="biz-cps">CPS</span>' : ''}</div><div class="muted">${addr ? '📍 ' + esc(addr) : 'No address yet. Ask the office.'}</div>${l.details ? `<p style="white-space:pre-wrap;margin:10px 0 0">${esc(l.details)}</p>` : ''}</div>
       <div class="actions" style="grid-template-columns:repeat(2,1fr)"><a class="act ${addr ? '' : 'dis'}" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(addr)}" target="_blank" rel="noopener"><span class="ic">🧭</span>Directions</a><a class="act ${ph ? '' : 'dis'}" href="tel:${ph}"><span class="ic">📞</span>Call customer</a></div>
+      <button class="btn full" id="ctalk" style="margin-bottom:4px">🎙️ Talk about this job</button>
       ${done ? '<div class="card stop done"><b>✓ This job is finished</b></div>' : `<div class="steps">
         <button class="btn full ${did('onway') ? 'ghost' : ''}" id="cway">🚚 ${did('onway') ? 'On the way sent ✓' : 'On our way'}</button>
         <button class="btn full ${did('arrived') ? 'ghost' : did('onway') ? '' : 'ghost'}" id="carr">📍 ${did('arrived') ? 'Arrived ✓' : 'We’re here'}</button></div>`}
       <div class="btns two-up"><label class="btn ghost">📷 Before${pics('before') ? ` (${pics('before')})` : ''}<input type="file" accept="image/*" multiple data-cp="before" hidden></label><label class="btn ghost">📷 After${pics('after') ? ` (${pics('after')})` : ''}<input type="file" accept="image/*" multiple data-cp="after" hidden></label></div>
       ${done ? '' : '<button class="btn full dark" id="cdone" style="margin-top:10px">✓ Job finished</button>'}
       <button class="btn full warn" id="cprob" style="margin-top:10px">⚠️ Report a problem</button>
-      ${log.length ? `<h2>Updates</h2><div class="card">${log.map((x) => `<div class="note"><div class="meta">${new Date(x.at).toLocaleString('en-CA', { dateStyle: 'medium', timeStyle: 'short' })}</div><p>${LOG[x.kind] || ''}${x.text ? ': ' + esc(x.text) : ''}</p></div>`).join('')}</div>` : ''}
+      <h2>Job notes</h2><div class="card"><button class="btn ghost full" id="cnote">📝 Add a note</button>${jobLog(l)}</div>
     `, { tab: 'calendar', back: true });
     const sheet = (title, inner, okText, run) => {
       const w = document.createElement('div'); w.className = 'sheet-bg'; w.innerHTML = `<div class="sheet"><div class="title">${title}</div>${inner}<div class="btns"><button class="btn" id="shOk">${okText}</button><button class="btn ghost" id="shNo">Cancel</button></div></div>`; document.body.appendChild(w);
@@ -209,6 +209,8 @@
     const on = (i, f) => { const b = document.getElementById(i); if (b) b.onclick = f; };
     on('cway', () => sheet(`Text ${esc(l.name)} that you’re on the way?`, '<label class="f">Minutes away (optional)</label><input class="in" id="shMin" inputmode="numeric" placeholder="20">', 'Send text', (w) => ({ kind: 'onway', minutes: w.querySelector('#shMin').value })));
     on('carr', async () => { try { const r = await api('crewUpdate', { leadId: l.id, kind: 'arrived' }); upsert(S.leads, r.lead); toast('Saved ✓'); viewCrewJob(l.id); } catch (e) { toast(e.message); } });
+    on('ctalk', talkHere);
+    on('cnote', () => sheet('Add a job note', '<textarea class="in" rows="4" id="shNote" placeholder="What you see, access, damage already there, what was left…"></textarea>', 'Save note', (w) => ({ kind: 'note', text: w.querySelector('#shNote').value })));
     on('cdone', () => sheet('Is this job finished?', `<p class="muted">${pics('after') ? 'The office will be told.' : 'No after photos yet. Add them first if you can.'}</p>`, 'Yes, finished', () => ({ kind: 'done' })));
     on('cprob', () => sheet('What’s the problem?', '<textarea class="in" rows="4" id="shTxt" placeholder="What happened, and who needs a call?"></textarea><p class="muted small">This texts the office right away.</p>', 'Send to office', (w) => ({ kind: 'problem', text: w.querySelector('#shTxt').value })));
     $app.querySelectorAll('[data-cp]').forEach((inp) => inp.onchange = async () => {
@@ -218,7 +220,7 @@
     });
   }
   function viewCrewMe() {
-    shell('Me', `<div class="card"><div class="title">${esc(S.me.name)}</div><div class="muted">Crew</div><div class="btns"><button class="btn ghost" id="refresh">↻ Refresh</button><button class="btn ghost" id="logout">Log out</button></div></div>`, { tab: 'more' });
+    shell('Me', `<h2>How to do a job</h2><div class="card howto"><ol><li><b>Before you leave:</b> open the job and tap <b>On our way</b>. The customer gets a text.</li><li><b>When you pull up:</b> tap <b>We’re here</b>. Take <b>Before</b> photos: the items, the way in, and any damage already there.</li><li><b>Say what you see:</b> tap <b>Talk about this job</b> and just talk. It saves your notes on that job.</li><li><b>Something wrong?</b> Extra items, no access, damage or a price question: tap <b>Report a problem</b> or say it. Wait to hear from the office before doing extra work.</li><li><b>When you finish:</b> take <b>After</b> photos, say if anything was left, then tap <b>Job finished</b>.</li></ol><div class="muted small">Never give a customer a price. The office does that.</div></div><div class="card"><div class="title">${esc(S.me.name)}</div><div class="muted">Crew</div><div class="btns"><button class="btn ghost" id="refresh">↻ Refresh</button><button class="btn ghost" id="logout">Log out</button></div></div>`, { tab: 'more' });
     document.getElementById('refresh').onclick = () => load().then(() => toast('Up to date ✓')).catch((e) => toast(e.message));
     document.getElementById('logout').onclick = logout;
   }
@@ -403,7 +405,7 @@
     try { S.ac = S.ac || new (window.AudioContext || window.webkitAudioContext)(); S.ac.resume(); } catch (e) {}
     player.src = SILENCE; player.play().catch(() => {});
     try { S.wake = await navigator.wakeLock.request('screen'); } catch (e) {}
-    viewAssistant();
+    refreshAsk();
     if (S.ac && navigator.mediaDevices && !(S.hearOff > Date.now())) {
       try {
         const [m, ok] = await Promise.all([openMic(heardStart, heardSpeech), S.hearOk || api('hear', { check: true }).then((r) => !r.off).catch(() => false)]);
@@ -522,7 +524,7 @@
     // A long look-up gets a quick word, like a person would, instead of dead air.
     const wait = setTimeout(() => { if (S.live && S.busy) filler = say(FILLERS[S.chat.length % FILLERS.length]); }, 3000);
     try {
-      const r = await api('assistant', { history: S.chat.map((m) => ({ role: m.role, text: m.unheard ? m.text + '\n[The user did not hear this reply. Include what matters from it in your next one.]' : m.text, photos: m.photos })), page: location.hash, voice: !!(S.live && !(S.voiceOff > Date.now())) });
+      const r = await api('assistant', { history: S.chat.map((m) => ({ role: m.role, text: m.unheard ? m.text + '\n[The user did not hear this reply. Include what matters from it in your next one.]' : m.text, photos: m.photos })), page: onAsk() && S.jobPage && Date.now() - S.jobPage.at < 20 * 60e3 ? S.jobPage.hash : location.hash, voice: !!(S.live && !(S.voiceOff > Date.now())) });
       S.chat.push({ role: 'assistant', text: r.reply, pending: r.pending || [], docs: r.docs || [] });
       reply = r.reply; firstPart = r.first; S.needTap = !!(r.pending || []).length && !onAsk();
       if (r.changed && (r.changed.leads || r.changed.partners) || (r.docs || []).length) load(true).catch(() => {});
@@ -573,6 +575,7 @@
       <div class="card checklist">${WALK_CHECKS.map((c, i) => `<label class="ck ${(W.checks || {})[i] ? 'done' : ''}"><input type="checkbox" data-wc="${i}" ${(W.checks || {})[i] ? 'checked' : ''} hidden><span class="box">${(W.checks || {})[i] ? '✓' : ''}</span><span class="grow">${c}</span></label>`).join('')}</div>
       <h2>3 · Notes</h2>
       <div class="composer" style="position:static;padding:0"><button class="micbtn" id="wmic" aria-label="Talk">🎙️</button><textarea class="in grow" id="wnotes" rows="3" placeholder="What the customer said: what goes, what stays, stairs, parking, timing, anything the camera missed">${esc(W.notes)}</textarea></div>
+      ${walkExtras(W)}
       <div class="btns"><button class="btn full" id="wgo" ${W.frames.length < 2 || W.busy ? 'disabled' : ''}>⚡ Get estimate</button></div>
       ${r ? walkResult(r, l) : ''}
     `, { tab: 'leads', back: true });
@@ -595,6 +598,14 @@
       for (const f of [...e.target.files].slice(0, 10)) { try { W.frames.push(await frameFromPhoto(f)); } catch (err) {} }
       W.frames = W.frames.slice(-16); W.busy = ''; W.result = null; viewWalk();
     };
+    W.x = W.x || {};
+    $app.querySelectorAll('[data-x]').forEach((i) => i.oninput = () => { W.x[i.dataset.x] = i.value; });
+    document.getElementById('wx').ontoggle = (e) => { W.xOpen = e.target.open; };
+    const re = document.getElementById('wre'); if (re) re.onclick = async () => {
+      re.disabled = true; W.notes = notes.value;
+      try { const out = await api('walkPrice', { walkId: W.result.id, extras: W.x }); W.result = out.walk; W.xOpen = true; const y = window.scrollY; viewWalk(); window.scrollTo(0, y); toast('New price: $' + out.walk.price.subtotal.toLocaleString('en-CA')); }
+      catch (err) { toast(err.message); re.disabled = false; }
+    };
     document.getElementById('wgo').onclick = async () => {
       W.notes = notes.value;
       try {
@@ -606,17 +617,34 @@
         const missed = WALK_CHECKS.filter((c, i) => !(W.checks || {})[i]);
         if (missed.length && !confirm(`Not covered yet:\n• ${missed.join('\n• ')}\n\nGet the estimate anyway?`)) return;
         W.busy = 'Looking at the job… (about 20 seconds)'; viewWalk();
-        const out = await api('walkthrough', { leadId: W.leadId, frames: W.frames, notes: W.notes, checklist: WALK_CHECKS.map((c, i) => ((W.checks || {})[i] ? '✓ ' : '✗ ') + c).join('; ') });
+        const out = await api('walkthrough', { leadId: W.leadId, frames: W.frames, notes: W.notes, extras: W.x, checklist: WALK_CHECKS.map((c, i) => ((W.checks || {})[i] ? '✓ ' : '✗ ') + c).join('; ') });
         W.result = out.walk; W.busy = ''; load(true).catch(() => {}); viewWalk();
-        say(`About ${Math.round(out.walk.read.cubic_yards)} cubic yards. Suggested price ${out.walk.price.subtotal} dollars before HST.`);
+        say(`About ${Math.round(out.walk.read.cubic_yards)} cubic yards. ${out.walk.price.bigJob ? `This is a big job: ${out.walk.price.bigJob.reasons.join(', ')}. ${out.walk.price.bigJob.unpriced.length ? `${out.walk.price.subtotal} dollars covers the labour and hauling only. You still need to add ${out.walk.price.bigJob.unpriced.length} extra${out.walk.price.bigJob.unpriced.length > 1 ? 's' : ''}.` : `Suggested price ${out.walk.price.subtotal} dollars before HST.`}` : `Suggested price ${out.walk.price.subtotal} dollars before HST.`}`);
       } catch (err) { W.busy = ''; toast(err.message); viewWalk(); }
     };
     if (r) bindWalkResult(r, l);
   }
+  // Heavy material, machines, bins, truckloads. Blank = the AI decides; a number here always wins.
+  function walkExtras(W) {
+    const x = W.x || (W.x = {}), e = S.settings.estimator || {}, rd = (W.result || {}).read || {};
+    const ai = (v, u) => v ? `AI: ${v}${u || ''}` : '0'; const hrs = (t) => (rd.equipment || []).filter((q) => q.type === t).reduce((s, q) => s + (+q.hours || 0), 0);
+    const inp = (k, ph) => `<input class="in" inputmode="decimal" data-x="${k}" value="${esc(x[k] || '')}" placeholder="${esc(ph)}">`;
+    const rate = (v) => v ? '$' + v : 'Price?';
+    return `<details class="fold xtra" ${W.xOpen || (W.result && W.result.price.bigJob) ? 'open' : ''} id="wx"><summary>🧱 Heavy stuff, equipment and bins</summary><div class="card">
+      <label class="f">Concrete, brick or soil</label><div class="two"><div>${inp('heavy', ai(rd.heavy_tonnes, ' t'))}</div><div><select class="in" data-x="heavyUnit"><option value="tonnes">tonnes</option><option value="yards" ${x.heavyUnit === 'yards' ? 'selected' : ''}>cubic yards</option></select></div></div>
+      <label class="f">Bobcat: hours × $ per hour</label><div class="two"><div>${inp('bobcatHours', ai(hrs('bobcat'), ' h'))}</div><div>${inp('bobcatRate', rate(e.bobcatPerHour))}</div></div>
+      <label class="f">Excavator: hours × $ per hour</label><div class="two"><div>${inp('excavatorHours', ai(hrs('excavator'), ' h'))}</div><div>${inp('excavatorRate', rate(e.excavatorPerHour))}</div></div>
+      <label class="f">Bins: how many × $ each</label><div class="two"><div>${inp('bins', ai(rd.bins))}</div><div>${inp('binPrice', rate(e.binEach))}</div></div>
+      <div class="two"><div><label class="f">Trailer loads</label>${inp('loads', rd.cubic_yards ? 'AI: ' + (Math.ceil(rd.cubic_yards / (e.trailerYards || 16.5) * 10) / 10) : 'AI decides')}</div><div><label class="f">Camper / trailer removal $</label>${inp('vehiclePrice', rate(e.vehicleRemoval))}</div></div>
+      <div class="muted small">Leave a box empty and the AI’s number is used. Type 0 for none.</div>
+      ${W.result ? '<div class="btns"><button class="btn dark full" id="wre">↻ Update the price</button></div>' : ''}</div></details>`;
+  }
   function walkResult(w, l) {
     const rd = w.read, p = w.price;
     const list = (arr) => (arr || []).map((x) => `<li>${esc(typeof x === 'string' ? x : `${x.quantity > 1 ? x.quantity + ' × ' : ''}${x.label}`)}</li>`).join('');
+    const big = p.bigJob;
     return `<h2>4 · Estimate</h2>
+      ${big ? `<div class="card issue"><div class="title">⚠️ Big job, not a truck-load price</div><div>${esc(big.reasons.join(' · '))}</div>${big.unpriced.length ? `<div style="margin-top:6px"><b>Not in the price yet:</b> ${esc(big.unpriced.join('; '))}. Fill it in above and tap Update the price, or put a price on each line below.</div>` : ''}</div>` : ''}
       <div class="card"><div class="title">$${p.subtotal.toLocaleString('en-CA')} <span class="muted small">before HST · ${esc(p.confidence)} confidence</span></div>
         <p class="small" style="margin:6px 0">${esc(rd.summary_for_owner || '')}</p>
         <dl class="kv"><dt>Job</dt><dd>${esc(rd.job_type || '')}</dd><dt>Volume</dt><dd>~${Math.round(rd.cubic_yards)} cu yd${rd.heavy_tonnes ? ' + ' + rd.heavy_tonnes + ' t heavy' : ''}</dd><dt>Crew</dt><dd>${esc(rd.crew_size)} people · ~${esc(rd.onsite_hours)} h on site</dd><dt>Access</dt><dd>${rd.stairs_flights ? rd.stairs_flights + ' flight(s) of stairs' : 'No stairs'}${rd.long_carry ? ', long carry' : ''}</dd></dl>
@@ -624,7 +652,7 @@
         ${(rd.missing || []).length ? `<details class="more"><summary>Confirm before sending (${rd.missing.length})</summary><ul class="small">${list(rd.missing)}</ul></details>` : ''}
         <details class="more"><summary>Items seen (${(rd.items || []).length})</summary><ul class="small">${list(rd.items)}</ul></details></div>
       <label class="f">Quote lines (before HST) — change anything</label>
-      <div id="wrows">${p.lines.map((it, i) => `<div class="itemrow" data-row="${i}"><input class="in" data-k="desc" value="${esc(it.desc)}"><input class="in qty" data-k="qty" inputmode="decimal" value="${esc(it.qty)}"><input class="in price" data-k="price" inputmode="decimal" value="${esc(it.price)}"><span></span></div>`).join('')}</div>
+      <div id="wrows">${p.lines.map((it, i) => `<div class="itemrow ${it.needsPrice ? 'need' : ''}" data-row="${i}"><input class="in" data-k="desc" value="${esc(it.desc)}"><input class="in qty" data-k="qty" inputmode="decimal" value="${esc(it.qty)}"><input class="in price" data-k="price" inputmode="decimal" value="${it.needsPrice ? '' : esc(it.price)}" ${it.needsPrice ? 'placeholder="Price?"' : ''}><span></span></div>`).join('')}</div>
       <div class="muted small" id="wtot"></div>
       <label class="f">Scope on the quote</label><textarea class="in" id="wscope" rows="5">${esc(rd.scope_for_quote || '')}</textarea>
       <div class="btns"><button class="btn full" id="wsend" ${l ? '' : 'disabled'}>📄 Create quote & text ${esc(l ? first(l.name) : 'customer')}</button>
@@ -643,6 +671,8 @@
     };
     const btn = document.getElementById('wsend');
     if (btn && l) btn.onclick = async () => {
+      const open = [...$app.querySelectorAll('#wrows .itemrow.need')].filter((r) => r.querySelector('[data-k=desc]').value.trim() && !n(r.querySelector('[data-k=price]').value));
+      if (open.length) { open[0].querySelector('[data-k=price]').focus(); return toast('Put a price on: ' + open[0].querySelector('[data-k=desc]').value); }
       const items = rows().filter((it) => it.desc && it.price);
       if (!items.length) return toast('Add a price');
       btn.disabled = true;
@@ -725,6 +755,9 @@
     document.getElementById('dvoid').onclick = async () => { if (!confirm('Void this ' + d.type + '? The customer link will stop working.')) return; const doc = await save({ status: 'Void' }); if (doc) { toast('Voided'); viewDoc(doc.id); } };
   }
 
+  const LOG = { onway: '🚚 On the way', arrived: '📍 Arrived', done: '✓ Finished', problem: '⚠️ Problem', note: '📝' };
+  const jobLog = (l) => (l.crewLog || []).length ? l.crewLog.map((x) => `<div class="note"><div class="meta">${esc(x.by || '')} · ${new Date(x.at).toLocaleString('en-CA', { dateStyle: 'medium', timeStyle: 'short' })}</div><p>${LOG[x.kind] || ''}${x.text ? (x.kind === 'note' ? ' ' : ': ') + esc(x.text) : ''}</p></div>`).join('') : '<div class="muted small" style="margin-top:8px">No job notes yet.</div>';
+  const talkHere = () => { if (S.live) return toast('Already listening. Just talk'); startLive(); };
   function viewLead(id) {
     const isNew = id === 'new';
     const l = isNew ? { id: '', name: '', phone: '', status: 'New', notes: [], links: [], source: 'Added by ' + S.me.name } : lead(id);
@@ -747,6 +780,14 @@
         <a class="act ${addr ? '' : 'dis'}" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(addr)}" target="_blank" rel="noopener"><span class="ic">🧭</span>Directions</a>
       </div>
       ${l.status === 'Booked' && l.jobDate && !cps && ph ? '<div class="btns" style="margin:0 0 10px"><button class="btn ghost" type="button" id="remind">💬 Text a reminder</button></div>' : ''}
+      <h2>Job notes</h2>
+      <div class="card" id="jobfile">${l.details ? `<p style="white-space:pre-wrap;margin:0 0 10px">${esc(l.details)}</p>` : ''}
+        <textarea class="in" id="jn" rows="2" placeholder="Gate code, parking, what stays, what you found…"></textarea>
+        <div class="btns"><button class="btn" type="button" id="jnadd">Add job note</button><button class="btn ghost" type="button" id="jtalk">🎙️ Talk about this job</button></div>
+        <div class="muted small">The crew on this job sees these notes. They don’t see prices.</div>
+        <div id="jnlist">${jobLog(l)}</div></div>
+      <div class="btns"><label class="btn ghost">📷 Before<input type="file" accept="image/*" capture="environment" multiple data-photo="before" hidden></label><label class="btn ghost">📷 After<input type="file" accept="image/*" capture="environment" multiple data-photo="after" hidden></label><label class="btn ghost">📎 Other<input type="file" accept="image/*" multiple data-photo="other" hidden></label></div>
+      <div class="thumbs" id="pthumbs">${(l.photos || []).slice(-16).map((p) => `<div class="pth" data-key="${esc(p.key)}"><span>${esc(p.kind)}</span></div>`).join('')}</div>
       <div class="card"><dl class="kv"><dt>Source</dt><dd>${esc(l.source)}</dd><dt>Came in</dt><dd>${new Date(l.created).toLocaleString('en-CA', { dateStyle: 'medium', timeStyle: 'short' })}</dd>${l.email ? `<dt>Email</dt><dd><a href="mailto:${esc(l.email)}">${esc(l.email)}</a></dd>` : ''}${l.timing ? `<dt>Timing</dt><dd>${esc(l.timing)}</dd>` : ''}${l.status === 'Booked' && l.jobDate ? `<dt>Calendar</dt><dd>${l.gcalLink ? `<a href="${esc(l.gcalLink)}" target="_blank" rel="noopener">✅ On Google Calendar</a>` : `<a href="${gcalLink(l)}" target="_blank" rel="noopener">📅 Add to Google Calendar</a>`}</dd>` : ''}${(l.links || []).map((u, i) => `<dt>${i ? '' : 'Links'}</dt><dd><a href="${esc(u)}" target="_blank" rel="noopener">${esc(/elevenlabs/.test(u) ? 'Call recording & transcript' : 'Open attachment')}</a></dd>`).join('')}</dl></div>`}
       ${!isNew && (l.wa || l.waOld) ? (() => { const left = l.wa ? Date.parse(l.wa.last) + 864e5 - Date.now() : 0; return `<h2 id="wabox">WhatsApp ${esc(first(l.name))}</h2>
       <div class="card">${(l.notes || []).filter((n) => n.in || n.out || /^(AI|Auto-reply) \(text\)$/.test(n.by)).slice(0, 12).reverse().map((n) => `<div class="note ${n.in ? 'msg-in' : 'msg-out'}"><div class="meta">${esc(n.by)} · ${new Date(n.at).toLocaleString('en-CA', { dateStyle: 'medium', timeStyle: 'short' })}</div><p>${esc(n.text)}</p></div>`).join('')}
@@ -776,9 +817,6 @@
       <h2>Job checklist</h2>
       <div class="card checklist">${(() => { const st = PB.stateOf(l, S.docs); let stage = ''; return PB.STEPS.map(([k, sg, label]) => { const done = st.c[k]; const h = sg !== stage ? `<div class="stage">${sg}</div>` : ''; stage = sg; return `${h}<div class="ck ${done ? 'done' : ''}" data-ck="${k}"><span class="box">${done ? '✓' : ''}</span><span class="grow">${label}${k === 'deposit' && l.depositPaid ? ' ($' + l.depositPaid + ')' : ''}</span><span class="muted small">${done ? fmtDay(done) : ''}</span></div>`; }).join(''); })()}</div>
       <div class="muted small">Tap a step to tick it off (or untick it). Texts, quotes and invoices tick themselves.</div>`}
-      <h2>Photos</h2>
-      <div class="btns"><label class="btn ghost">📷 Before<input type="file" accept="image/*" capture="environment" multiple data-photo="before" hidden></label><label class="btn ghost">📷 After<input type="file" accept="image/*" capture="environment" multiple data-photo="after" hidden></label><label class="btn ghost">📎 Other<input type="file" accept="image/*" multiple data-photo="other" hidden></label></div>
-      <div class="thumbs" id="pthumbs">${(l.photos || []).slice(-16).map((p) => `<div class="pth" data-key="${esc(p.key)}"><span>${esc(p.kind)}</span></div>`).join('')}</div>
       ${cps ? '' : `
       <h2>Text ${esc(first(l.name))} from the business number</h2>
       <div class="btns">${[['reply', 'First reply'], ['quote', 'Quote'], ['deposit', 'Deposit'], ['booking', 'Booking'], ['reminder', 'Reminder'], ['onway', 'On the way'], ['invoice', 'Invoice'], ['payReminder', 'Payment reminder'], ['review', '⭐ Review'], ['thanks', 'Thanks + referral']].filter(([k]) => pbText(k, l)).map(([k, t]) => `<button class="btn ghost small-btn" data-pb="${k}">${t}</button>`).join('')}<button class="btn ghost small-btn" data-pb="">✏️ Write your own</button></div>
@@ -786,7 +824,7 @@
       <h2>Quotes & invoices</h2>
       <div class="list">${docsFor(l).map((d) => `<div class="card" data-go="#/doc/${d.id}"><div class="row"><div class="grow"><div class="title">${d.type === 'quote' ? '📄 Quote' : '🧾 Invoice'} ${esc(d.id)}</div><div class="muted small">${fmtDay(d.created.slice(0, 10))}${d.viewedAt ? ' · viewed' : ''}</div></div><div style="text-align:right"><b>${money(d.total)}</b><div><span class="pill">${esc(d.status)}</span></div></div></div></div>`).join('')}</div>
       <div class="btns"><button class="btn" data-go="#/walk?lead=${l.id}" data-newwalk>🎥 Video estimate</button><button class="btn dark" data-go="#/doc/new?lead=${l.id}&type=quote">📄 New quote</button><button class="btn dark" data-go="#/doc/new?lead=${l.id}&type=invoice">🧾 New invoice</button></div>`}
-      <h2>Notes & history</h2>
+      <h2>Office notes & history</h2><div class="muted small">Only the office sees these.</div>
       <div class="card"><textarea class="in" id="nt" placeholder="Add a note (what they said, access, items, etc.)"></textarea><div class="btns"><button class="btn dark" id="addnote">Add note</button></div></div>
       ${(l.notes || []).map((n) => `<div class="note ${n.auto ? 'auto' : ''} ${n.in ? 'msg-in' : ''} ${n.out ? 'msg-out' : ''}"><div class="meta">${n.in ? '📩 ' : n.out ? '📤 ' : ''}${esc(n.by)} · ${new Date(n.at).toLocaleString('en-CA', { dateStyle: 'medium', timeStyle: 'short' })}</div><p>${esc(n.text)}</p></div>`).join('')}`}
     `, { tab: 'leads', back: true });
@@ -817,6 +855,8 @@
       wasend.disabled = true;
       try { const r = await api('sendWa', { leadId: l.id, body: t }); upsert(S.leads, r.lead); toast(r.booked ? 'Sent ✓ Job booked' : 'Sent on WhatsApp ✓'); viewLead(l.id); } catch (err) { toast(err.message); wasend.disabled = false; }
     };
+    document.getElementById('jtalk').onclick = talkHere;
+    document.getElementById('jnadd').onclick = async (e) => { const b = document.getElementById('jn'); if (!b.value.trim()) return toast('Write the note first'); e.target.disabled = true; try { const r = await api('crewUpdate', { leadId: l.id, kind: 'note', text: b.value }); upsert(S.leads, r.lead); b.value = ''; document.getElementById('jnlist').innerHTML = jobLog(r.lead); toast('Job note saved ✓'); } catch (err) { toast(err.message); } e.target.disabled = false; };
     document.getElementById('addnote').addEventListener('click', async () => {
       const t = document.getElementById('nt').value.trim(); if (!t) return;
       try { const r = await api('note', { id: l.id, text: t }); upsert(S.leads, r.record); viewLead(l.id); } catch (err) { toast(err.message); }
@@ -1166,7 +1206,7 @@
         <label class="f">Google review link</label><input class="in" name="reviewUrl" value="${esc(S.settings.reviewUrl || '')}">
         <div class="btns"><button class="btn dark" type="submit">Save business settings</button></div></form>
       <h2>Estimating rates (video estimates)</h2>
-      <form id="er" class="card"><div class="two">${[['minimum', 'Junk/garage minimum $'], ['estateMinimum', 'Estate minimum $'], ['hotTubMinimum', 'Hot tub from $'], ['perYard', '$ per cubic yard'], ['stairsPerFlight', 'Stairs $ per flight'], ['longCarry', 'Long carry $'], ['dismantlePerHour', 'Dismantle/demo $ per crew-hour'], ['heavyPerTonne', 'Heavy materials $ per tonne'], ['trailerYards', 'Trailer size (cu yd)']].map(([k, t]) => `<div><label class="f">${t}</label><input class="in" name="${k}" inputmode="decimal" value="${esc((S.settings.estimator || {})[k])}"></div>`).join('')}</div>
+      <form id="er" class="card"><div class="two">${[['minimum', 'Junk/garage minimum $'], ['estateMinimum', 'Estate minimum $'], ['hotTubMinimum', 'Hot tub from $'], ['perYard', '$ per cubic yard'], ['stairsPerFlight', 'Stairs $ per flight'], ['longCarry', 'Long carry $'], ['dismantlePerHour', 'Dismantle/demo $ per crew-hour'], ['heavyPerTonne', 'Heavy materials $ per tonne'], ['bobcatPerHour', 'Bobcat $ per hour'], ['excavatorPerHour', 'Excavator $ per hour'], ['binEach', 'Bin $ each'], ['vehicleRemoval', 'Camper/trailer removal $'], ['trailerYards', 'Trailer size (cu yd)']].map(([k, t]) => `<div><label class="f">${t}</label><input class="in" name="${k}" inputmode="decimal" value="${esc((S.settings.estimator || {})[k])}"></div>`).join('')}</div>
         <div class="muted small">The AI measures the job; these rates turn it into a price. Starting values are placeholders, so set them to your real numbers.</div>
         <div class="btns"><button class="btn dark" type="submit">Save rates</button></div></form>` : ''}
       <h2>My profile (email signature)</h2>
@@ -1237,6 +1277,7 @@
     if (!S.me) return load();
     const [, view, id] = (location.hash || '#/today').split('/');
     window.scrollTo(0, 0);
+    if (view === 'lead' && id !== 'new') S.jobPage = { hash: location.hash, at: Date.now() }; else if (view !== 'ask') S.jobPage = null;
     if (isCrew()) return view === 'ask' ? viewAssistant() : view === 'lead' ? viewCrewJob(id) : view === 'more' ? viewCrewMe() : viewCalendar();
     if (view === 'leads') return viewLeads();
     if (view === 'lead') return viewLead(id);
@@ -1254,6 +1295,9 @@
   function softRefresh() {
     // Re-render list views after a background sync; leave forms alone so typing isn't lost.
     const v = (location.hash || '#/today').split('/')[1] || 'today';
+    const list = document.getElementById('jnlist'), open = v === 'lead' && lead((location.hash || '').split('/')[2]);
+    if (list && open) list.innerHTML = jobLog(open); // new job notes show without touching what he is typing
+    if (isCrew() && v === 'lead' && open && !document.querySelector('.sheet-bg')) { const y = window.scrollY; viewCrewJob(open.id); window.scrollTo(0, y); return; }
     if (['today', 'leads', 'calendar', 'partners'].includes(v) && !document.activeElement.matches('input,textarea,select')) render();
   }
   window.addEventListener('hashchange', () => { if (onAsk()) S.needTap = false; else if (!S.live) hush(); render(); drawBar(); });

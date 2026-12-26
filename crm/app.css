@@ -158,3 +158,5 @@ header.top .hlogo{width:34px;height:34px;flex:none;display:block}
 #lbOpen i{width:11px;height:11px;border-radius:50%;background:var(--orange);animation:pulse 1.4s infinite}#livebar.hear #lbOpen i,#livebar.speak #lbOpen i{background:#4CC38A}
 #lbEnd{background:var(--red);color:#fff;border-radius:999px;padding:10px 16px}
 body.in-call main{padding-bottom:160px}body.in-call .fab{bottom:calc(140px + env(safe-area-inset-bottom))}
+.itemrow.need input{border-color:var(--red);background:#FFF6F5}
+.howto ol{margin:0 0 8px;padding-left:20px}.howto li{margin-bottom:10px}

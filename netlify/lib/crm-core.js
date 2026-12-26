@@ -212,8 +212,9 @@ exports.handle = async (event, store) => {
       const deal = await dealWatch.check(store, await docs.getSettings(store), rec.id);
       return json(200, { lead: deal || rec, booked: !!deal });
     }
+    if (a === 'walkPrice') { const r = await walkthrough.reprice({ store, walkId: body.walkId, extras: body.extras }); return json(r.error ? 400 : 200, r); }
     if (a === 'walkthrough') {
-      const r = await walkthrough.analyze({ store, me, leadId: clean(body.leadId, 60), frames: body.frames, notes: body.notes, checklist: body.checklist });
+      const r = await walkthrough.analyze({ store, me, leadId: clean(body.leadId, 60), frames: body.frames, notes: body.notes, checklist: body.checklist, extras: body.extras });
       if (r.error) return json(400, { error: r.error });
       return json(200, r);
     }
@@ -274,7 +275,7 @@ exports.handle = async (event, store) => {
       const next = { ...cur };
       if (body.settings && body.settings.estimator) {
         const e = body.settings.estimator, out = {};
-        for (const k of ['minimum', 'estateMinimum', 'hotTubMinimum', 'perYard', 'trailerYards', 'stairsPerFlight', 'longCarry', 'dismantlePerHour', 'heavyPerTonne']) if (k in e) out[k] = docs.num(e[k]);
+        for (const k of ['minimum', 'estateMinimum', 'hotTubMinimum', 'perYard', 'trailerYards', 'stairsPerFlight', 'longCarry', 'dismantlePerHour', 'heavyPerTonne', 'bobcatPerHour', 'excavatorPerHour', 'binEach', 'vehicleRemoval', 'bigJobYards']) if (k in e) out[k] = docs.num(e[k]);
         next.estimator = { ...(cur.estimator || {}), ...out };
       }
       if (body.settings && 'ownerMobile' in body.settings) { const d = String(body.settings.ownerMobile).replace(/\D/g, '').replace(/^1(?=\d{10}$)/, ''); body.settings.ownerMobile = d.length === 10 ? '+1' + d : ''; }

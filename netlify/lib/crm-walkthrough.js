@@ -23,6 +23,12 @@ const ESTIMATOR_DEFAULTS = {
   longCarry: 150,       // carry over ~75 ft / no close parking
   dismantlePerHour: 120,// dismantling / light demo per crew-hour beyond simple removal
   heavyPerTonne: 180,   // soil, concrete, shingles, tile (scale tickets)
+  // Big-job extras. 0 = Fabian has not set a rate, so the app asks for the price instead of guessing.
+  bobcatPerHour: 120,   // Fabian, Dec 25 2026: rough rate, he can change it
+  excavatorPerHour: 0,
+  binEach: 0,           // roll-off bin, each, with disposal
+  vehicleRemoval: 0,    // camper, trailer, boat or vehicle removal, each
+  bigJobYards: 40,      // loose yards from which a job needs more than trailer trips
   confidenceBuffer: { high: 1.0, medium: 1.12, low: 1.25 }
 };
 
@@ -38,6 +44,9 @@ Return ONLY one JSON object, no markdown:
   "stairs_flights": <int, flights the crew must carry down/up, from frames or notes>,
   "long_carry": <true|false, long walk to the truck, no driveway access, laneway, condo elevator>,
   "dismantle_hours": <number, crew-hours of dismantling/demolition beyond simple carry-out, else 0>,
+  "equipment": [{"type": "bobcat" | "excavator", "hours": <number>}] (only when piles of brick, concrete, soil or debris are too big or heavy to load by hand, else empty),
+  "bins": <int, roll-off bins this really needs because of the weight or volume, else 0. Clean brick/concrete and mixed garbage go in separate bins>,
+  "vehicles": ["campers, trailers, boats, vehicles or sheds-on-wheels to remove, else empty"],
   "crew_size": <int, 2-4>,
   "onsite_hours": <number, total hours on site for that crew incl. loading and a broom sweep>,
   "hazards": ["visible or mentioned: paint/solvents, propane, chemicals, fuel, suspected asbestos, mould, biohazard/sharps/pest waste"],
@@ -59,7 +68,13 @@ function estimatorFrom(settings) {
   return est;
 }
 
-function priceFrom(read, est) {
+const YARD_TONNES = 1.2; // loose broken concrete / brick, rough
+const given = (v) => v !== undefined && v !== null && String(v).trim() !== '';
+// x = what the owner typed in "Heavy stuff, equipment and bins". Anything he fills in beats the AI's read.
+function priceFrom(read0, est, x = {}) {
+  const read = { ...read0 };
+  if (given(x.loads)) read.cubic_yards = Math.round(num(x.loads) * est.trailerYards * 10) / 10;
+  if (given(x.heavy)) read.heavy_tonnes = Math.round(num(x.heavy) * (x.heavyUnit === 'yards' ? YARD_TONNES : 1) * 10) / 10;
   const conf = ['high', 'medium', 'low'].includes(read.confidence) ? read.confidence : 'medium';
   const yards = Math.max(0, num(read.cubic_yards));
   const lines = [];
@@ -72,6 +87,23 @@ function priceFrom(read, est) {
   if (dh) lines.push({ desc: 'Dismantling / light demolition', qty: Math.round(dh * 2) / 2, price: est.dismantlePerHour, key: 'dismantle' });
   const t = Math.max(0, num(read.heavy_tonnes));
   if (t) lines.push({ desc: 'Heavy materials by the tonne (scale tickets provided)', qty: Math.round(t * 10) / 10, price: est.heavyPerTonne, key: 'heavy' });
+  // Big-job extras: priced from the owner's rates, or left open for him to fill in. Never guessed.
+  const extras = [];
+  const extra = (desc, qty, rate, key) => { extras.push(desc); lines.push({ desc, qty, price: num(rate) || 0, key, ...(num(rate) ? {} : { needsPrice: true }) }); };
+  const aiHours = (t) => (Array.isArray(read.equipment) ? read.equipment : []).filter((e) => e && e.type === t).reduce((s, e) => s + num(e.hours), 0);
+  const machines = [['bobcat', 'Bobcat with operator', est.bobcatPerHour], ['excavator', 'Excavator with operator', est.excavatorPerHour]]
+    .map(([k, name, rate]) => ({ k, name, hours: Math.max(0, Math.round(num(given(x[k + 'Hours']) ? x[k + 'Hours'] : aiHours(k)) * 2) / 2), rate: given(x[k + 'Rate']) ? x[k + 'Rate'] : rate })).filter((m) => m.hours > 0);
+  const bins = Math.min(20, Math.max(0, Math.round(num(given(x.bins) ? x.bins : read.bins)))), binRate = given(x.binPrice) ? x.binPrice : est.binEach;
+  const vehicles = (Array.isArray(read.vehicles) ? read.vehicles : []).map((v) => clean(v, 80)).filter(Boolean).slice(0, 4);
+  if (given(x.vehiclePrice) && num(x.vehiclePrice) && !vehicles.length) vehicles.push('camper / trailer');
+  for (const m of machines) extra(`${m.name} (${m.hours} hour${m.hours === 1 ? '' : 's'})`, m.hours, m.rate, m.k);
+  if (bins) extra(`Roll-off bin${bins > 1 ? 's' : ''} for heavy or bulk material (${bins})`, bins, binRate, 'bins');
+  for (const v of vehicles) extra(`Remove ${v}`, 1, given(x.vehiclePrice) ? x.vehiclePrice : est.vehicleRemoval, 'vehicle');
+  const reasons = [];
+  if (yards >= (num(est.bigJobYards) || 40)) reasons.push(`about ${Math.round(yards)} cubic yards`);
+  if (num(read.heavy_tonnes) >= 2) reasons.push(`about ${Math.round(num(read.heavy_tonnes) * 10) / 10} tonnes of heavy material`);
+  for (const m of machines) reasons.push(`${m.k} for ${m.hours} h`); if (bins) reasons.push(`needs ${bins} bin${bins > 1 ? 's' : ''}`); if (vehicles.length) reasons.push(vehicles.join(', '));
+  const bigJob = reasons.length ? { reasons, unpriced: lines.filter((l) => l.needsPrice).map((l) => l.desc) } : null;
   let subtotal = lines.reduce((s, l) => s + l.qty * l.price, 0);
   const jt = String(read.job_type || '').toLowerCase();
   const floor = jt.includes('estate') ? [num(est.estateMinimum) || 1500, 'estate cleanout minimum']
@@ -84,10 +116,19 @@ function priceFrom(read, est) {
   // Round the headline to a clean number (nearest $25) by adjusting the main line.
   const rounded = subtotal === floor[0] ? subtotal : Math.ceil(subtotal / 25) * 25;
   lines[0].price += rounded - subtotal;
-  return { lines, subtotal: rounded, buffer: est.confidenceBuffer[conf] || 1.12, confidence: conf };
+  return { lines, bigJob, subtotal: rounded, buffer: est.confidenceBuffer[conf] || 1.12, confidence: conf };
 }
 
-async function analyze({ store, me, leadId, frames, notes, checklist }) {
+// Same walkthrough, new numbers from the owner: no AI call, so it is instant and free.
+async function reprice({ store, walkId, extras }) {
+  const key = `walk/${clean(walkId, 60)}`, walk = await store.get(key, { type: 'json' });
+  if (!walk) return { error: 'Estimate not found. Run it again.' };
+  walk.extras = extras || {}; walk.price = priceFrom(walk.read, estimatorFrom(await getSettings(store)), walk.extras);
+  await store.setJSON(key, walk);
+  return { walk };
+}
+
+async function analyze({ store, me, leadId, frames, notes, checklist, extras }) {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) return { error: 'The Anthropic API key is missing on Netlify.' };
   const imgs = (frames || []).filter((f) => typeof f === 'string' && f.startsWith('data:image/jpeg;base64,')).slice(0, MAX_FRAMES);
@@ -101,7 +142,7 @@ async function analyze({ store, me, leadId, frames, notes, checklist }) {
     content.push({ type: 'text', text: `Frame ${i + 1} of ${imgs.length}` });
     content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: d.split(',')[1] } });
   });
-  content.push({ type: 'text', text: `Owner's notes: ${clean(notes, 3000) || '(none)'}\nWalkthrough checklist the owner confirmed: ${clean(checklist, 600) || '(none)'}\nCustomer: ${lead ? `${lead.name}, ${[lead.address, lead.town].filter(Boolean).join(', ')}. Lead details: ${clean(lead.details, 800)}` : 'not linked'}` });
+  content.push({ type: 'text', text: `Owner's notes: ${clean(notes, 3000) || '(none)'}\nWalkthrough checklist the owner confirmed: ${clean(checklist, 600) || '(none)'}\nCustomer: ${lead ? `${lead.name}, ${[lead.address, lead.town].filter(Boolean).join(', ')}. Lead details: ${clean(lead.details, 800)}. Job notes: ${clean((lead.crewLog || []).filter((x) => x.kind === 'note').map((x) => x.text).join(' | '), 1500) || '(none)'}` : 'not linked'}` });
 
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
@@ -114,18 +155,18 @@ async function analyze({ store, me, leadId, frames, notes, checklist }) {
   let read;
   try { read = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)); } catch (e) { return { error: 'The AI answer was unreadable. Try again.' }; }
 
-  const price = priceFrom(read, est);
+  const price = priceFrom(read, est, extras || {});
   const now = new Date().toISOString();
   const id = newId('W');
   // Keep up to 6 frames as a record for the crew (small JPEGs).
   const keep = imgs.filter((_, i) => i % Math.ceil(imgs.length / 6) === 0).slice(0, 6);
   for (let i = 0; i < keep.length; i++) await store.set(`media/${id}/${i}.jpg`, Buffer.from(keep[i].split(',')[1], 'base64'));
-  const walk = { id, created: now, by: me.name, leadId: leadId || '', notes: clean(notes, 3000), checklist: clean(checklist, 600), read, price, frames: keep.length, token: crypto.randomBytes(8).toString('hex') };
+  const walk = { id, created: now, by: me.name, leadId: leadId || '', notes: clean(notes, 3000), checklist: clean(checklist, 600), read, price, extras: extras || {}, frames: keep.length, token: crypto.randomBytes(8).toString('hex') };
   await store.setJSON(`walk/${id}`, walk);
 
   if (lead) {
     const hz = (read.hazards || []).length ? ` Hazards: ${read.hazards.join(', ')}.` : '';
-    lead.notes = [{ at: now, by: `${me.name} (video estimate)`, text: `Video walkthrough: ${read.summary_for_owner || ''} ~${Math.round(num(read.cubic_yards))} cu yd, ${read.crew_size || 3} crew ~${read.onsite_hours || '?'} h. Suggested $${price.subtotal} before HST (${price.confidence} confidence).${hz}` }, ...(lead.notes || [])];
+    lead.notes = [{ at: now, by: `${me.name} (video estimate)`, text: `Video walkthrough: ${read.summary_for_owner || ''} ~${Math.round(num(read.cubic_yards))} cu yd, ${read.crew_size || 3} crew ~${read.onsite_hours || '?'} h. Suggested $${price.subtotal} before HST (${price.confidence} confidence).${price.bigJob ? ` BIG JOB: ${price.bigJob.reasons.join(', ')}.${price.bigJob.unpriced.length ? ` NOT in that price: ${price.bigJob.unpriced.join('; ')}.` : ''}` : ''}${hz}` }, ...(lead.notes || [])];
     if (!lead.job && read.job_type) lead.job = read.job_type;
     lead.checks = { ...(lead.checks || {}), walkthrough: now.slice(0, 10) };
     if (lead.status === 'New') lead.status = 'Contacted';
@@ -136,4 +177,4 @@ async function analyze({ store, me, leadId, frames, notes, checklist }) {
   return { walk };
 }
 
-module.exports = { analyze, priceFrom, estimatorFrom, ESTIMATOR_DEFAULTS };
+module.exports = { analyze, reprice, priceFrom, estimatorFrom, ESTIMATOR_DEFAULTS };
