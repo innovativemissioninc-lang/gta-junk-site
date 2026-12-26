@@ -124,7 +124,7 @@ nav a.tel{margin-left:auto;font-weight:700;text-decoration:none;white-space:nowr
 legend small{font-weight:450;color:#B9C5DA}fieldset{border:0;padding:0;margin:0 0 24px}legend,.lab{padding:0;margin:0 0 10px;font-weight:650;display:block}
 .opts{display:flex;flex-wrap:wrap;gap:8px}.opts input{position:absolute;opacity:0;width:1px;height:1px}.opts span{display:block;padding:11px 17px;border-radius:999px;border:1.5px solid #3B4C70;cursor:pointer;font-weight:550}
 .opts input:checked+span{background:var(--orange);border-color:var(--orange);color:var(--navy);font-weight:700}.opts input:focus-visible+span{outline:3px solid #fff;outline-offset:2px}
-.ask input[type=text]{width:100%;min-height:52px;padding:12px 18px;border-radius:14px;border:1.5px solid #3B4C70;background:var(--navy2);color:#fff;font:500 17px Geist,sans-serif}.ask input[type=text]::placeholder{color:#93A2BE}
+.hint{color:#B9C5DA;font-size:.95rem;margin-top:10px}#tobox{margin-top:20px}.ask input[type=text]{width:100%;min-height:52px;padding:12px 18px;border-radius:14px;border:1.5px solid #3B4C70;background:var(--navy2);color:#fff;font:500 17px Geist,sans-serif}.ask input[type=text]::placeholder{color:#93A2BE}
 .out{background:#fff;color:var(--ink);border-radius:var(--r);padding:26px;position:sticky;top:90px}.out .big{font-size:3rem;font-weight:800;letter-spacing:-.045em;line-height:1.05;margin:4px 0 6px}.out .n{color:var(--soft)}
 .bub{background:#E3F4E6;border-radius:16px 16px 4px 16px;padding:14px 16px;margin:18px 0;overflow-wrap:anywhere}.bub small{display:block;color:#3F5F49;font-weight:650;margin-bottom:4px}.out .btn{width:100%}
 .sec{padding:80px 0}.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:0;margin:40px 0 0;padding:0;list-style:none;counter-reset:s;border-top:2px solid var(--ink)}
@@ -157,7 +157,9 @@ footer{background:var(--navy);color:#B9C5DA;padding:40px 0 110px;font-size:15px}
     <fieldset><legend>Where it's going</legend><div class="opts"><label><input type="radio" name="w" value="home" checked><span>Inside the same home</span></label><label><input type="radio" name="w" value="away"><span>To another address</span></label></div></fieldset>
     <fieldset id="wt" hidden><legend>About how heavy is it?</legend><div class="opts"><label><input type="radio" name="h" value="light" checked><span>Under 250 lb</span></label><label><input type="radio" name="h" value="heavy"><span>Over 250 lb</span></label><label><input type="radio" name="h" value="unsure"><span>Not sure</span></label></div></fieldset>
     <fieldset><legend>Any stairs?</legend><div class="opts"><label><input type="radio" name="s" value="0" checked><span>No stairs</span></label><label><input type="radio" name="s" value="1"><span>1 flight</span></label><label><input type="radio" name="s" value="2"><span>2 flights</span></label><label><input type="radio" name="s" value="3"><span>3 flights</span></label><label><input type="radio" name="s" value="lift"><span>Elevator</span></label></div></fieldset>
-    <label class="lab" for="town">Your town</label><input type="text" id="town" maxlength="40" placeholder="Etobicoke" autocomplete="address-level2">
+    <label class="lab" for="from" id="fromlab">Address or postal code</label><input type="text" id="from" maxlength="90" placeholder="Full address or just the postal code" autocomplete="off">
+    <div id="tobox" hidden><label class="lab" for="to">Drop-off address or postal code</label><input type="text" id="to" maxlength="90" placeholder="Full address or just the postal code" autocomplete="off"></div>
+    <p class="hint">Either one works. It only goes into your WhatsApp message.</p>
   </form></div>
   <div class="out" aria-live="polite"><span class="n" id="lab">Your price starts at</span><div class="big" id="amt">$99 + HST</div><p class="n" id="why"></p>
     <div class="bub"><small>Your message</small><span id="msg"></span></div>
@@ -189,10 +191,10 @@ footer{background:var(--navy);color:#B9C5DA;padding:40px 0 110px;font-size:15px}
   // First item 99 at home or 199 to another address. Extra items 40 or 50. Stairs 40 a flight.
   function up(){
     var p=[].filter.call(f.i,function(x){return x.checked}).map(function(x){return x.value}),n=p.length,i=!n?'a heavy item':n===1?p[0]:p.slice(0,-1).join(', ')+' and '+p[n-1];
-    var away=f.w.value==='away',s=f.s.value,fl=+s||0,t=$('town').value.trim(),ask=p.indexOf('a treadmill')>-1||p.indexOf('a heavy item')>-1;
-    $('wt').hidden=!ask; var big=ask&&f.h.value==='heavy',unsure=ask&&f.h.value==='unsure',quote=big||n>3;
+    var away=f.w.value==='away',s=f.s.value,fl=+s||0,t=$('from').value.trim(),d=$('to').value.trim(),ask=p.indexOf('a treadmill')>-1||p.indexOf('a heavy item')>-1;
+    $('wt').hidden=!ask; $('tobox').hidden=!away; $('fromlab').textContent=away?'Pickup address or postal code':'Address or postal code'; var big=ask&&f.h.value==='heavy',unsure=ask&&f.h.value==='unsure',quote=big||n>3;
     var total=(away?199:99)+Math.max(0,n-1)*(away?50:40)+fl*40;
-    var m='Hi, I need '+i+' moved '+(away?(t?'from '+t+' to another address':'to another address'):'inside my home'+(t?' in '+t:''))+'. '+(s==='lift'?'There is an elevator.':fl?'There '+(fl>1?'are '+fl+' flights':'is 1 flight')+' of stairs.':'No stairs.')+(big?' It is over 250 lb.':unsure?' I am not sure how heavy it is.':'')+' What would it cost?';
+    var m='Hi, I need '+i+' moved '+(away?'to another address':'inside my home')+'. '+(away?(t?'Pickup: '+t+'. ':'')+(d?'Drop-off: '+d+'. ':''):(t?'Address: '+t+'. ':''))+(s==='lift'?'There is an elevator.':fl?'There '+(fl>1?'are '+fl+' flights':'is 1 flight')+' of stairs.':'No stairs.')+(big?' It is over 250 lb.':unsure?' I am not sure how heavy it is.':'')+' What would it cost?';
     $('lab').textContent=quote?'This one needs a quick look':'Your price starts at';
     $('amt').textContent=quote?'Ask us':'$'+total+' + HST';
     $('why').textContent=big?'Something this heavy needs extra people. Send it to us and we will give you a price.':n>3?'For 4 items or more, we give you one price for the whole job.':((n>1?n+' items':'One item')+(fl?', '+fl+' flight'+(fl>1?'s':'')+' of stairs':'')+(away?', up to about 15 minutes between the two places':', two movers')+'. We confirm your price before we come.');
