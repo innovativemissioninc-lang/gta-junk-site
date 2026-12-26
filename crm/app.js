@@ -15,7 +15,7 @@
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const digits = (s) => String(s || '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
   const e164 = (s) => { const d = digits(s); return d.length === 10 ? '+1' + d : ''; };
-  const first = (n) => { const f = String(n || '').trim().split(/\s+/)[0]; return f && !/^\(/.test(f) ? f : 'there'; };
+  const first = (n) => { const f = String(n || '').trim().split(/\s+/)[0]; return /^\p{L}/u.test(f) && !/^whatsapp$/i.test(f) ? f : 'there'; };
   const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
   const addDays = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
   const fmtDay = (d) => { if (!d) return ''; const t = today(); if (d === t) return 'Today'; if (d === addDays(t, 1)) return 'Tomorrow'; if (d === addDays(t, -1)) return 'Yesterday'; return new Date(d + 'T12:00:00').toLocaleDateString('en-CA', { weekday: 'short', month: 'short', day: 'numeric' }); };
@@ -37,6 +37,14 @@
     S.leads.sort((a, b) => (b.updated || b.created).localeCompare(a.updated || a.created));
     S.partners.sort((a, b) => (a.nextTouch || '9999').localeCompare(b.nextTouch || '9999'));
     if (!quiet) render(); else softRefresh();
+    nameLeads();
+  }
+  // Leads that are still just a phone number get a name, job and town from what the customer said.
+  async function nameLeads() {
+    if (S.naming || !S.me || isCrew() || !S.leads.some((l) => !l.labeledAt)) return;
+    S.naming = true;
+    try { for (let i = 0; i < 12; i++) { const r = await api('labelLeads'); (r.leads || []).forEach((l) => upsert(S.leads, l)); if ((r.leads || []).length) softRefresh(); if (!r.left) break; } } catch (e) {}
+    setTimeout(() => { S.naming = false; }, 10 * 60e3); // not again for a while if some could not be read
   }
   function logout() { stopLive(); if (S.panel) closePanel(); S.token = null; S.me = null; S.chat = []; S.leads = []; S.partners = []; S.docs = []; S.pics = {}; try { sessionStorage.removeItem('gtjcrm_chat'); } catch (e) {} try { localStorage.removeItem('gtjcrm_token'); } catch (e) {} renderLogin(); }
   const lead = (id) => S.leads.find((l) => l.id === id);
@@ -65,14 +73,13 @@
       ${isCrew() ? `<nav class="tabs three">${tab('calendar', '📅', 'My jobs')}<button data-talk class="mic-tab ${opts.tab === 'ask' ? 'on' : ''}"><span class="mic-ic">🎙️</span>Assistant</button>${tab('more', '👤', 'Me')}</nav>` : `<nav class="tabs">${tab('today', '☀️', 'Today')}${tab('leads', '📋', 'Leads', newCount)}<button data-talk class="mic-tab ${opts.tab === 'ask' ? 'on' : ''}"><span class="mic-ic">🎙️</span>Assistant</button>${tab('calendar', '📅', 'Schedule')}${tab('partners', '🤝', 'Partners')}</nav>`}`;
     document.title = (newCount ? `(${newCount}) ` : '') + 'GTJ CRM';
   }
-  // Callers who left no name show by phone number instead of "(no name)".
-  const who = (l) => l.name && !/^\(?no name\)?$/i.test(l.name.trim()) ? l.name : l.phone || 'No name or number';
+  const who = (l) => window.GTJPlaybook.who(l), leadTitle = (l) => window.GTJPlaybook.title(l);
   function leadCard(l) {
-    const meta = [l.job, l.town].filter(Boolean).join(' · ') || l.source || '';
+    const meta = [who(l) !== l.phone ? l.phone : '', l.job && l.what ? l.job : ''].filter(Boolean).join(' · ') || l.source || '';
     const when = l.status === 'Booked' && l.jobDate ? fmtDay(l.jobDate) + (l.jobTime ? ', ' + clock(l.jobTime) : '')
       : l.visitDate && l.visitDate >= today() && isOpen(l) ? 'Visit ' + fmtDay(l.visitDate)
       : l.followUp && isOpen(l) ? (l.followUp <= today() ? '<span class="overdue">Follow up</span>' : 'Follow up ' + fmtDay(l.followUp)) : ago(l.created);
-    return `<div class="card lrow s-edge-${esc(l.status)}" data-go="#/lead/${l.id}"><div class="row"><div class="grow"><div class="title">${l.unread ? '<span class="dot" title="New message"></span> ' : ''}${esc(who(l))}${l.biz === 'cps' ? ' <span class="biz-cps">CPS</span>' : ''}</div><div class="muted small one">${esc(meta)}</div></div><div class="lside"><span class="pill s-${esc(l.status)}">${esc(l.status)}</span><div class="muted small">${when}</div></div></div></div>`;
+    return `<div class="card lrow s-edge-${esc(l.status)}" data-go="#/lead/${l.id}"><div class="row"><div class="grow"><div class="title">${l.unread ? '<span class="dot" title="New message"></span> ' : ''}${esc(leadTitle(l))}${l.biz === 'cps' ? ' <span class="biz-cps">CPS</span>' : ''}</div><div class="muted small one">${esc(meta)}</div></div><div class="lside"><span class="pill s-${esc(l.status)}">${esc(l.status)}</span><div class="muted small">${when}</div></div></div></div>`;
   }
   function partnerCard(p) {
     const due = p.nextTouch && p.nextTouch <= today();
@@ -197,7 +204,7 @@
   const crewTag = (l) => l.issue ? '<span class="tag bad">⚠️ Problem</span>' : l.status !== 'Done' && l.crewLog && l.crewLog[0] && CREW_ST[l.crewLog[0].kind] ? `<span class="tag live-tag">${CREW_ST[l.crewLog[0].kind]}</span>` : '';
   function stopCard({ l, kind, time }) {
     const addr = [l.address, l.town].filter(Boolean).join(', '), done = kind === 'job' && l.status === 'Done';
-    return `<div class="card stop ${kind} ${done ? 'done' : ''}" data-go="#/lead/${l.id}"><div class="stime">${clock(time)}</div><div class="grow"><div class="title">${esc(l.job || l.name)}</div><div class="muted small">${esc(l.job ? l.name : '')}</div>
+    return `<div class="card stop ${kind} ${done ? 'done' : ''}" data-go="#/lead/${l.id}"><div class="stime">${clock(time)}</div><div class="grow"><div class="title">${esc(l.what || l.job || who(l))}</div><div class="muted small">${esc(l.what || l.job ? who(l) : '')}</div>
       <div class="small">${addr ? '📍 ' + esc(addr) : '<span class="overdue">No address yet</span>'}</div>
       <div class="tags"><span class="tag">${kind === 'visit' ? 'Site visit' : done ? '✓ Done' : 'Job'}</span>${l.biz === 'cps' ? '<span class="tag">CPS</span>' : ''}${l.crew && !isCrew() ? `<span class="tag">👷 ${esc(l.crew)}</span>` : ''}${crewTag(l)}</div></div><span class="chev">›</span></div>`;
   }
@@ -862,7 +869,7 @@
         <div class="seg" id="fseg">${S.statuses.map((s) => `<button type="button" class="${l.status === s ? 'on' : ''}" data-status="${s}">${s}</button>`).join('')}</div>
         <input type="hidden" name="status" value="${esc(l.status)}">
         <label class="f">Business</label><select class="in" name="biz"><option value="gtj" ${cps ? '' : 'selected'}>GTA Junk</option><option value="cps" ${cps ? 'selected' : ''}>CPS Hot Tub Movers</option></select>
-        ${f('name', 'Name', 'text', 'required')}
+        <div class="two"><div>${f('name', 'Name', 'text', 'required')}</div><div>${f('what', 'Short title', 'text', 'placeholder="Fridge move"')}</div></div>
         <div class="two"><div>${f('phone', 'Phone', 'tel')}</div><div>${f('email', 'Email', 'email')}</div></div>
         ${f('address', 'Address')}
         <div class="two"><div>${f('town', 'Town')}</div><div>${f('job', 'Job')}</div></div>
@@ -878,7 +885,7 @@
       </form>`;
     shell(isNew ? 'New lead' : who(l), isNew ? `<button class="btn full ghost" data-go="#/shot" data-newshot style="margin-bottom:8px">📸 Fill this in from a screenshot</button>${formHtml}` : `
       ${l.issue ? `<div class="card issue"><div class="title">⚠️ Problem from ${esc(l.issue.by)}</div><div>${esc(l.issue.text)}</div><div class="muted small">${ago(l.issue.at)}</div><div class="btns"><button class="btn dark" type="button" id="fixed">Mark sorted</button></div></div>` : ''}
-      <div class="lhead"><div class="row"><div class="grow"><div class="ljob">${esc(l.job || 'No job written yet')}</div>${cps ? '<span class="biz-cps">CPS</span>' : ''}</div><select id="stsel" class="pill s-${esc(l.status)}" aria-label="Status">${S.statuses.map((s) => `<option ${l.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
+      <div class="lhead"><div class="row"><div class="grow"><div class="ljob">${esc(l.what || l.job || 'No job written yet')}</div>${cps ? '<span class="biz-cps">CPS</span>' : ''}</div><select id="stsel" class="pill s-${esc(l.status)}" aria-label="Status">${S.statuses.map((s) => `<option ${l.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
         <div class="lfacts">${leadFacts(l)}</div></div>
       <div class="actions">
         <a class="act ${ph ? '' : 'dis'}" href="tel:${ph}"><span class="ic">📞</span>Call</a>

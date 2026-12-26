@@ -16,7 +16,7 @@ const noMoney = (s) => String(s || '').replace(/(?:CA|CAD|C)?\s?\$\s?\d[\d,]*(?:
 // Only photos of the job: screenshots of chats can show prices, so they stay with the owner.
 const photosFor = (l) => (l.photos || []).filter((p) => /^media\/wa\//.test(p.key) || ['before', 'after', 'problem'].includes(p.kind)).map((p) => ({ key: p.key, kind: p.kind, at: p.at }));
 const view = (l) => ({
-  id: l.id, name: l.name, phone: l.phone, address: l.address, town: l.town, job: noMoney(l.job), details: noMoney(l.details), biz: l.biz, status: l.status,
+  id: l.id, name: l.name, waName: l.waName, what: noMoney(l.what), phone: l.phone, address: l.address, town: l.town, job: noMoney(l.job), details: noMoney(l.details), biz: l.biz, status: l.status,
   jobDate: l.jobDate, jobTime: l.jobTime, crew: l.crew, created: l.created, updated: l.updated, photos: photosFor(l), crewLog: (l.crewLog || []).slice(0, 40).map((x) => ({ ...x, text: noMoney(x.text) }))
 });
 async function myJobs(store, me) { return (await listRecords(store, 'lead/')).filter((l) => canSee(me, l)); }

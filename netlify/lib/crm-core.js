@@ -13,6 +13,7 @@ const docs = require('./crm-docs');
 const waLib = require('./crm-whatsapp');
 const { runAssistant } = require('./crm-assistant');
 const walkthrough = require('./crm-walkthrough');
+const labels = require('./crm-label');
 const cards = require('./crm-cards');
 const shots = require('./crm-shots');
 const gcal = require('./crm-gcal');
@@ -24,7 +25,7 @@ const CHECK_KEYS = new Set([...playbook.STEPS.map((x) => x[0]), 'photosAsked', '
 const SETUP_HASH = 'c3851e25789d1e0f7c66a6cca6c814805c8d54da71111caf6dbcaaa7c6e9d69b';
 const TOKEN_DAYS = 60;
 
-const LEAD_FIELDS = ['name', 'phone', 'email', 'address', 'town', 'job', 'details', 'timing', 'source', 'status',
+const LEAD_FIELDS = ['name', 'phone', 'email', 'address', 'town', 'job', 'what', 'details', 'timing', 'source', 'status',
   'quote', 'price', 'visitDate', 'visitTime', 'jobDate', 'jobTime', 'crew', 'followUp', 'partnerId', 'reviewAsked', 'lostReason', 'biz'];
 const PARTNER_FIELDS = ['type', 'name', 'title', 'company', 'phone', 'mobile', 'email', 'website', 'address', 'area', 'stage', 'lastTouch', 'nextTouch', 'referrals', 'metBy', 'metAt', 'metWhere'];
 const PARTNER_STAGES = ['To visit', 'Card dropped', 'Talked', 'Interested', 'Referring', 'Not a fit'];
@@ -289,6 +290,12 @@ exports.handle = async (event, store) => {
       return json(200, { settings: next });
     }
 
+    // Fill in who and what on leads that are still just a number. A few at a time; the app asks again until none are left.
+    if (a === 'labelLeads') {
+      const todo = (await listRecords(store, 'lead/')).filter(labels.needsLabel).sort((x, y) => y.created.localeCompare(x.created));
+      const done = (await Promise.all(todo.slice(0, 6).map((l) => labels.label(store, l.id)))).filter(Boolean);
+      return json(200, { leads: done, left: done.length ? todo.length - done.length : 0 });
+    }
     if (a === 'saveLead') {
       const input = body.lead || {};
       let lead = input.id ? await store.get(`lead/${input.id}`, { type: 'json' }) : null;
@@ -302,6 +309,7 @@ exports.handle = async (event, store) => {
         if (f === 'status' && !STATUSES.includes(v)) continue;
         if (f === 'biz') { if (v === 'cps') lead.biz = 'cps'; else delete lead.biz; continue; }
         if (!isNew && (lead[f] || '') !== v && ['status', 'quote', 'price', 'jobDate', 'crew'].includes(f)) changes.push(`${f}: ${lead[f] || '—'} → ${v || '—'}`);
+        if (f === 'what' && (lead.what || '') !== v) { if (v) lead.whatSet = true; else delete lead.whatSet; } // his own title stays
         lead[f] = v;
       }
       if (input.checks && typeof input.checks === 'object') {

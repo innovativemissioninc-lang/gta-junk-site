@@ -6,6 +6,7 @@
  * in the app, which calls the sendSms action.
  */
 const { STATUSES, clean, prettyPhone, listRecords, newId, bizOf } = require('./crm-lib');
+const { who, blankName } = require('../../crm/playbook.js');
 const { getSettings, saveDoc, docUrl } = require('./crm-docs');
 const gcal = require('./crm-gcal');
 const crew = require('./crm-crew');
@@ -26,7 +27,7 @@ const TOOLS = [
   { name: 'get_lead', description: 'Full details, notes and quotes/invoices for one lead.', input_schema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } },
   { name: 'create_lead', description: 'Add a new lead/customer. Set business to CPS for CPS Hot Tub Movers jobs.', input_schema: { type: 'object', properties: { business: { type: 'string', enum: ['GTA Junk', 'CPS'], description: 'Which business the job is for. CPS = CPS Hot Tub Movers (hot tub, piano, safe, pool table, vending machine moves). Default GTA Junk.' }, name: { type: 'string' }, phone: { type: 'string' }, email: { type: 'string' }, address: { type: 'string' }, town: { type: 'string' }, job: { type: 'string' }, details: { type: 'string' }, source: { type: 'string' } }, required: ['name'] } },
   { name: 'update_lead', description: 'Change fields on a lead: status, contact info, job, quote amount, final price, job date (YYYY-MM-DD) and time (HH:MM 24h), crew lead, follow-up date. Use this to schedule, reschedule, book or mark done.',
-    input_schema: { type: 'object', properties: { id: { type: 'string' }, business: { type: 'string', enum: ['GTA Junk', 'CPS'], description: 'Which business the job is for. CPS = CPS Hot Tub Movers (hot tub, piano, safe, pool table, vending machine moves). Default GTA Junk.' }, status: { type: 'string', enum: STATUSES }, name: { type: 'string' }, phone: { type: 'string' }, email: { type: 'string' }, address: { type: 'string' }, town: { type: 'string' }, job: { type: 'string' }, details: { type: 'string' }, quote: { type: 'string' }, price: { type: 'string' }, jobDate: { type: 'string' }, jobTime: { type: 'string' }, visitDate: { type: 'string', description: 'Site visit (going to look at a job, not the job itself), YYYY-MM-DD' }, visitTime: { type: 'string', description: 'Site visit start, HH:MM 24h' }, crew: { type: 'string' }, followUp: { type: 'string' }, lostReason: { type: 'string' } }, required: ['id'] } },
+    input_schema: { type: 'object', properties: { id: { type: 'string' }, business: { type: 'string', enum: ['GTA Junk', 'CPS'], description: 'Which business the job is for. CPS = CPS Hot Tub Movers (hot tub, piano, safe, pool table, vending machine moves). Default GTA Junk.' }, status: { type: 'string', enum: STATUSES }, name: { type: 'string' }, phone: { type: 'string' }, email: { type: 'string' }, address: { type: 'string' }, town: { type: 'string' }, what: { type: 'string', description: 'Short title shown in the lead list, 2 to 5 words, like Fridge move' }, job: { type: 'string' }, details: { type: 'string' }, quote: { type: 'string' }, price: { type: 'string' }, jobDate: { type: 'string' }, jobTime: { type: 'string' }, visitDate: { type: 'string', description: 'Site visit (going to look at a job, not the job itself), YYYY-MM-DD' }, visitTime: { type: 'string', description: 'Site visit start, HH:MM 24h' }, crew: { type: 'string' }, followUp: { type: 'string' }, lostReason: { type: 'string' } }, required: ['id'] } },
   { name: 'add_note', description: 'Add a note to a lead (what the customer said, access details, items, etc.).', input_schema: { type: 'object', properties: { id: { type: 'string' }, text: { type: 'string' } }, required: ['id', 'text'] } },
   { name: 'job_note', description: 'Add a job note: what matters for doing the job (gate code, parking, access, what stays, what was found on site). The crew on the job sees these. Office-only remarks and anything about price go in add_note instead.', input_schema: { type: 'object', properties: { id: { type: 'string' }, text: { type: 'string' } }, required: ['id', 'text'] } },
   { name: 'save_photos', description: 'Put photos the user sent in this chat on a lead\'s photo list.', input_schema: { type: 'object', properties: { leadId: { type: 'string' }, which: { type: 'string', enum: ['latest', 'all'], description: 'latest = the last ones sent (default). all = every photo in this chat.' }, kind: { type: 'string', enum: ['before', 'after', 'other'], description: 'before/after = photos of the job itself (the crew sees them). other = screenshots and everything else (default).' } }, required: ['leadId'] } },
@@ -44,7 +45,7 @@ const TOOLS = [
   { name: 'add_partner', description: 'Add a referral partner.', input_schema: { type: 'object', properties: { type: { type: 'string' }, name: { type: 'string' }, company: { type: 'string' }, phone: { type: 'string' }, email: { type: 'string' }, address: { type: 'string' }, area: { type: 'string' }, nextTouch: { type: 'string' } } } }
 ];
 
-const brief = (l) => ({ id: l.id, business: bizOf(l) === 'cps' ? 'CPS' : 'GTA Junk', name: l.name, phone: l.phone, status: l.status, job: l.job, town: l.town, address: l.address, quote: l.quote, price: l.price, visitDate: l.visitDate, visitTime: l.visitTime, jobDate: l.jobDate, jobTime: l.jobTime, crew: l.crew, followUp: l.followUp, created: (l.created || '').slice(0, 10) });
+const brief = (l) => ({ id: l.id, business: bizOf(l) === 'cps' ? 'CPS' : 'GTA Junk', name: blankName(l) ? who(l) : l.name, phone: l.phone, status: l.status, shortTitle: l.what, job: l.job, town: l.town, address: l.address, quote: l.quote, price: l.price, visitDate: l.visitDate, visitTime: l.visitTime, jobDate: l.jobDate, jobTime: l.jobTime, crew: l.crew, followUp: l.followUp, created: (l.created || '').slice(0, 10) });
 
 // Milestone 1: CPS jobs can be added, booked and tracked, but quotes,
 // invoices and texts from the CRM are GTA Junk-branded, so they wait.
@@ -89,6 +90,7 @@ async function runTool(name, input, ctx) {
         if (k === 'id' || v === undefined) continue;
         if (k === 'business') { const was = bizOf(l); const to = v === 'CPS' ? 'cps' : 'gtj'; if (was !== to) { ch.push(`business: ${was.toUpperCase()} → ${to.toUpperCase()}`); if (to === 'cps') l.biz = 'cps'; else delete l.biz; } continue; }
         if (k === 'status' && !STATUSES.includes(v)) continue;
+        if (k === 'what') l.whatSet = true;
         const val = k === 'phone' ? prettyPhone(v) : clean(v, 2000);
         if ((l[k] || '') !== val) { ch.push(`${k}: ${l[k] || '—'} → ${val || '—'}`); l[k] = val; }
       }

@@ -11,6 +11,7 @@
  */
 const { addInboundLead, newId, clean, prettyPhone, digits, listRecords } = require('./crm-lib');
 const { notifyOwner } = require('./crm-notify');
+const { label } = require('./crm-label');
 
 const SOURCES = {
   'quote-request': 'Website form',
@@ -122,6 +123,7 @@ exports.handle = async (body, store) => {
       note: details,
       links
     });
+    await label(store, res.id); // before the alert, so the text to Fabian says who and what
     await notifyOwner(store, res.id, { merged: res.merged, source });
     return { statusCode: 200, body: JSON.stringify(res) };
   } catch (e) {

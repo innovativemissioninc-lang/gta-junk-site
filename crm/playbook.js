@@ -10,6 +10,16 @@
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.GTJPlaybook = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
+  // Who is this and what do they want: "Fabian, fridge move in Toronto".
+  const phoneish = (n) => { const t = String(n || '').trim(); return !t || /^@/.test(t) || /^\(?no name\)?$/i.test(t) || /^(whatsapp|text|caller|unknown|customer)?[\s()+\-.\d]*$/i.test(t); };
+  const blankName = (l) => phoneish(l.name);
+  const who = (l) => !blankName(l) ? l.name.trim() : (!phoneish(l.waName) && /\p{L}{2}/u.test(l.waName) ? l.waName.trim() : '') || l.phone || (l.name && !/no name/i.test(l.name) ? l.name : '') || 'No name or number';
+  const shortTown = (l) => String(l.town || '').split(/[,.;(]/)[0].trim().slice(0, 28);
+  const shortJob = (l) => { if (l.what) return l.what; const j = String(l.job || '').split(/[:;.(]|, /)[0].trim(); return j.length > 42 ? j.slice(0, 40).replace(/\s+\S*$/, '') + '…' : j; };
+  const lower = (t) => /^[A-Z][a-z]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t;
+  const title = (l) => { const j = shortJob(l), t = shortTown(l); return who(l) + (j ? ', ' + lower(j) : '') + (t ? (j ? ' in ' : ', ') + t : ''); };
+  const nm1 = (l) => who(l) + (shortJob(l) ? ` (${lower(shortJob(l))})` : '');
+
   'use strict';
   const BIZ = 'GTA Junk and Property Cleanout';
 
@@ -93,63 +103,63 @@
       // Milestone 1: CPS leads get one to-do (reply from your own phone) and
       // none of the GTA Junk texts, which carry GTA Junk wording and number.
       if (l.biz === 'cps') {
-        if (l.unreadReply) add(l, 'replyIn', `CPS: ${l.name} texted`, today, -1, { kind: 'go', href: `#/lead/${l.id}`, label: 'Open' });
-        else if (l.status === 'New') add(l, 'replied', `CPS: reply to ${l.name}`, today, 0, { kind: 'go', href: `#/lead/${l.id}`, label: 'Call or text' }, 'New CPS lead');
+        if (l.unreadReply) add(l, 'replyIn', `CPS: ${nm1(l)} texted`, today, -1, { kind: 'go', href: `#/lead/${l.id}`, label: 'Open' });
+        else if (l.status === 'New') add(l, 'replied', `CPS: reply to ${nm1(l)}`, today, 0, { kind: 'go', href: `#/lead/${l.id}`, label: 'Call or text' }, 'New CPS lead');
         continue;
       }
       const st = stateOf(l, docs), c = st.c;
       const ageMin = (now - Date.parse(l.created || now)) / 6e4;
       const days = (d) => d ? Math.round((Date.parse(today) - Date.parse(d)) / 864e5) : 0;
-      if (l.unreadReply) add(l, 'replyIn', `${l.name} texted back`, today, -1, { kind: 'go', href: `#/lead/${l.id}`, label: 'Read & reply' });
-      if (l.status === 'New' && !c.replied) { add(l, 'replied', `Reply to ${l.name}`, today, ageMin > 15 ? 0 : 1, { kind: 'sms', purpose: 'reply' }, ageMin > 15 ? `Waiting ${ageMin > 90 ? Math.round(ageMin / 60) + ' h' : Math.round(ageMin) + ' min'} — reply within 15 minutes wins jobs` : 'New lead'); continue; }
+      if (l.unreadReply) add(l, 'replyIn', `${nm1(l)} texted back`, today, -1, { kind: 'go', href: `#/lead/${l.id}`, label: 'Read & reply' });
+      if (l.status === 'New' && !c.replied) { add(l, 'replied', `Reply to ${nm1(l)}`, today, ageMin > 15 ? 0 : 1, { kind: 'sms', purpose: 'reply' }, ageMin > 15 ? `Waiting ${ageMin > 90 ? Math.round(ageMin / 60) + ' h' : Math.round(ageMin) + ' min'} — reply within 15 minutes wins jobs` : 'New lead'); continue; }
       if (['New', 'Contacted'].includes(l.status) && !c.walkthrough && !c.quoteSent && !st.quote) {
         const due = addDays(c.replied || today, 1);
-        if (due <= today && !c.photosAsked) add(l, 'photosAsked', `Get photos or book a walkthrough: ${l.name}`, due, 2, { kind: 'sms', purpose: 'photos' });
+        if (due <= today && !c.photosAsked) add(l, 'photosAsked', `Get photos or book a walkthrough: ${nm1(l)}`, due, 2, { kind: 'sms', purpose: 'photos' });
         continue;
       }
       if (!['Booked', 'Done'].includes(l.status) && (c.walkthrough || st.quote) && !c.quoteSent) {
-        add(l, 'quoteSent', `Send the quote to ${l.name}`, c.walkthrough || today, 0, st.quote ? { kind: 'sms', purpose: 'quote' } : { kind: 'go', href: `#/doc/new?lead=${l.id}&type=quote`, label: 'Write quote' }, 'Quotes sent the same day win far more jobs');
+        add(l, 'quoteSent', `Send the quote to ${nm1(l)}`, c.walkthrough || today, 0, st.quote ? { kind: 'sms', purpose: 'quote' } : { kind: 'go', href: `#/doc/new?lead=${l.id}&type=quote`, label: 'Write quote' }, 'Quotes sent the same day win far more jobs');
         continue;
       }
       if (c.quoteSent && !c.accepted && !['Booked', 'Done'].includes(l.status)) {
         const d = days(c.quoteSent);
-        if (d >= 14) add(l, 'close', `No answer on ${l.name}'s quote for ${d} days`, today, 3, { kind: 'go', href: `#/lead/${l.id}`, label: 'Call or mark Lost' });
-        else if (d >= 10 && !c.followup3) add(l, 'followup3', `Last follow-up: ${l.name}`, addDays(c.quoteSent, 10), 2, { kind: 'sms', purpose: 'followup3' });
-        else if (d >= 5 && !c.followup2) add(l, 'followup2', `Follow up on quote: ${l.name}`, addDays(c.quoteSent, 5), 2, { kind: 'sms', purpose: 'followup2' });
-        else if (d >= 2 && !c.followup1) add(l, 'followup1', `Follow up on quote: ${l.name}`, addDays(c.quoteSent, 2), 1, { kind: 'sms', purpose: 'followup1' });
+        if (d >= 14) add(l, 'close', `No answer on ${who(l)}'s quote for ${d} days`, today, 3, { kind: 'go', href: `#/lead/${l.id}`, label: 'Call or mark Lost' });
+        else if (d >= 10 && !c.followup3) add(l, 'followup3', `Last follow-up: ${nm1(l)}`, addDays(c.quoteSent, 10), 2, { kind: 'sms', purpose: 'followup3' });
+        else if (d >= 5 && !c.followup2) add(l, 'followup2', `Follow up on quote: ${nm1(l)}`, addDays(c.quoteSent, 5), 2, { kind: 'sms', purpose: 'followup2' });
+        else if (d >= 2 && !c.followup1) add(l, 'followup1', `Follow up on quote: ${nm1(l)}`, addDays(c.quoteSent, 2), 1, { kind: 'sms', purpose: 'followup1' });
         continue;
       }
       if (c.accepted && !c.deposit && l.status !== 'Done') {
-        if (!c.depositAsked) add(l, 'depositAsked', `Request the deposit from ${l.name}`, c.accepted, 0, { kind: 'sms', purpose: 'deposit' }, 'Quote accepted');
-        else add(l, 'deposit', `Deposit from ${l.name}: received?`, addDays(c.depositAsked, 1), 1, { kind: 'check', key: 'deposit', label: 'Deposit received' });
+        if (!c.depositAsked) add(l, 'depositAsked', `Request the deposit from ${nm1(l)}`, c.accepted, 0, { kind: 'sms', purpose: 'deposit' }, 'Quote accepted');
+        else add(l, 'deposit', `Deposit from ${nm1(l)}: received?`, addDays(c.depositAsked, 1), 1, { kind: 'check', key: 'deposit', label: 'Deposit received' });
       }
-      if (c.accepted && l.status !== 'Booked' && l.status !== 'Done') { add(l, 'book', `Book a date for ${l.name}`, c.accepted, 1, { kind: 'go', href: `#/lead/${l.id}`, label: 'Set date' }); continue; }
+      if (c.accepted && l.status !== 'Booked' && l.status !== 'Done') { add(l, 'book', `Book a date for ${nm1(l)}`, c.accepted, 1, { kind: 'go', href: `#/lead/${l.id}`, label: 'Set date' }); continue; }
       if (l.status === 'Booked') {
-        if (!l.jobDate) { add(l, 'book', `Set the job date for ${l.name}`, today, 1, { kind: 'go', href: `#/lead/${l.id}`, label: 'Set date' }); continue; }
-        if (!c.bookingSent) add(l, 'bookingSent', `Confirm the booking with ${l.name}`, today, 1, { kind: 'sms', purpose: 'booking' });
-        if (l.jobDate === addDays(today, 1) && !c.reminderSent) add(l, 'reminderSent', `Day-before reminder: ${l.name}`, today, 1, { kind: 'sms', purpose: 'reminder' });
+        if (!l.jobDate) { add(l, 'book', `Set the job date for ${nm1(l)}`, today, 1, { kind: 'go', href: `#/lead/${l.id}`, label: 'Set date' }); continue; }
+        if (!c.bookingSent) add(l, 'bookingSent', `Confirm the booking with ${nm1(l)}`, today, 1, { kind: 'sms', purpose: 'booking' });
+        if (l.jobDate === addDays(today, 1) && !c.reminderSent) add(l, 'reminderSent', `Day-before reminder: ${nm1(l)}`, today, 1, { kind: 'sms', purpose: 'reminder' });
         if (l.jobDate === today) {
-          if (!c.onWaySent) add(l, 'onWaySent', `Text ${l.name} when you're on the way`, today, 1, { kind: 'sms', purpose: 'onway' });
-          if (!c.beforePhotos) add(l, 'beforePhotos', `Before photos at ${l.name}'s`, today, 1, { kind: 'go', href: `#/lead/${l.id}`, label: 'Add photos' });
+          if (!c.onWaySent) add(l, 'onWaySent', `Text ${who(l)} when you're on the way`, today, 1, { kind: 'sms', purpose: 'onway' });
+          if (!c.beforePhotos) add(l, 'beforePhotos', `Before photos at ${who(l)}'s`, today, 1, { kind: 'go', href: `#/lead/${l.id}`, label: 'Add photos' });
         }
-        if (l.jobDate <= today) add(l, 'finish', `Finish ${l.name}'s job: after photos, walk the site, mark Done`, l.jobDate, 1, { kind: 'go', href: `#/lead/${l.id}`, label: 'Open job' });
+        if (l.jobDate <= today) add(l, 'finish', `Finish ${who(l)}'s job: after photos, walk the site, mark Done`, l.jobDate, 1, { kind: 'go', href: `#/lead/${l.id}`, label: 'Open job' });
         continue;
       }
       if (l.status === 'Done') {
         const doneDay = c.signoff || (l.updated || '').slice(0, 10) || today;
-        if (!st.invoice) add(l, 'invoice', `Send ${l.name}'s invoice`, doneDay, 0, { kind: 'go', href: `#/doc/new?lead=${l.id}&type=invoice`, label: 'Make invoice' }, 'Invoice the same day the job is done');
-        else if (!c.invoiceSent) add(l, 'invoiceSent', `Text ${l.name} the invoice`, doneDay, 0, { kind: 'sms', purpose: 'invoice' });
+        if (!st.invoice) add(l, 'invoice', `Send ${who(l)}'s invoice`, doneDay, 0, { kind: 'go', href: `#/doc/new?lead=${l.id}&type=invoice`, label: 'Make invoice' }, 'Invoice the same day the job is done');
+        else if (!c.invoiceSent) add(l, 'invoiceSent', `Text ${nm1(l)} the invoice`, doneDay, 0, { kind: 'sms', purpose: 'invoice' });
         else if (!c.paid) {
           const d = days(c.invoiceSent), n = (c.payReminders || '').split(',').filter(Boolean).length;
           const next = [3, 7, 14][n];
-          if (next !== undefined && d >= next) add(l, 'payReminder', `Payment reminder #${n + 1}: ${l.name} (${money(st.invoice.balance)})`, addDays(c.invoiceSent, next), n ? 0 : 1, { kind: 'sms', purpose: 'payReminder' });
-          else if (next === undefined && d >= 21) add(l, 'payCall', `Call ${l.name} about the overdue invoice (${d} days)`, today, 0, { kind: 'go', href: `#/lead/${l.id}`, label: 'Call' });
-          add(l, 'paid', `${l.name}: payment received?`, addDays(c.invoiceSent, 1), 2, { kind: 'check', key: 'paid', label: 'Mark paid' });
+          if (next !== undefined && d >= next) add(l, 'payReminder', `Payment reminder #${n + 1}: ${nm1(l)} (${money(st.invoice.balance)})`, addDays(c.invoiceSent, next), n ? 0 : 1, { kind: 'sms', purpose: 'payReminder' });
+          else if (next === undefined && d >= 21) add(l, 'payCall', `Call ${nm1(l)} about the overdue invoice (${d} days)`, today, 0, { kind: 'go', href: `#/lead/${l.id}`, label: 'Call' });
+          add(l, 'paid', `${nm1(l)}: payment received?`, addDays(c.invoiceSent, 1), 2, { kind: 'check', key: 'paid', label: 'Mark paid' });
         }
-        if (!c.reviewAsked) add(l, 'reviewAsked', `Ask ${l.name} for a Google review`, doneDay, 1, { kind: 'sms', purpose: 'review' });
-        else if (!c.thanksSent && days(c.reviewAsked) >= 3) add(l, 'thanksSent', `Thank-you + referral ask: ${l.name}`, addDays(c.reviewAsked, 3), 2, { kind: 'sms', purpose: 'thanks' });
-        else if (c.thanksSent && !c.nurture30 && days(doneDay) >= 30) add(l, 'nurture30', `30-day check-in: ${l.name}`, addDays(doneDay, 30), 3, { kind: 'sms', purpose: 'nurture30' });
-        else if (c.nurture30 && !c.nurture180 && days(doneDay) >= 180) add(l, 'nurture180', `6-month check-in: ${l.name}`, addDays(doneDay, 180), 3, { kind: 'sms', purpose: 'nurture180' });
+        if (!c.reviewAsked) add(l, 'reviewAsked', `Ask ${nm1(l)} for a Google review`, doneDay, 1, { kind: 'sms', purpose: 'review' });
+        else if (!c.thanksSent && days(c.reviewAsked) >= 3) add(l, 'thanksSent', `Thank-you + referral ask: ${nm1(l)}`, addDays(c.reviewAsked, 3), 2, { kind: 'sms', purpose: 'thanks' });
+        else if (c.thanksSent && !c.nurture30 && days(doneDay) >= 30) add(l, 'nurture30', `30-day check-in: ${nm1(l)}`, addDays(doneDay, 30), 3, { kind: 'sms', purpose: 'nurture30' });
+        else if (c.nurture30 && !c.nurture180 && days(doneDay) >= 180) add(l, 'nurture180', `6-month check-in: ${nm1(l)}`, addDays(doneDay, 180), 3, { kind: 'sms', purpose: 'nurture180' });
       }
     }
     for (const p of partners || []) {
@@ -164,5 +174,5 @@
   /** Which check a text with this purpose completes. */
   const PURPOSE_CHECK = { reply: 'replied', photos: 'photosAsked', quote: 'quoteSent', followup1: 'followup1', followup2: 'followup2', followup3: 'followup3', deposit: 'depositAsked', booking: 'bookingSent', reminder: 'reminderSent', onway: 'onWaySent', invoice: 'invoiceSent', review: 'reviewAsked', thanks: 'thanksSent', nurture30: 'nurture30', nurture180: 'nurture180' };
 
-  return { STEPS, stateOf, message, tasks, PURPOSE_CHECK, addDays };
+  return { who, title, blankName, shortJob, shortTown, STEPS, stateOf, message, tasks, PURPOSE_CHECK, addDays };
 });

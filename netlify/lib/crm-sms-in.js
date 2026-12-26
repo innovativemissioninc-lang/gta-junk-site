@@ -12,6 +12,7 @@ const smsAi = require('./crm-sms-ai');
 const booking = require('./crm-ai-booking');
 const dealWatch = require('./crm-deal-watch');
 const notify = require('./crm-notify');
+const { blankName } = require('./crm-label');
 const CRM = 'https://gtajunkandpropertycleanout.ca/crm/#/lead/';
 
 function validSignature(url, params, sig) {
@@ -46,7 +47,7 @@ async function logText(store, { from, text, media = [], line = '', biz = 'gtj', 
   lead.notes = [{ at: now, by: 'Customer (text' + (line ? ' to ' + line : '') + ')', text: text + (media.length ? `\n[${media.length} photo${media.length > 1 ? 's' : ''}]` : ''), in: true }, ...(lead.notes || [])];
   if (media.length) lead.links = [...(lead.links || []), ...media].slice(-20);
   if (photos.length) lead.photos = [...(lead.photos || []), ...photos].slice(-60);
-  if (wa) { const { name, ...chat } = wa; lead.wa = { ...(lead.wa || {}), ...chat }; if (wa.username) lead.waUser = wa.username; }
+  if (wa) { const { name, ...chat } = wa; if (name) lead.waName = name; lead.wa = { ...(lead.wa || {}), ...chat }; if (wa.username) lead.waUser = wa.username; }
   lead.unread = true; lead.unreadReply = true; lead.updated = now;
   if (/^\s*(stop|unsubscribe|cancel|end|quit)\s*$/i.test(text)) { lead.checks = { ...(lead.checks || {}), optOut: now.slice(0, 10) }; lead.unreadReply = false; }
   await store.setJSON(`lead/${lead.id}`, lead);
@@ -129,8 +130,8 @@ async function converse(store, settings, { from, text, media = [], line = '', bi
     aiExtra = { special: clean(ai.special || '', 120), access: clean(ai.access || '', 120) };
     if (ai.optout === true) lead.checks = { ...(lead.checks || {}), optOut: new Date().toISOString().slice(0, 10) };
     const now = new Date().toISOString();
-    const isBlank = (v) => !v || v === lead.phone || v === '(no name)';
-    if (ai.name && isBlank(lead.name)) lead.name = clean(ai.name, 60);
+    if (ai.name && blankName(lead)) lead.name = clean(ai.name, 60);
+    if (ai.what && !lead.whatSet) lead.what = clean(ai.what, 60);
     if (ai.town && !lead.town) lead.town = clean(ai.town, 60);
     if (ai.job) lead.job = clean(ai.job, 200);
     if (ai.timing) lead.timing = clean(ai.timing, 100);

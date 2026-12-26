@@ -6,6 +6,7 @@
 import crypto from 'node:crypto';
 import { getStore } from '@netlify/blobs';
 import smsIn from '../lib/crm-sms-in.js';
+import labels from '../lib/crm-label.js';
 import lib from '../lib/crm-lib.js';
 
 const SECRET_HASH = '292979114c852ab00148f9070fba7f87b3f3add6df1dea0e11b477e9b2c4f2d3';
@@ -21,7 +22,9 @@ export default async (req) => {
   const digits = lib.digits(from);
   if (digits.length < 10) return Response.json({ skipped: 'sender is not a phone number' });
   if (!text) return Response.json({ skipped: 'empty' });
-  const lead = await smsIn.logText(getStore({ name: 'crm', consistency: 'strong' }), { from, text, line: '(416)' });
+  const store = getStore({ name: 'crm', consistency: 'strong' });
+  const lead = await smsIn.logText(store, { from, text, line: '(416)' });
+  await labels.label(store, lead.id);
   return Response.json({ ok: true, lead: lead.id });
 };
 

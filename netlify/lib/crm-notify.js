@@ -7,6 +7,7 @@
  */
 const { getSettings, sendSms } = require('./crm-docs');
 const { bizOf } = require('./crm-lib');
+const { who: whoIs, title, blankName } = require('../../crm/playbook.js');
 
 const CRM = 'https://gtajunkandpropertycleanout.ca/crm/#/lead/';
 
@@ -16,10 +17,10 @@ async function notifyOwner(store, leadId, { merged, source } = {}) {
     if (settings.leadAlerts === 'off' || !settings.ownerMobile || !settings.smsFrom) return { skipped: true };
     const l = await store.get('lead/' + leadId, { type: 'json' });
     if (!l) return { skipped: true };
-    const who = [l.name && l.name !== '(no name)' ? l.name : '', l.phone, l.email].filter(Boolean).join(', ') || 'no contact given';
-    const what = [l.job, l.town].filter(Boolean).join(' – ');
+    const who = [whoIs(l) !== l.phone && !/^No name/.test(whoIs(l)) ? whoIs(l) : '', l.phone, l.email].filter(Boolean).join(', ') || 'no contact given';
+    const what = [l.what && l.job && !l.job.toLowerCase().includes(l.what.toLowerCase()) ? `${l.what}: ${l.job}` : l.job || l.what, l.town].filter(Boolean).join(' – ');
     const tag = bizOf(l) === 'cps' ? 'CPS' : 'GTJ';
-    const head = merged ? `${tag}: ${l.name || 'Customer'} came back via ${source || l.source}` : `${tag} NEW LEAD (${source || l.source})`;
+    const head = merged ? `${tag}: ${whoIs(l)} came back via ${source || l.source}` : `${tag} NEW LEAD (${source || l.source})`;
     const body = `${head}\n${who}${what ? '\n' + what : ''}${l.timing ? '\nWhen: ' + l.timing : ''}\nOpen: ${CRM}${l.id}`.slice(0, 600);
     return await sendSms(settings.ownerMobile, body, settings.smsFrom);
   } catch (e) { console.error('notifyOwner', e && e.message); return { ok: false }; }
@@ -36,7 +37,7 @@ async function notifyMessage(store, leadId, text, line = 'WhatsApp', confirmed =
     if (!l || (!confirmed && !urgent && l.msgAlertAt && Date.now() - Date.parse(l.msgAlertAt) < 3 * 60e3)) return { skipped: true };
     l.msgAlertAt = new Date().toISOString();
     await store.setJSON('lead/' + leadId, l);
-    const body = `${bizOf(l) === 'cps' ? 'CPS' : 'GTJ'} ${confirmed ? 'CUSTOMER CONFIRMED:' : line.toUpperCase() + ' from'} ${l.name || l.phone}: ${String(text).slice(0, 300)}${missing.length ? `\nTo book it, still agree on: ${missing.join(', ')}` : ''}\nReply: ${CRM}${l.id}`;
+    const body = `${bizOf(l) === 'cps' ? 'CPS' : 'GTJ'} ${confirmed ? 'CUSTOMER CONFIRMED:' : line.toUpperCase() + ' from'} ${title(l)}: ${String(text).slice(0, 300)}${missing.length ? `\nTo book it, still agree on: ${missing.join(', ')}` : ''}\nReply: ${CRM}${l.id}`;
     return await sendSms(settings.ownerMobile, body, settings.smsFrom);
   } catch (e) { console.error('notifyMessage', e && e.message); return { ok: false }; }
 }
@@ -45,7 +46,7 @@ async function notifyMessage(store, leadId, text, line = 'WhatsApp', confirmed =
 async function notifyReady(settings, l, aiDown) {
   try {
     if (settings.leadAlerts === 'off' || !settings.ownerMobile || !settings.smsFrom) return { skipped: true };
-    const named = l.name && l.name !== '(no name)' && l.name !== l.phone;
+    const named = !blankName(l);
     const photos = (l.photos || []).filter((p) => p.kind === 'customer' || p.kind === 'video').length;
     const body = [`${bizOf(l) === 'cps' ? 'CPS' : 'GTJ'}: ${aiDown ? 'AI IS DOWN, reply yourself' : 'READY TO REVIEW AND PRICE'}`,
       [named ? l.name : '', l.phone].filter(Boolean).join(', '), l.job && `Job: ${l.job}`, l.town && `Town: ${l.town}`, l.timing && `When: ${l.timing}`,

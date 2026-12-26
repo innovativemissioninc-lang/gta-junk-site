@@ -16,6 +16,7 @@ import crypto from 'crypto';
 import { getStore } from '@netlify/blobs';
 import docs from '../lib/crm-docs.js';
 import smsIn from '../lib/crm-sms-in.js';
+import labels from '../lib/crm-label.js';
 import lib from '../lib/crm-lib.js';
 import notify from '../lib/crm-notify.js';
 import waLib from '../lib/crm-whatsapp.js';
@@ -105,6 +106,7 @@ export async function handleChange(value, store, settings) {
       // Off, or a real customer while in test mode: log it on the lead only. Fabian answers in the app.
       if (!isFabian || mode === 'test') {
         const lead = await smsIn.logText(store, { from, text, line: 'WhatsApp', biz, photos, wa });
+        await labels.label(store, lead.id); // name, job and town from the chat, even while the AI is not answering
         if (!before) await notify.notifyOwner(store, lead.id, { merged: false, source: 'WhatsApp' });
         else if (!isFabian) await notify.notifyMessage(store, lead.id, text);
         out.push('logged ' + lead.id);
