@@ -38,7 +38,7 @@
     S.partners.sort((a, b) => (a.nextTouch || '9999').localeCompare(b.nextTouch || '9999'));
     if (!quiet) render(); else softRefresh();
   }
-  function logout() { stopLive(); S.token = null; S.me = null; S.chat = []; S.leads = []; S.partners = []; S.docs = []; S.pics = {}; try { sessionStorage.removeItem('gtjcrm_chat'); } catch (e) {} try { localStorage.removeItem('gtjcrm_token'); } catch (e) {} renderLogin(); }
+  function logout() { stopLive(); if (S.panel) closePanel(); S.token = null; S.me = null; S.chat = []; S.leads = []; S.partners = []; S.docs = []; S.pics = {}; try { sessionStorage.removeItem('gtjcrm_chat'); } catch (e) {} try { localStorage.removeItem('gtjcrm_token'); } catch (e) {} renderLogin(); }
   const lead = (id) => S.leads.find((l) => l.id === id);
   const partner = (id) => S.partners.find((p) => p.id === id);
   function upsert(list, rec) { const i = list.findIndex((x) => x.id === rec.id); if (i >= 0) list[i] = rec; else list.unshift(rec); }
@@ -62,7 +62,7 @@
       <header class="top">${opts.back ? `<button class="back" data-back>‹</button>` : '<img class="hlogo" src="/assets/logo-badge.svg" alt="GTA Junk">'}<h1>${esc(title)}</h1>${opts.hbtn || ''}${opts.tab !== 'more' && !isCrew() ? '<button class="gear" data-go="#/more" aria-label="Settings">⚙️</button>' : ''}</header>
       <main>${body}</main>
       ${opts.fab ? `<button class="fab" data-go="${opts.fab}" aria-label="Add">+</button>` : ''}
-      ${isCrew() ? `<nav class="tabs three">${tab('calendar', '📅', 'My jobs')}<button data-go="#/ask" class="mic-tab ${opts.tab === 'ask' ? 'on' : ''}"><span class="mic-ic">🎙️</span>Assistant</button>${tab('more', '👤', 'Me')}</nav>` : `<nav class="tabs">${tab('today', '☀️', 'Today')}${tab('leads', '📋', 'Leads', newCount)}<button data-go="#/ask" class="mic-tab ${opts.tab === 'ask' ? 'on' : ''}"><span class="mic-ic">🎙️</span>Assistant</button>${tab('calendar', '📅', 'Schedule')}${tab('partners', '🤝', 'Partners')}</nav>`}`;
+      ${isCrew() ? `<nav class="tabs three">${tab('calendar', '📅', 'My jobs')}<button data-talk class="mic-tab ${opts.tab === 'ask' ? 'on' : ''}"><span class="mic-ic">🎙️</span>Assistant</button>${tab('more', '👤', 'Me')}</nav>` : `<nav class="tabs">${tab('today', '☀️', 'Today')}${tab('leads', '📋', 'Leads', newCount)}<button data-talk class="mic-tab ${opts.tab === 'ask' ? 'on' : ''}"><span class="mic-ic">🎙️</span>Assistant</button>${tab('calendar', '📅', 'Schedule')}${tab('partners', '🤝', 'Partners')}</nav>`}`;
     document.title = (newCount ? `(${newCount}) ` : '') + 'GTJ CRM';
   }
   function leadCard(l) {
@@ -344,7 +344,7 @@
       if (!S.live) return;
       if (!t || (S.held && /^(mm+[- ]?hmm*|uh[- ]?huh)[.!]?$/i.test(t))) return resumeTalk();
       if (S.held || S.talking) { S.held = false; hush(); }
-      if (GOODBYE.test(t)) return stopLive('Okay, stopped listening');
+      if (GOODBYE.test(t)) { if (S.panel) closePanel(); return stopLive('Okay, stopped listening'); }
       t = ((S.carry || '') + ' ' + t).trim(); S.carry = '';
       if (UNFINISHED.test(t)) { S.carry = t; const box = document.getElementById('say'); if (box) box.value = t; if (!S.busy) liveState('listen'); return; }
       if (S.busy) { S.next = ((S.next || '') + ' ' + t).trim(); return; } // said more while it was thinking
@@ -381,7 +381,22 @@
 
   // ---------- hands-free conversation: it listens, answers out loud, then listens again ----------
   const LIVE_TEXT = { listen: 'Listening… just talk', think: 'Thinking…', speak: 'Speaking', hear: 'I hear you…' };
-  const onAsk = () => (location.hash || '').startsWith('#/ask');
+  const askPage = () => (location.hash || '').startsWith('#/ask');
+  const onAsk = () => askPage() || !!S.panel; // the conversation is on screen
+  // The assistant opens over the page he is on: the lead stays open behind it, untouched.
+  function panelBody() {
+    let p = document.getElementById('askpanel');
+    if (!p) {
+      p = document.createElement('div'); p.id = 'askpanel'; p.innerHTML = '<div class="aphead"><b></b><button id="apHide" aria-label="Hide">Hide ▾</button></div><div class="apbody"></div>'; document.body.appendChild(p);
+      p.querySelector('#apHide').onclick = closePanel;
+    }
+    const [, view, id] = (location.hash || '').split('/'), l = view === 'lead' && lead(id);
+    p.querySelector('b').textContent = l ? '🎙️ ' + (l.name || 'This job') : '🎙️ Assistant';
+    return p.querySelector('.apbody');
+  }
+  function closePanel() { S.panel = false; const p = document.getElementById('askpanel'); if (p) p.remove(); drawBar(); }
+  function openPanel() { S.needTap = false; if (!askPage()) S.panel = true; viewAssistant(); drawBar(); }
+  function talk() { openPanel(); if (!S.live && !S.busy) startLive(); }
   // The conversation goes with him to every page: a small call bar sits above the tabs.
   function refreshAsk() { if (onAsk()) viewAssistant(); drawBar(); }
   function drawBar() {
@@ -390,7 +405,7 @@
     if (!show) { if (bar) bar.remove(); return; }
     if (!bar) {
       bar = document.createElement('div'); bar.id = 'livebar'; bar.innerHTML = '<button id="lbOpen"><i></i><span></span></button><button id="lbEnd">Hang up</button>'; document.body.appendChild(bar);
-      bar.querySelector('#lbOpen').onclick = () => go('#/ask'); bar.querySelector('#lbEnd').onclick = () => stopLive();
+      bar.querySelector('#lbOpen').onclick = openPanel; bar.querySelector('#lbEnd').onclick = () => stopLive();
     }
     bar.className = S.liveState || ''; bar.querySelector('span').textContent = S.needTap ? 'Tap here to check and send' : { listen: 'Listening…', hear: 'I hear you…', think: 'Thinking…', speak: 'Speaking' }[S.liveState] || 'On a call';
   }
@@ -440,7 +455,7 @@
       const t = (carry + ' ' + heard.trim()).trim();
       if (heard.trim() && UNFINISHED.test(t)) return liveListen(t);
       if (!t) { if (++S.quiet >= 8) return stopLive('Stopped listening. Tap the mic to talk again'); return setTimeout(liveListen, 250); }
-      S.quiet = 0; if (GOODBYE.test(t)) return stopLive('Okay, stopped listening');
+      S.quiet = 0; if (GOODBYE.test(t)) { if (S.panel) closePanel(); return stopLive('Okay, stopped listening'); }
       ask(t, true);
     };
     try { r.start(); } catch (e) { S.rec = null; setTimeout(() => liveListen(carry), 600); }
@@ -455,16 +470,19 @@
   }
   function viewAssistant() {
     const tips = isCrew() ? ["What's my next job?", "We're on our way, 20 minutes", "We're here", "There's a problem with this job", "We're finished"] : ["What's on tomorrow?", 'Book Sarah for Tuesday at 9', 'Quote Sarah $2,400 for the basement and garage', 'Job done for Sarah, send the invoice', 'Text Tom we are 20 minutes away', 'Who do I need to follow up with?'];
-    shell('Assistant', `
+    const html = `
       <div id="chat" class="chat">${S.chat.length ? S.chat.map(bubble).join('') : `<div class="empty">Tap the mic and talk, like:<br><br>${tips.map((t) => `<button class="chip" data-tip="${esc(t)}">${esc(t)}</button>`).join(' ')}</div>`}
       ${S.busy ? '<div class="bub bot typing">Working on it…</div>' : ''}</div>
       ${S.live ? `<div class="live"><span id="live">${LIVE_TEXT[S.liveState] || ''}</span><button class="linkbtn" id="liveEnd">End conversation</button></div>` : ''}
       <div class="composer">${isCrew() ? '' : '<button class="btn ghost" data-go="#/walk" data-newwalk title="Video estimate" style="padding:12px">🎥</button>'}<label class="btn ghost" title="Send a photo or screenshot" style="padding:12px">📷<input type="file" accept="image/*" multiple id="apic" hidden></label><button class="micbtn ${S.live ? 'on ' + (S.liveState || '') : ''}" id="mic" aria-label="${S.live ? 'Stop or cut in' : 'Start talking'}">${S.live ? (S.liveState === 'speak' ? '✋' : '■') : '🎙️'}</button>
         <textarea class="in grow" id="say" rows="1" placeholder="${Rec ? 'Tap the mic or type…' : 'Type, or use your keyboard mic…'}"></textarea><button class="btn" id="go">➤</button></div>
       <div class="row small muted" style="justify-content:space-between;margin-top:6px"><label><input type="checkbox" id="spk" ${S.speak ? 'checked' : ''}> Read replies out loud</label>${S.chat.length ? '<button class="linkbtn" id="clr">New conversation</button>' : ''}</div>
-    `, { tab: 'ask' });
+    `;
+    const root = S.panel ? panelBody() : $app; const typed = document.getElementById('say') ? document.getElementById('say').value : '';
+    if (S.panel) root.innerHTML = html; else shell('Assistant', html, { tab: 'ask' });
     const box = document.getElementById('say'), chat = document.getElementById('chat');
-    chat.scrollTop = chat.scrollHeight; window.scrollTo(0, document.body.scrollHeight);
+    if (typed && !S.busy) box.value = typed;
+    if (S.panel) root.scrollTop = root.scrollHeight; else { chat.scrollTop = chat.scrollHeight; window.scrollTo(0, document.body.scrollHeight); }
     document.getElementById('go').onclick = () => ask(box.value);
     const pic = document.getElementById('apic');
     pic.onclick = () => { S.picking = Date.now(); };
@@ -473,16 +491,16 @@
     box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(box.value); } });
     document.getElementById('spk').onchange = (e) => { S.speak = e.target.checked; if (!S.speak) hush(); };
     const clr = document.getElementById('clr'); if (clr) clr.onclick = () => { S.chat = []; saveChat(); viewAssistant(); };
-    $app.querySelectorAll('[data-tip]').forEach((b) => b.onclick = () => { box.value = b.dataset.tip; box.focus(); });
+    root.querySelectorAll('[data-tip]').forEach((b) => b.onclick = () => { box.value = b.dataset.tip; box.focus(); });
     document.getElementById('mic').onclick = () => { if (!S.live) return startLive(); if (S.liveState === 'speak') return hush(); stopLive(); };
     const le = document.getElementById('liveEnd'); if (le) le.onclick = () => stopLive();
-    $app.querySelectorAll('[data-psend]').forEach((b) => b.onclick = async () => {
+    root.querySelectorAll('[data-psend]').forEach((b) => b.onclick = async () => {
       const [i, j] = b.dataset.psend.split('-').map(Number); const p = S.chat[i].pending[j];
       b.disabled = true;
-      try { if (p.kind === 'onway') await api('crewUpdate', { leadId: p.leadId, kind: 'onway', minutes: p.minutes }); else await api('sendSms', { ...p, body: $app.querySelector(`[data-pb="${i}-${j}"]`).value }); p.done = 'sent'; saveChat(); toast('Text sent ✓'); load(true).catch(() => {}); viewAssistant(); }
+      try { if (p.kind === 'onway') await api('crewUpdate', { leadId: p.leadId, kind: 'onway', minutes: p.minutes }); else await api('sendSms', { ...p, body: root.querySelector(`[data-pb="${i}-${j}"]`).value }); p.done = 'sent'; saveChat(); toast('Text sent ✓'); load(true).catch(() => {}); viewAssistant(); }
       catch (err) { toast(err.message); b.disabled = false; }
     });
-    $app.querySelectorAll('[data-pcancel]').forEach((b) => b.onclick = () => { const [i, j] = b.dataset.pcancel.split('-').map(Number); S.chat[i].pending[j].done = 'cancelled'; saveChat(); viewAssistant(); });
+    root.querySelectorAll('[data-pcancel]').forEach((b) => b.onclick = () => { const [i, j] = b.dataset.pcancel.split('-').map(Number); S.chat[i].pending[j].done = 'cancelled'; saveChat(); viewAssistant(); });
   }
   function listen(box, onDone) {
     if (S.live) stopLive(); // one user of the microphone at a time
@@ -656,6 +674,7 @@
       <div class="muted small" id="wtot"></div>
       <label class="f">Scope on the quote</label><textarea class="in" id="wscope" rows="5">${esc(rd.scope_for_quote || '')}</textarea>
       <div class="btns"><button class="btn full" id="wsend" ${l ? '' : 'disabled'}>📄 Create quote & text ${esc(l ? first(l.name) : 'customer')}</button>
+        <button class="btn dark full" id="wsendinv" ${l ? '' : 'disabled'}>🧾 Create invoice & text ${esc(l ? first(l.name) : 'customer')}</button>
         <button class="btn ghost" id="wask">🎙️ Talk it over with the assistant</button>
         ${l ? `<button class="btn ghost" data-go="#/lead/${l.id}">Open lead</button>` : ''}</div>
       <div class="muted small">Suggested from your estimating rates (⚙️ → Estimating rates). Check the price before sending.</div>`;
@@ -669,21 +688,21 @@
       S.chat.push({ role: 'user', text: `I just did a video walkthrough${l ? ' for ' + l.name + ' (lead ' + l.id + ')' : ''}. The read: ${w.read.summary_for_owner} About ${Math.round(w.read.cubic_yards)} cu yd, ${w.read.crew_size} crew, ${w.read.onsite_hours} h. Suggested lines: ${rows().map((r) => r.desc + ' $' + r.qty * r.price).join('; ')}. Help me finalize the price and quote.` });
       saveChat(); go('#/ask'); ask(S.chat.pop().text);
     };
-    const btn = document.getElementById('wsend');
-    if (btn && l) btn.onclick = async () => {
+    const sendAs = (type, btn) => { if (btn && l) btn.onclick = async () => {
       const open = [...$app.querySelectorAll('#wrows .itemrow.need')].filter((r) => r.querySelector('[data-k=desc]').value.trim() && !n(r.querySelector('[data-k=price]').value));
       if (open.length) { open[0].querySelector('[data-k=price]').focus(); return toast('Put a price on: ' + open[0].querySelector('[data-k=desc]').value); }
       const items = rows().filter((it) => it.desc && it.price);
       if (!items.length) return toast('Add a price');
       btn.disabled = true;
       try {
-        const r = await api('saveDoc', { doc: { type: 'quote', leadId: l.id, items, notes: document.getElementById('wscope').value } });
+        const r = await api('saveDoc', { doc: { type, leadId: l.id, items, notes: document.getElementById('wscope').value } });
         upsert(S.docs, r.doc);
         api('saveLead', { lead: { id: l.id, quote: String(r.doc.subtotal), ...(['New', 'Contacted'].includes(l.status) ? { status: 'Quoted', followUp: addDays(today(), 1) } : {}) } }).then((x) => upsert(S.leads, x.lead)).catch(() => {});
-        confirmSend({ to: l.phone, who: l.name, leadId: l.id, purpose: 'quote', body: `Hi ${first(l.name)}, thanks for walking us through the job. Your fixed price is ${money(r.doc.total)}${r.doc.tax ? ' including HST' : ' plus HST'}, all-in: labour, loading, haul-away and disposal. A ${S.settings.depositPct || 30}% deposit locks in your date. Review and accept here: ${r.doc.url}` }, () => { S.walk = null; go('#/doc/' + r.doc.id); });
+        confirmSend({ to: l.phone, who: l.name, leadId: l.id, purpose: type, body: type === 'invoice' ? `Hi ${first(l.name)}, it’s GTA Junk and Property Cleanout. Here is your invoice for ${money(r.doc.total)}${r.doc.tax ? ' including HST' : ''}: ${r.doc.url}` : `Hi ${first(l.name)}, thanks for walking us through the job. Your fixed price is ${money(r.doc.total)}${r.doc.tax ? ' including HST' : ' plus HST'}, all-in: labour, loading, haul-away and disposal. A ${S.settings.depositPct || 30}% deposit locks in your date. Review and accept here: ${r.doc.url}` }, () => { S.walk = null; go('#/doc/' + r.doc.id); });
       } catch (err) { toast(err.message); }
       btn.disabled = false;
-    };
+    }; };
+    sendAs('quote', document.getElementById('wsend')); sendAs('invoice', document.getElementById('wsendinv'));
   }
 
   // ---------- quotes & invoices ----------
@@ -757,7 +776,7 @@
 
   const LOG = { onway: '🚚 On the way', arrived: '📍 Arrived', done: '✓ Finished', problem: '⚠️ Problem', note: '📝' };
   const jobLog = (l) => (l.crewLog || []).length ? l.crewLog.map((x) => `<div class="note"><div class="meta">${esc(x.by || '')} · ${new Date(x.at).toLocaleString('en-CA', { dateStyle: 'medium', timeStyle: 'short' })}</div><p>${LOG[x.kind] || ''}${x.text ? (x.kind === 'note' ? ' ' : ': ') + esc(x.text) : ''}</p></div>`).join('') : '<div class="muted small" style="margin-top:8px">No job notes yet.</div>';
-  const talkHere = () => { if (S.live) return toast('Already listening. Just talk'); startLive(); };
+  const talkHere = () => talk();
   function viewLead(id) {
     const isNew = id === 'new';
     const l = isNew ? { id: '', name: '', phone: '', status: 'New', notes: [], links: [], source: 'Added by ' + S.me.name } : lead(id);
@@ -830,6 +849,7 @@
     `, { tab: 'leads', back: true });
 
     const form = document.getElementById('lf');
+    S.formBase = { id: l.id, v: Object.fromEntries(new FormData(form)) };
     form.querySelectorAll('[data-status]').forEach((b) => b.addEventListener('click', () => {
       form.status.value = b.dataset.status;
       form.querySelectorAll('[data-status]').forEach((x) => x.classList.toggle('on', x === b));
@@ -1292,15 +1312,27 @@
     if (view === 'more') return viewMore();
     return viewToday();
   }
+  // The assistant may change the lead that is open on screen. Boxes he has not touched take the new value,
+  // so pressing Save later can never put the old one back. Boxes he is editing are left alone.
+  function syncLeadForm() {
+    const form = document.getElementById('lf'), l = lead((location.hash || '').split('/')[2]); if (!form || !l || !S.formBase || S.formBase.id !== l.id) return;
+    for (const k of Object.keys(S.formBase.v)) {
+      const el = form.elements[k]; if (!el) continue; const now = String(l[k] || (k === 'biz' ? 'gtj' : ''));
+      if (el.value !== S.formBase.v[k] || now === S.formBase.v[k]) continue;
+      el.value = now; S.formBase.v[k] = el.value;
+      if (k === 'status') form.querySelectorAll('[data-status]').forEach((x) => x.classList.toggle('on', x.dataset.status === now));
+    }
+  }
   function softRefresh() {
     // Re-render list views after a background sync; leave forms alone so typing isn't lost.
     const v = (location.hash || '#/today').split('/')[1] || 'today';
+    syncLeadForm();
     const list = document.getElementById('jnlist'), open = v === 'lead' && lead((location.hash || '').split('/')[2]);
     if (list && open) list.innerHTML = jobLog(open); // new job notes show without touching what he is typing
     if (isCrew() && v === 'lead' && open && !document.querySelector('.sheet-bg')) { const y = window.scrollY; viewCrewJob(open.id); window.scrollTo(0, y); return; }
     if (['today', 'leads', 'calendar', 'partners'].includes(v) && !document.activeElement.matches('input,textarea,select')) render();
   }
-  window.addEventListener('hashchange', () => { if (onAsk()) S.needTap = false; else if (!S.live) hush(); render(); drawBar(); });
+  window.addEventListener('hashchange', () => { if (S.panel) closePanel(); if (askPage()) S.needTap = false; else if (!S.live) hush(); render(); drawBar(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) {
       // The photo picker covers the app for a moment: pause, don't hang up.
       if (S.picking && Date.now() - S.picking < 3000) { if (S.rec) { const r = S.rec; S.rec = null; try { r.abort(); } catch (e) {} } return; }
@@ -1308,6 +1340,7 @@
     } else if (S.live && !S.picking) { if (S.ac && S.ac.state !== 'running') S.ac.resume(); try { navigator.wakeLock.request('screen').then((w) => { if (S.live) S.wake = w; else w.release(); }).catch(() => {}); } catch (e) {} }
     else if (S.live && S.picking) setTimeout(() => { if (S.picking) { S.picking = 0; liveListen(); } }, 2500); });
   document.addEventListener('click', (e) => {
+    if (e.target.closest('[data-talk]')) return talk();
     const g = e.target.closest('[data-go]'); if (g) { e.preventDefault(); if (g.hasAttribute('data-newwalk')) S.walk = null; if (g.hasAttribute('data-newshot')) S.shot = null; return go(g.dataset.go); }
     if (e.target.closest('[data-back]')) return history.length > 1 ? history.back() : go('#/today');
     const bz = e.target.closest('[data-biz]'); if (bz) { S.biz = bz.dataset.biz; return viewLeads(); }

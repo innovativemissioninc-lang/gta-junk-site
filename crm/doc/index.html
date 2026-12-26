@@ -66,13 +66,13 @@ input{font:inherit;padding:12px;border:1px solid #CFC9BC;border-radius:10px;min-
       ${!isQ || d.status !== 'Paid' ? `<div class="box"><b>How to pay</b>\n${esc(b.payment)}</div>` : ''}
       <div class="box"><b>Terms</b>\n${esc(b.terms)}</div>
       <div class="actions" id="act">
-        ${isQ && d.status !== 'Accepted' ? `<input id="nm" placeholder="Your name" autocomplete="name"><button class="btn" id="acc">Accept this quote</button>` : ''}
+        ${isQ && d.status !== 'Accepted' ? `<p style="margin:0 0 8px">By typing your name and accepting, you agree to the scope, price and terms above.</p><input id="nm" placeholder="Your full name" autocomplete="name"><button class="btn" id="acc">Accept this quote</button>` : ''}
         ${isQ && d.status === 'Accepted' ? `<div class="status Accepted">Accepted ${day(d.acceptedAt)}${d.acceptedName ? ' by ' + esc(d.acceptedName) : ''}. We'll be in touch to book your date.</div>` : ''}
         <button class="btn ghost" onclick="print()">Print / Save PDF</button>
         <a class="btn ghost" href="tel:${esc(String(b.phone).replace(/[^0-9+]/g, ''))}">Call us</a></div>
     </div>`;
     const acc = document.getElementById('acc');
-    if (acc) acc.onclick = async () => { acc.disabled = true; try { render(await call('acceptQuote', { name: document.getElementById('nm').value })); } catch (e) { alert(e.message); acc.disabled = false; } };
+    if (acc) acc.onclick = async () => { if (document.getElementById('nm').value.trim().length < 2) { document.getElementById('nm').focus(); return; } acc.disabled = true; try { render(await call('acceptQuote', { name: document.getElementById('nm').value })); } catch (e) { alert(e.message); acc.disabled = false; } };
   }
   try { render(await call('publicDoc')); } catch (e) { root.innerHTML = `<p class="err">${esc(e.message)}<br>Please contact GTA Junk and Property Cleanout at (416) 659-5401.</p>`; }
 })();

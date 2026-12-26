@@ -97,6 +97,7 @@ exports.handle = async (event, store) => {
       if (a === 'acceptQuote') {
         if (d.type !== 'quote') return json(400, { error: 'Not a quote' });
         if (d.status !== 'Accepted') {
+          if (clean(body.name, 80).length < 2) return json(400, { error: 'Please type your name to accept.' });
           d.status = 'Accepted'; d.acceptedAt = new Date().toISOString(); d.acceptedName = clean(body.name, 80);
           await store.setJSON(`doc/${d.id}`, d);
           const l = d.leadId && await store.get(`lead/${d.leadId}`, { type: 'json' });
