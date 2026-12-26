@@ -40,6 +40,7 @@ function texts(r, name) {
   const reply = [`Hi${name ? ' ' + name : ''}! This is the AI assistant at GTA Heavy Item Helper, part of GTA Junk.`, `Got it: ${r.items}, ${r.away ? 'going to another address' : 'inside your home'}, ${r.stairs}.`,
     r.price ? `That starts from $${r.price} + HST${r.trip === 'long' ? ', with the longer drive included' : r.away && !r.trip ? ' for a short trip (a longer drive in the GTA adds $50)' : ''}${sure ? `. That price is good as long as ${only}. ${n < 3 ? `Each extra item is $${r.away ? 50 : 40}.` : 'Anything extra changes the price.'}` : ', and Fabian confirms the price before we come.'}` : 'This one needs a quick look, so Fabian will text you the price.',
     r.keys.includes('box') ? 'You can send a photo here too.' : '', r.soon && (r.soon === 'flexible' ? "You're flexible on timing, so Fabian will text you our availability shortly." : `You need it ${r.soon}, so Fabian will text you our availability shortly.`),
+    r.price ? 'To secure your spot, we take a 30% deposit.' : '',
     sure ? (n > 1 ? 'Are those the only items you need moved?' : 'Is that the only item you need moved?') : '',
     name ? (r.soon ? '' : 'How soon do you need it?') : r.soon ? "What's your first name?" : "What's your first name, and how soon do you need it?", 'Reply STOP to opt out.'].filter(Boolean).join(' ');
   return { customer, reply };

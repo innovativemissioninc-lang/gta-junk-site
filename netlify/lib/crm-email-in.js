@@ -14,6 +14,7 @@ const { notifyOwner } = require('./crm-notify');
 const { getSettings } = require('./crm-docs');
 const smsAi = require('./crm-sms-ai');
 const booking = require('./crm-ai-booking');
+const agree = require('./crm-agree');
 
 const SECRET_HASH = 'cf0334bdf98509d5e1d38241db67695007cf32ab5a885457412582fc14e83c25';
 
@@ -50,13 +51,16 @@ async function handle({ secret, body, store }) {
   const reply = ai.customer === false || body.ownerWrote || optedOut ? '' : ai.reply || '';
   const send = !!reply && mode === 'on' && booking.pricesOk(reply, smsAi.GTJ_SYSTEM) && !(known && smsAi.ownerWrote(known));
   const lead = await store.get(`lead/${res.id}`, { type: 'json' });
+  let ready = null;
   if (lead) {
     if (lead.notes && lead.notes[0]) lead.notes[0].in = true; // the customer's own words, so the AI reads them as such
+    if (mode === 'on' && ai.customer !== false && !(known && smsAi.ownerWrote(known))) ready = await agree.prepare(store, settings, lead, ai, smsAi.GTJ_SYSTEM);
     if (reply) lead.notes = [{ at: new Date().toISOString(), by: send ? 'AI (email)' : 'AI (email draft)', text: send ? reply : 'Draft waiting in Gmail, not sent:\n' + reply }, ...(lead.notes || [])];
     await store.setJSON(`lead/${lead.id}`, lead);
   }
   if (key) await store.setJSON(key, { at: new Date().toISOString() });
   try { await notifyOwner(store, res.id, { merged: res.merged, source: 'email' }); } catch (e) { console.error('email alert', e && e.message); }
+  if (ready) await agree.tellFabian(settings, lead, ready);
   return { status: 200, body: { ...res, reply, send } };
 }
 

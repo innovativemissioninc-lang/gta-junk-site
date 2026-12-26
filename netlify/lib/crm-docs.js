@@ -84,6 +84,7 @@ async function saveDoc(store, input, by, settings) {
     doc.pastAcceptances = [...(doc.pastAcceptances || []), doc.agreement || { at: doc.acceptedAt, name: doc.acceptedName }].slice(-10);
     doc.status = 'Sent'; delete doc.acceptedAt; delete doc.acceptedName; delete doc.agreement;
   }
+  if (!doc.createdBy && by) doc.createdBy = by; // an agreement the AI made ready is Fabian's once he has saved it
   doc.updated = now;
   await store.setJSON(`doc/${doc.id}`, doc);
   return doc;

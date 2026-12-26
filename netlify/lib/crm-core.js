@@ -245,6 +245,7 @@ exports.handle = async (event, store) => {
       await store.setJSON(`lead/${l.id}`, l);
       return json(200, { lead: isCrew ? crew.view(l) : l });
     }
+    if (a === 'social') { const r = await require('./crm-social').act(store, me, body); return json(r.error ? 400 : 200, r); }
     if (a === 'askPhoto') { // a photo or screenshot shown to the assistant
       const data = String(body.data || '');
       if (!data.startsWith('data:image/jpeg;base64,') || data.length > 3000000) return json(400, { error: 'Photo too large or not a JPEG' });

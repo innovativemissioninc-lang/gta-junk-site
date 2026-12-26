@@ -118,7 +118,7 @@
         continue;
       }
       if (!['Booked', 'Done'].includes(l.status) && (c.walkthrough || st.quote) && !c.quoteSent) {
-        add(l, 'quoteSent', `Send the quote to ${nm1(l)}`, c.walkthrough || today, 0, st.quote ? { kind: 'sms', purpose: 'quote' } : { kind: 'go', href: `#/doc/new?lead=${l.id}&type=quote`, label: 'Write quote' }, 'Quotes sent the same day win far more jobs');
+        add(l, 'quoteSent', `Send the quote to ${nm1(l)}`, c.walkthrough || today, 0, st.quote && st.quote.auto ? { kind: 'go', href: `#/doc/${st.quote.id}`, label: 'Add the day' } : st.quote ? { kind: 'sms', purpose: 'quote' } : { kind: 'go', href: `#/doc/new?lead=${l.id}&type=quote`, label: 'Write quote' }, 'Quotes sent the same day win far more jobs');
         continue;
       }
       if (c.quoteSent && !c.accepted && !['Booked', 'Done'].includes(l.status)) {
@@ -155,6 +155,12 @@
           if (next !== undefined && d >= next) add(l, 'payReminder', `Payment reminder #${n + 1}: ${nm1(l)} (${money(st.invoice.balance)})`, addDays(c.invoiceSent, next), n ? 0 : 1, { kind: 'sms', purpose: 'payReminder' });
           else if (next === undefined && d >= 21) add(l, 'payCall', `Call ${nm1(l)} about the overdue invoice (${d} days)`, today, 0, { kind: 'go', href: `#/lead/${l.id}`, label: 'Call' });
           add(l, 'paid', `${nm1(l)}: payment received?`, addDays(c.invoiceSent, 1), 2, { kind: 'check', key: 'paid', label: 'Mark paid' });
+        }
+        const hasAfter = (l.photos || []).some((p) => p.kind === 'after'), so = (l.social || {}).status;
+        if (hasAfter && c.photoOk !== 'no' && days(doneDay) <= 60) {
+          if (!c.photoOk) add(l, 'photoOk', `Can we show ${who(l)}'s photos? Ask, then make the posts`, doneDay, 2, { kind: 'go', href: `#/lead/${l.id}?share=1`, label: 'Open' });
+          else if (!so) add(l, 'postJob', `Turn ${who(l)}'s job into posts`, doneDay, 2, { kind: 'go', href: `#/lead/${l.id}?share=1`, label: 'Make posts' });
+          else if (so === 'draft') add(l, 'postJob', `Check the posts for ${who(l)}'s job`, doneDay, 2, { kind: 'go', href: `#/lead/${l.id}?share=1`, label: 'Check' });
         }
         if (!c.reviewAsked) add(l, 'reviewAsked', `Ask ${nm1(l)} for a Google review`, doneDay, 1, { kind: 'sms', purpose: 'review' });
         else if (!c.thanksSent && days(c.reviewAsked) >= 3) add(l, 'thanksSent', `Thank-you + referral ask: ${nm1(l)}`, addDays(c.reviewAsked, 3), 2, { kind: 'sms', purpose: 'thanks' });

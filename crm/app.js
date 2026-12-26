@@ -866,6 +866,8 @@
     const rowHtml = (it, i) => `<div class="itemrow" data-row="${i}"><input class="in" placeholder="Description" value="${esc(it.desc)}" data-k="desc"><input class="in qty" inputmode="decimal" value="${esc(it.qty)}" data-k="qty"><input class="in price" inputmode="decimal" placeholder="$" value="${esc(it.price)}" data-k="price"><button class="linkbtn" data-delrow="${i}">✕</button></div>`;
     shell(`${d.type === 'quote' ? 'Quote' : 'Invoice'} ${isNew ? '' : d.id}`, `
       <div class="card"><div class="title">${esc(l.name || d.customerName || '')}</div><div class="muted small">${esc([l.phone, l.address, l.town].filter(Boolean).join(' · '))}</div>${isNew ? '' : `<div class="small" style="margin-top:6px"><span class="pill">${esc(d.status)}</span> ${d.viewedAt ? '· viewed by customer' : ''} ${d.acceptedAt ? '· accepted ' + fmtDay(d.acceptedAt.slice(0, 10)) : ''}</div>`}</div>
+      ${d.auto && d.status === 'Draft' ? '<div class="card"><b>They said yes. This is ready for you.</b><div class="small">Check the price, add the job day, save, then send it.</div></div>' : ''}
+      ${d.type === 'quote' ? `<label class="f">Job day (goes on the agreement)</label><input class="in" type="date" id="dday" value="${esc(d.jobDate || '')}">` : ''}
       <label class="f">Line items (before HST)</label><div id="rows">${d.items.map(rowHtml).join('')}</div>
       <button class="linkbtn" id="addrow">+ Add line</button>
       <div class="two"><div><label class="f">Discount ($)</label><input class="in" id="disc" inputmode="decimal" value="${esc(d.discount || '')}"></div>${d.type === 'invoice' ? `<div><label class="f">Already paid / deposit ($)</label><input class="in" id="paid" inputmode="decimal" value="${esc(d.paid || '')}"></div>` : `<div><label class="f">Deposit %</label><input class="in" id="dpct" inputmode="decimal" value="${esc(d.depositPct == null ? S.settings.depositPct || 30 : d.depositPct)}"></div>`}</div>
@@ -897,7 +899,7 @@
     const save = async (extra = {}) => {
       const items = readItems().filter((it) => it.desc || n(it.price)).map((it) => ({ desc: it.desc, qty: n(it.qty) || 1, price: n(it.price) }));
       if (!items.length) { toast('Add at least one line with a price'); return null; }
-      const r = await api('saveDoc', { doc: { id: isNew ? undefined : d.id, type: d.type, leadId: d.leadId, items, discount: n(document.getElementById('disc').value), paid: d.type === 'invoice' ? n((document.getElementById('paid') || {}).value) : 0, notes: document.getElementById('dnotes').value, ...(d.type === 'quote' ? { depositPct: document.getElementById('dpct').value } : {}), ...extra } });
+      const r = await api('saveDoc', { doc: { id: isNew ? undefined : d.id, type: d.type, leadId: d.leadId, items, discount: n(document.getElementById('disc').value), paid: d.type === 'invoice' ? n((document.getElementById('paid') || {}).value) : 0, notes: document.getElementById('dnotes').value, ...(d.type === 'quote' ? { depositPct: document.getElementById('dpct').value, jobDate: document.getElementById('dday').value } : {}), ...extra } });
       upsert(S.docs, r.doc);
       if (l.id) {
         const patch = d.type === 'quote' ? { quote: String(r.doc.subtotal - (r.doc.discount || 0)), ...(['New', 'Contacted'].includes(l.status) ? { status: 'Quoted', followUp: l.followUp || addDays(today(), 2) } : {}) } : { price: String(r.doc.subtotal - (r.doc.discount || 0)), ...(l.status !== 'Done' ? { status: 'Done' } : {}) };
@@ -907,8 +909,8 @@
     };
     document.getElementById('dsave').onclick = async (e) => { e.target.disabled = true; try { const doc = await save(); if (doc) { toast('Saved ✓'); go('#/doc/' + doc.id, isNew); } } catch (err) { toast(err.message); } e.target.disabled = false; };
     if (isNew) return;
-    document.getElementById('dtext').onclick = () => confirmSend({ to: l.phone || d.customerPhone, who: l.name || d.customerName, leadId: l.id, purpose: d.type,
-      body: d.type === 'quote' ? `Hi ${first(l.name)}, here's your written quote from ${BIZ}: ${money(d.total)}${d.tax ? ' including HST' : ''}. You can review and accept it here: ${d.url}` : `Hi ${first(l.name)}, thank you for choosing ${BIZ}! Here's your invoice for ${money(d.balance)}: ${d.url}` }, () => load(true).then(() => viewDoc(d.id)).catch(() => {}));
+    document.getElementById('dtext').onclick = () => d.auto && d.status === 'Draft' && !d.jobDate ? toast('Add the job day and save first') : confirmSend({ to: l.phone || d.customerPhone, who: l.name || d.customerName, leadId: l.id, purpose: d.type,
+      body: d.type === 'quote' ? `Hi ${first(l.name)}, here's your written quote from ${BIZ}: ${money(d.total)}${d.tax ? ' including HST' : ''}. You can review and accept it here: ${d.url}${d.deposit ? ` A ${d.depositPct}% deposit ($${(+d.deposit).toFixed(2)}) secures your spot.` : ''}` : `Hi ${first(l.name)}, thank you for choosing ${BIZ}! Here's your invoice for ${money(d.balance)}: ${d.url}` }, () => load(true).then(() => viewDoc(d.id)).catch(() => {}));
     document.getElementById('dcopy').onclick = () => { navigator.clipboard.writeText(d.url).then(() => toast('Link copied')).catch(() => toast(d.url)); };
     const dp = document.getElementById('dpaid'); if (dp) dp.onclick = async () => { if (!confirm(`Mark ${d.id} paid in full (${money(d.total)})?`)) return; const doc = await save({ paid: d.total, status: 'Paid' }); if (doc) { toast('Marked paid'); viewDoc(doc.id); } };
     document.getElementById('dvoid').onclick = async () => { if (!confirm('Void this ' + d.type + '? The customer link will stop working.')) return; const doc = await save({ status: 'Void' }); if (doc) { toast('Voided'); viewDoc(doc.id); } };
@@ -982,6 +984,7 @@
       <h2>Photos${nPh ? ' <b>' + nPh + '</b>' : ''}</h2>
       <div class="btns"><label class="btn ghost">📷 Before<input type="file" accept="image/*" capture="environment" multiple data-photo="before" hidden></label><label class="btn ghost">📷 After<input type="file" accept="image/*" capture="environment" multiple data-photo="after" hidden></label><label class="btn ghost">📎 Other<input type="file" accept="image/*" multiple data-photo="other" hidden></label></div>
       <div class="thumbs" id="pthumbs">${(l.photos || []).slice(-16).map((p) => `<div class="pth" data-key="${esc(p.key)}"><span>${esc(p.kind)}</span></div>`).join('')}</div>
+      ${cps ? '' : shareCard(l)}
       ${cps ? `<div class="card cps-note"><b>CPS lead.</b> For now, call or text from your own phone (647-204-0632), then set the status here. CPS texts, checklist, quotes and invoices come in the next steps.</div>` : `
       <details class="fold"><summary>Job checklist</summary>
       <div class="card checklist">${(() => { const st = PB.stateOf(l, S.docs); let stage = ''; return PB.STEPS.map(([k, sg, label]) => { const done = st.c[k]; const h = sg !== stage ? `<div class="stage">${sg}</div>` : ''; stage = sg; return `${h}<div class="ck ${done ? 'done' : ''}" data-ck="${k}"><span class="box">${done ? '✓' : ''}</span><span class="grow">${label}${k === 'deposit' && l.depositPaid ? ' ($' + l.depositPaid + ')' : ''}</span><span class="muted small">${done ? fmtDay(done) : ''}</span></div>`; }).join(''); })()}</div>
@@ -1073,6 +1076,7 @@
       for (const f of files) { try { const data = await frameFromPhoto(f); const r = await api('addPhoto', { leadId: l.id, kind: inp.dataset.photo, data }); upsert(S.leads, r.lead); } catch (err) { toast(err.message); } }
       toast('Photos saved ✓'); viewLead(l.id);
     });
+    wireShare(l);
     const thumbs = [...$app.querySelectorAll('.pth')];
     const media = async (key) => {
       S.mediaCache = S.mediaCache || {}; if (S.mediaCache[key]) return S.mediaCache[key];
@@ -1086,6 +1090,39 @@
       const key = t.dataset.key, video = /\.(mp4|3gp)$/.test(key), audio = /\.(ogg|mp3|m4a|aac|amr)$/.test(key);
       if (video || audio) { t.classList.add('pth-play'); t.onclick = async () => { toast('Loading…'); try { const src = await media(key); const box = document.createElement('div'); box.className = 'sheet-bg'; box.innerHTML = `<div class="sheet"><${video ? 'video' : 'audio'} controls autoplay playsinline src="${src}" style="width:100%;max-height:70vh"></${video ? 'video' : 'audio'}><div class="btns"><button class="btn ghost" type="button">Close</button></div></div>`; box.querySelector('button').onclick = () => box.remove(); document.body.appendChild(box); } catch (e) { toast(e.message); } }; continue; }
       try { const r = await media(key); t.style.backgroundImage = `url(${r})`; t.onclick = () => openMedia(`<img src="${r}" style="max-width:100%">`); } catch (e) {} } })();
+  }
+
+  // ---------- after the job: photos into posts. Nothing is posted until the owner approves. ----------
+  const PLACE = [['instagram', 'Instagram'], ['facebook', 'Facebook'], ['google', 'Google post'], ['youtubeTitle', 'YouTube title'], ['youtube', 'YouTube description']];
+  function shareCard(l) {
+    const after = (l.photos || []).filter((p) => p.kind === 'after').length, ok = (l.checks || {}).photoOk, s = l.social;
+    if (l.status !== 'Done' || isCrew()) return '';
+    const box = (html) => `<h2 id="share">Show this job off</h2><div class="card">${html}</div>`;
+    if (ok === 'no') return box('<div class="muted">The customer said no to showing their photos, so there are no posts for this job.</div><div class="btns"><button class="btn ghost" type="button" data-so="yes">They changed their mind: yes</button></div>');
+    if (!after) return box('<div class="muted">Add an after photo above, and the AI can turn this job into posts for Instagram, Facebook, Google and YouTube.</div>');
+    if (ok !== 'yes') return box(`<b>Is ${esc(first(l.name))} OK with us showing the photos?</b><div class="muted small" style="margin:4px 0 8px">We never show their name, address or faces.</div><div class="btns"><button class="btn" type="button" data-so="yes">Yes, they said OK</button><button class="btn ghost" type="button" data-so="no">They said no</button>${e164(l.phone) ? '<button class="btn ghost" type="button" data-so="ask">💬 Text and ask</button>' : ''}</div>`);
+    if (!s) return box('<b>Turn this job into posts</b><div class="muted small" style="margin:4px 0 8px">The AI looks at the before and after photos and writes the posts. You check them first.</div><div class="btns"><button class="btn full" type="button" data-so="write">✨ Write the posts</button></div>');
+    const pics = `<div class="thumbs strip">${s.photos.map((k) => `<div class="pth" data-key="${esc(k)}" style="width:84px;height:84px;flex:none"><span>${esc(((l.photos || []).find((p) => p.key === k) || {}).kind || '')}</span>${s.status === 'draft' && s.photos.length > 1 ? `<button type="button" class="pth-x" data-drop="${esc(k)}" aria-label="Leave this photo out">✕</button>` : ''}</div>`).join('')}</div>`;
+    const hide = (s.hide || []).filter((h) => s.photos.includes(h.key)), hid = hide.length ? `<div class="small" style="margin:10px 0"><b>Will be blurred or cropped before posting:</b> ${esc([...new Set(hide.map((h) => h.what))].join(', '))}</div>` : '';
+    if (s.status !== 'draft') return box(`<b>${s.status === 'posted' ? 'Posted ✓' : 'Approved. Waiting to go out.'}</b>${pics}${hid}<div class="small" style="margin-top:8px">${['instagram', 'facebook', 'google', 'youtube'].map((p) => { const d = (s.done || {})[p], n = { instagram: 'Instagram', facebook: 'Facebook', google: 'Google', youtube: 'YouTube' }[p]; return d ? (d.link ? `<a href="${esc(d.link)}" target="_blank" rel="noopener">✓ ${n}</a>` : '✓ ' + n) : `<span class="muted">${n}: ${p === 'youtube' ? 'not set up yet' : 'waiting'}</span>`; }).join(' · ')}</div>${s.status === 'ready' && !s.done ? '<div class="btns"><button class="btn ghost" type="button" data-so="undo">Take back and edit</button></div>' : ''}`);
+    return box(`<b>Check the posts</b>${pics}${hid}${s.note ? `<div class="overdue small">${esc(s.note)}</div>` : ''}
+      ${PLACE.map(([k, n]) => `<label class="f">${n}</label>${k === 'youtubeTitle' ? `<input class="in" data-post="${k}" value="${esc(s.posts[k])}">` : `<textarea class="in" rows="${k === 'youtube' ? 4 : 6}" data-post="${k}">${esc(s.posts[k])}</textarea>`}`).join('')}
+      <div class="btns"><button class="btn full" type="button" data-so="approve">👍 Approve these posts</button><button class="btn ghost" type="button" data-so="save">Save for later</button><button class="btn ghost" type="button" data-so="write">↻ Write again</button></div>
+      <div class="muted small">Approving means they go out on the next posting day. Nothing goes out before that.</div>`);
+  }
+  function wireShare(l) {
+    const posts = () => Object.fromEntries([...$app.querySelectorAll('[data-post]')].map((x) => [x.dataset.post, x.value]));
+    const run = async (b, op, extra, done) => { b.disabled = true; const was = b.textContent; if (op === 'write') b.textContent = 'Looking at the photos…'; try { const r = await api('social', { leadId: l.id, op, ...extra }); upsert(S.leads, r.lead); toast(done); viewLead(l.id); const h = document.getElementById('share'); if (h) h.scrollIntoView({ block: 'start' }); } catch (err) { toast(err.message); b.disabled = false; b.textContent = was; } };
+    $app.querySelectorAll('[data-drop]').forEach((b) => b.onclick = (e) => { e.stopPropagation(); run(b, 'save', { posts: posts(), photos: l.social.photos.filter((k) => k !== b.dataset.drop) }, 'Photo left out'); });
+    $app.querySelectorAll('[data-so]').forEach((b) => b.onclick = () => {
+      const k = b.dataset.so;
+      if (k === 'ask') return confirmSend({ to: l.phone, who: l.name, leadId: l.id, purpose: 'other', body: `Hi ${first(l.name)}, it's ${BIZ}. Would it be OK if we show the before and after photos of your job online? We never show your name, address or any faces. Just reply yes or no.` }, () => viewLead(l.id));
+      if (k === 'yes' || k === 'no') return run(b, 'consent', { ok: k === 'yes' }, 'Saved ✓');
+      if (k === 'write') { if (l.social && !confirm('Write new posts? What is there now will be replaced.')) return; return run(b, 'write', {}, 'Posts written. Check them.'); }
+      if (k === 'undo') return run(b, 'undo', {}, 'Back to draft');
+      run(b, k, { posts: posts() }, k === 'approve' ? 'Approved ✓' : 'Saved ✓');
+    });
+    if (S.wantShare) { S.wantShare = false; S.showLeadTab('job'); const h = document.getElementById('share'); if (h) setTimeout(() => h.scrollIntoView({ block: 'start' }), 50); }
   }
 
   // ---------- partner outreach: thank-you emails, referral link, card scan ----------
@@ -1471,6 +1508,7 @@
   function render() {
     if (!S.token) return renderLogin();
     if (!S.me) return load();
+    if (/^#\/lead\/[^?]+\?share=1$/.test(location.hash)) { S.wantShare = true; history.replaceState(null, '', location.hash.split('?')[0]); }
     const [, view, id] = (location.hash || '#/today').split('/');
     window.scrollTo(0, 0);
     if (view === 'lead' && id !== 'new') S.jobPage = { hash: location.hash, at: Date.now() }; else if (view !== 'ask') S.jobPage = null;

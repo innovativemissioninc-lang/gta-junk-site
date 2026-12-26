@@ -9,6 +9,7 @@ const crypto = require('crypto');
 const { clean, digits, prettyPhone, listRecords, newId, bizOf } = require('./crm-lib');
 const { getSettings } = require('./crm-docs');
 const smsAi = require('./crm-sms-ai');
+const agree = require('./crm-agree');
 const booking = require('./crm-ai-booking');
 const dealWatch = require('./crm-deal-watch');
 const notify = require('./crm-notify');
@@ -121,7 +122,7 @@ async function converse(store, settings, { from, text, media = [], line = '', bi
   const dealRead = !optedOut && dealWatch.watching(settings, lead) ? dealWatch.detect(JSON.parse(JSON.stringify(lead))) : null;
   const ownerMsgs = (l) => (l.notes || []).filter((n) => /^Texted from /.test(String(n.text || ''))).length;
   const ownerBefore = ownerMsgs(lead);
-  let aiRan = false;
+  let aiRan = false, ready = null;
   let reply = '', aiDone = false, aiFallback = false, aiExtra = {};
   if (!optedOut && (d.length >= 10 || (wa && wa.uid)) && !alreadyBooked && (withFabian || (!handedOver && !smsAi.ownerActive(lead)))) {
     aiRan = true;
@@ -144,6 +145,8 @@ async function converse(store, settings, { from, text, media = [], line = '', bi
       booked = await booking.step(store, settings, lead, ai, smsAi.GTJ_SYSTEM);
       reply = booked.reply; aiDone = !!(booked.booked || booked.handoff);
     }
+    if (!withFabian && !booksJobs && !ai.fallback && !wroteNow) ready = await agree.prepare(store, settings, lead, ai, smsAi.GTJ_SYSTEM);
+    if (reply && line === 'WhatsApp') reply = reply.replace(/(?<!\*)\b30% deposit\b(?!\*)/i, '*$&*'); // WhatsApp shows *this* in bold
     if (reply) lead.notes = [{ at: now, by: ai.fallback ? 'Auto-reply (text)' : 'AI (text)', text: reply }, ...(lead.notes || [])];
     lead.updated = now;
   }
@@ -183,6 +186,7 @@ async function converse(store, settings, { from, text, media = [], line = '', bi
       town: lead.town || '', job: lead.job || '', timing: lead.timing || '', summary, crm_link: CRM + lead.id });
   }
   await store.setJSON(`lead/${lead.id}`, lead);
+  if (ready) await agree.tellFabian(settings, lead, ready);
   // WhatsApp chats are not on Fabian's phone, so also text him when the AI has the details and the job is his to price.
   if (summary && line === 'WhatsApp' && !(booked && booked.booked)) await notify.notifyReady(settings, lead, aiFallback);
   if (booked && booked.booked) await booking.tellFabian(settings, lead, booked.onCal);
