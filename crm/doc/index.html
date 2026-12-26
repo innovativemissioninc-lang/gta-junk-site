@@ -11,7 +11,7 @@
 *{box-sizing:border-box}body{margin:0;background:var(--bg);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink)}
 .page{max-width:780px;margin:24px auto;background:#fff;border:1px solid var(--line);border-radius:16px;padding:28px}
 .head{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;border-bottom:3px solid var(--orange);padding-bottom:16px;margin-bottom:18px}
-.head img{height:44px}.biz{font-size:14px;color:var(--muted);text-align:right}
+.head{align-items:center}.head img{display:block;width:360px;max-width:100%;height:auto}.biz{font-size:14px;color:var(--muted);text-align:right}
 h1{margin:0 0 4px;font-size:26px;color:var(--navy)}.meta{color:var(--muted);font-size:14px}
 .cols{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:16px 0}
 .lbl{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:700}
@@ -26,7 +26,7 @@ th{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute
 .btn.ghost{background:#fff;color:var(--navy);border:1px solid var(--line)}
 input{font:inherit;padding:12px;border:1px solid #CFC9BC;border-radius:10px;min-width:220px}
 .err{max-width:560px;margin:80px auto;text-align:center;color:var(--muted)}
-@media (max-width:600px){.page{margin:0;border-radius:0;border:0;padding:20px 16px}.cols{grid-template-columns:1fr}.biz{text-align:left}}
+@media (max-width:600px){.head img{width:100%}.page{margin:0;border-radius:0;border:0;padding:20px 16px}.cols{grid-template-columns:1fr}.biz{text-align:left}}
 @media print{body{background:#fff}.page{border:0;margin:0}.actions{display:none}}
 </style>
 </head>
@@ -47,8 +47,8 @@ input{font:inherit;padding:12px;border:1px solid #CFC9BC;border-radius:10px;min-
     const b = d.business, isQ = d.type === 'quote';
     document.title = `${isQ ? 'Quote' : 'Invoice'} ${d.id} · ${b.name}`;
     root.innerHTML = `<div class="page">
-      <div class="head"><div><img src="/assets/logo-horizontal-light.svg" alt="${esc(b.name)}"></div>
-        <div class="biz">${esc(b.name)}<br>${esc(b.phone)} · ${esc(b.email)}<br>${esc(b.website)}${b.hstNumber ? '<br>HST # ' + esc(b.hstNumber) : ''}</div></div>
+      <div class="head"><div><img src="/assets/logo-gta-junk.png" width="1200" height="575" alt="${esc(b.name)}"></div>
+        <div class="biz">${esc(b.name)}<br>${esc(b.phone)}<br>${esc(b.email)}<br>${esc(b.website)}${b.hstNumber ? '<br>HST # ' + esc(b.hstNumber) : ''}</div></div>
       <h1>${isQ ? 'Quote' : 'Invoice'} ${esc(d.id)}</h1>
       <div class="meta">Issued ${day(d.created)}${isQ && d.validUntil ? ' · Valid until ' + day(d.validUntil) : ''} · <span class="status ${esc(d.status)}">${esc(d.status === 'Sent' || d.status === 'Draft' ? (isQ ? 'Awaiting approval' : 'Due') : d.status)}</span></div>
       <div class="cols"><div><div class="lbl">${isQ ? 'Prepared for' : 'Bill to'}</div>${esc(d.customerName)}<br>${esc(d.customerAddress || '')}</div>
