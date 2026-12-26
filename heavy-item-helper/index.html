@@ -209,6 +209,9 @@ nav{position:static}.app{scroll-margin-top:24px}
 .top .w::after{content:"Pick your items below";position:absolute;left:20px;bottom:44px;max-width:150px;font-weight:800;font-size:1.25rem;line-height:1.1;color:var(--tan)}
 .guide{right:10px;bottom:calc(88px + env(safe-area-inset-bottom))}#gb{width:62px;height:62px;border-width:3px}#gb img{width:54px}.say2{width:236px;font-size:15.5px;padding:11px 38px 11px 14px}}
 @media(prefers-reduced-motion:reduce){.hi,.hi p,.top img,.say2{animation:none}.dots{display:none}}
+#hear{margin-top:12px;min-height:44px;padding:9px 18px;border:0;border-radius:14px;background:var(--orange);color:var(--ink);font:700 15.5px Rubik,sans-serif;cursor:pointer}
+.talking .top img,.talking #gb img{animation:chat .34s ease-in-out infinite alternate}@keyframes chat{from{transform:none}to{transform:translateY(-6px) rotate(-1.5deg)}}
+@media(prefers-reduced-motion:reduce){.talking .top img,.talking #gb img{animation:none}}
 </style>
 </head>
 <body>
@@ -222,7 +225,7 @@ nav{position:static}.app{scroll-margin-top:24px}
 <symbol id="i-box" viewBox="0 0 48 48"><g fill="#fff" stroke="#07213F" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"><path d="M7 14h34v26H7z"/><path d="M7 14l5-7h24l5 7M20 14v9h8v-9"/></g></symbol></defs></svg>
 <nav><div><img src="/assets/heavy-item-helper-bear.webp" alt="" width="559" height="491"><b>GTA Heavy Item Helper<small>by GTA Junk and Property Cleanout</small></b><a class="btn tel" href="tel:+14166595401">Call</a></div></nav>
 <main>
-<div class="sky"><svg viewBox="0 0 1440 430" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs><linearGradient id="sg" x1="0" y1="0" x2="0" y2="1"><stop offset=".55" stop-color="#0E68C6"/><stop offset="1" stop-color="#0E68C6" stop-opacity="0"/></linearGradient></defs><g fill="#FF6A0A"><path d="M60 40q5 27 32 32-27 5-32 32-5-27-32-32 27-5 32-32z"/><path fill="#fff" d="M1375 0q4 20 24 24-20 4-24 24-4-20-24-24 20-4 24-24z"/></g><path fill="url(#sg)" d="M0 430V290h70v-60h90v90h60V190h80v60h50v-90h84v130h50v-60h76v-90h66v150h60v-50h70v60h50V130h20l6-70 4-56h4l4 56 6 70h20v130h40v-70h90v50h60V160h84v100h50v-50h80v-70h70v120h70v-50h66v220z"/><path fill="#0E68C6" d="M776 96h52l-8 26h-36z"/></svg><header class="top"><div class="w"><div><h1>Heavy couch?<span>No extra hands?</span></h1><div class="hi" id="hi"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><p><b>Hi, welcome to GTA Heavy Item Helper!</b> We send two movers to lift and move your heavy items, anywhere in Toronto and the GTA. Tell me what you're moving, where it's going and if there are stairs. Fill in the details below and I'll show you your price.</p></div></div><img src="/assets/heavy-item-helper-bear.webp" alt="Bear in an orange cap carrying a couch" width="559" height="491" fetchpriority="high"></div></header>
+<div class="sky"><svg viewBox="0 0 1440 430" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs><linearGradient id="sg" x1="0" y1="0" x2="0" y2="1"><stop offset=".55" stop-color="#0E68C6"/><stop offset="1" stop-color="#0E68C6" stop-opacity="0"/></linearGradient></defs><g fill="#FF6A0A"><path d="M60 40q5 27 32 32-27 5-32 32-5-27-32-32 27-5 32-32z"/><path fill="#fff" d="M1375 0q4 20 24 24-20 4-24 24-4-20-24-24 20-4 24-24z"/></g><path fill="url(#sg)" d="M0 430V290h70v-60h90v90h60V190h80v60h50v-90h84v130h50v-60h76v-90h66v150h60v-50h70v60h50V130h20l6-70 4-56h4l4 56 6 70h20v130h40v-70h90v50h60V160h84v100h50v-50h80v-70h70v120h70v-50h66v220z"/><path fill="#0E68C6" d="M776 96h52l-8 26h-36z"/></svg><header class="top"><div class="w"><div><h1>Heavy couch?<span>No extra hands?</span></h1><div class="hi" id="hi"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><p><b>Hi, welcome to GTA Heavy Item Helper!</b> We send two movers to lift and move your heavy items, anywhere in Toronto and the GTA. Tell me what you're moving, where it's going and if there are stairs. Fill in the details below and I'll show you your price.</p><button type="button" id="hear" hidden>Hear me talk</button></div></div><img src="/assets/heavy-item-helper-bear.webp" alt="Bear in an orange cap carrying a couch" width="559" height="491" fetchpriority="high"></div></header>
 <div class="w"><div class="app" id="price">
   <div class="live"><div class="tag" aria-live="polite"><div><span id="lab">Your price starts at</span><div class="big" id="amt">$99<small>+ HST</small></div></div></div>
     <svg id="sc" viewBox="0 0 640 272" role="img" aria-label="Two bears in work caps moving your item"><g id="bg"></g><g id="mv"></g></svg></div>
@@ -322,17 +325,28 @@ nav{position:static}.app{scroll-margin-top:24px}
   f.addEventListener('input',function(e){used=true;up();bar();tell(e.target)}); up();
   // The helper: says the next thing to fill in, based on what the customer just did. Fixed messages, no typing needed.
   var done={},timer,closed=false,seenPicker=false;
+  // The bear's voice: recorded files, so a visit costs nothing. Browsers block sound until the first tap, so he starts then if he has to.
+  var V=window.BEAR_VOICE,snd,said={},mute=false; try{mute=localStorage.getItem('bear_mute')==='1'}catch(e){}
+  function hush(){if(snd){snd.pause();snd=null}document.body.classList.remove('talking');label()}
+  function label(){if(V)$('hear').textContent=snd?'Stop talking':'Hear me talk'}
+  function speak(k,force){if(!V||!V[k]||(mute&&!force)||(said[k]&&!force))return;hush();var a=snd=new Audio(V[k]);a.onended=function(){if(snd===a)hush()};
+    var p=a.play();if(p)p.then(function(){said[k]=1;if(snd===a){document.body.classList.add('talking');label()}},function(){if(snd===a)hush()})}
+  if(V){$('hear').hidden=false;label();$('hear').addEventListener('click',function(e){e.stopPropagation();if(snd){mute=true;hush()}else{mute=false;speak('hi',true)}try{localStorage.setItem('bear_mute',mute?'1':'0')}catch(x){}});
+    setTimeout(function(){speak('hi')},900);
+    var first=function(e){if(e.target.closest&&e.target.closest('#hear'))return;['pointerup','keydown'].forEach(function(n){removeEventListener(n,first)});if(!said.hi)speak('hi')};['pointerup','keydown'].forEach(function(n){addEventListener(n,first)});
+    document.addEventListener('visibilitychange',function(){if(document.hidden)hush()})}
   function talk(t,ask,stay){$('gt').textContent=t;$('gq').hidden=!ask;$('gsay').hidden=false;clearTimeout(timer);if(!stay)timer=setTimeout(function(){$('gsay').hidden=true},matchMedia('(max-width:900px)').matches?4500:7000)}
+  var key;
   function next(){
-    if(!done.i)return "Tap everything you need moved.";
-    if(!$('wt').hidden&&!done.h)return "About how heavy is it? A good guess is fine.";
-    if(!done.w)return "Next, is it staying in the same home or going to another address?";
-    if(!done.s)return "Any stairs? Pick how many flights, or the elevator.";
-    if(!$('from').value.trim())return f.w.value==='away'?"Now add the pickup and drop-off. A postal code is fine.":"Now add the address. A postal code is fine.";
-    if(f.w.value==='away'&&!$('to').value.trim())return "And where is it going? A postal code is fine.";
-    return $('sum').hidden?"This one needs a quick look. Send it on WhatsApp and we'll give you a price.":"Your price starts at "+$('bamt').textContent+". Send it on WhatsApp and we'll take it from there.";
+    if(!done.i){key="i";return "Tap everything you need moved.";}
+    if(!$('wt').hidden&&!done.h){key="h";return "About how heavy is it? A good guess is fine.";}
+    if(!done.w){key="w";return "Next, is it staying in the same home or going to another address?";}
+    if(!done.s){key="s";return "Any stairs? Pick how many flights, or the elevator.";}
+    if(!$('from').value.trim()){key='a';return f.w.value==='away'?"Now add the pickup and drop-off. A postal code is fine.":"Now add the address. A postal code is fine."}
+    if(f.w.value==='away'&&!$('to').value.trim()){key="t";return "And where is it going? A postal code is fine."}
+    key='done';return $('sum').hidden?"This one needs a quick look. Send it on WhatsApp and we'll give you a price.":"Your price starts at "+$('bamt').textContent+". Send it on WhatsApp and we'll take it from there.";
   }
-  function tell(t){done[t.name||'a']=1;if(closed)return;clearTimeout(tell.w);tell.w=setTimeout(function(){talk(next())},t.type==='text'?1300:t.name==='i'?1500:350)}
+  function tell(t){done[t.name||'a']=1;if(closed)return;clearTimeout(tell.w);tell.w=setTimeout(function(){talk(next());if(said.hi)speak(key)},t.type==='text'?1300:t.name==='i'?1500:350)}
   $('gx').addEventListener('click',function(){closed=true;$('gsay').hidden=true});
   $('gb').addEventListener('click',function(){if(!$('gsay').hidden){$('gsay').hidden=true;return}closed=false;talk(next(),true,true)});
   $('guide').classList.add('away');
