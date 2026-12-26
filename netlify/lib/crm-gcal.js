@@ -126,4 +126,28 @@ async function syncLead(l) {
 // A sign-in token for another Google service, or '' when the service account is not set up.
 const tokenFor = async (scope) => { const sa = account(); return sa ? accessToken(sa, scope) : ''; };
 
-module.exports = { tokenFor, syncLead, eventFor, configured };
+/**
+ * Times already taken on Fabian's calendar that day, as [{ start, end }] in minutes after midnight.
+ * Includes jobs he typed in himself. Leaves out all-day items, repeating reminders (bills), cancelled jobs,
+ * anything marked Free, and skipId (the job being moved). null = the calendar could not be read.
+ */
+async function busyOn(date, skipId) {
+  const sa = account();
+  if (!sa) return [];
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 6000);
+  try {
+    const token = await accessToken(sa);
+    const next = new Date(date + 'T12:00:00Z'); next.setUTCDate(next.getUTCDate() + 1);
+    const q = new URLSearchParams({ singleEvents: 'true', timeZone: TZ, maxResults: '100', timeMin: `${date}T00:00:00Z`, timeMax: `${next.toISOString().slice(0, 10)}T06:00:00Z` });
+    const res = await fetch(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(process.env.GCAL_CALENDAR_ID)}/events?${q}`, { headers: { Authorization: `Bearer ${token}` }, signal: ctl.signal });
+    if (!res.ok) throw new Error('Calendar ' + res.status);
+    const j = await res.json();
+    if (!Array.isArray(j.items)) throw new Error('Calendar: no list');
+    const min = (s) => Number(s.slice(11, 13)) * 60 + Number(s.slice(14, 16));
+    return j.items.filter((e) => e.id !== skipId && e.status !== 'cancelled' && e.transparency !== 'transparent' && !e.recurringEventId && !/^CANCELLED/i.test(e.summary || '')
+      && e.start && e.start.dateTime && e.end && e.end.dateTime && e.start.dateTime.slice(0, 10) <= date && e.end.dateTime.slice(0, 16) > `${date}T00:00`)
+      .map((e) => ({ start: e.start.dateTime.slice(0, 10) < date ? 0 : min(e.start.dateTime), end: e.end.dateTime.slice(0, 10) > date ? 1440 : min(e.end.dateTime) }));
+  } catch (e) { console.error('gcal busy', e && e.message); return null; } finally { clearTimeout(timer); }
+}
+
+module.exports = { tokenFor, syncLead, eventFor, configured, busyOn };

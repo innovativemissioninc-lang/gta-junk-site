@@ -23,8 +23,8 @@ function promptFor(now = new Date()) {
 BOOKING MODE. These rules replace any rule above that conflicts with them.
 Right now in Toronto it is ${weekday} ${date}, ${time}.
 1. Collect the details first, as above. Also get the job address before booking.
-2. Then give a ROUGH price, even if they didn't ask, for ONE item or job type on the published list. Copy the range exactly as listed, like $150-$250, or say "from $495". Say it is a rough price before HST and Fabian confirms the final price. Never work out, add up, discount or change a price.
-3. If there are several different items, the job isn't on the list, the price is unclear, or they want to negotiate: give no price. Say Fabian will text them the price, and set "handoff" true.
+2. Then give a ROUGH price, even if they didn't ask, for ONE item or job type on the published list. Copy the range exactly as listed, like $150-$250, or say "from $495". Say it is a rough price before HST and Fabian confirms the final price. Never work out, add up, discount or change a price. The one exception is moving a heavy item: there, add it up exactly as the MOVING section says and write "from $" and the total.
+3. If there are several different items to take away, a move of 4 or more items, the job isn't on the list, the price is unclear, or they want to negotiate: give no price. Say Fabian will text them the price, and set "handoff" true.
 4. If they are happy with the rough price, ask what day and time suits them. Jobs start between 8 AM and 6 PM.
 5. Set "price_agreed" true only if the customer clearly said yes to the rough price. Set "time_agreed" true only if the customer clearly chose one specific day and one specific start time. "Maybe", "morning" or "sometime next week" is not enough: ask.
 6. Never say the job is booked or confirmed. The system checks the calendar and sends the confirmation.
@@ -40,6 +40,8 @@ const norm = (p) => p.replace(/[\s,]/g, '').replace(/–|—|to/g, '-').replace(
 const pricesIn = (text) => (String(text || '').match(PRICE) || []).map((p) => norm(p.replace(/[,.\s]+$/, '')));
 function pricesOk(text, published) {
   const list = new Set(pricesIn(published));
+  // Heavy item moves: $99 at home (+$40 an item) or $199 to another address (+$50), up to 3 items, +$40 a flight.
+  if (/GTA Heavy Item Helper/.test(published)) for (const [first, extra] of [[99, 40], [199, 50]]) for (let i = 0; i < 3; i++) for (let f = 0; f < 7; f++) list.add('$' + (first + i * extra + f * 40));
   const s = String(text || '');
   return pricesIn(s).every((p) => list.has(p) && (p.includes('-') || new RegExp(`(from|start\\w*( at)?)\\s+${p.replace('$', '\\$\\s?').replace(/(\d)(?=(\d{3})+$)/g, '$1,?')}\\b`, 'i').test(s)));
 }
@@ -50,9 +52,16 @@ async function slotProblem(store, lead, date, time, now = new Date()) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(d) || d.toISOString().slice(0, 10) !== date || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return 'unclear';
   if (`${date} ${time}` <= torontoNow(now) || d - now > 180 * 864e5) return 'date';
   if (mins(time) < OPEN || mins(time) > CLOSE) return 'hours';
-  const same = (await listRecords(store, 'lead/')).filter((l) => l.id !== lead.id && l.status === 'Booked' && l.jobDate === date);
+  const all = (await listRecords(store, 'lead/')).filter((l) => l.id !== lead.id);
+  const same = all.filter((l) => l.status === 'Booked' && l.jobDate === date);
+  // Site visits take Fabian's time too.
+  if (all.some((l) => !['Lost', 'Done', 'Completed'].includes(l.status) && l.visitDate === date && /^\d{2}:\d{2}$/.test(l.visitTime || '') && Math.abs(mins(l.visitTime) - mins(time)) < GAP)) return 'clash';
   if (same.some((l) => /^\d{2}:\d{2}$/.test(l.jobTime || '') && Math.abs(mins(l.jobTime) - mins(time)) < GAP)) return 'clash';
-  return same.some((l) => !/^\d{2}:\d{2}$/.test(l.jobTime || '')) ? 'untimed' : '';
+  // His Google Calendar: jobs he typed in himself. Each counts as at least 2 hours.
+  const busy = await gcal.busyOn(date, lead.gcalEventId);
+  if (busy && busy.some((b) => mins(time) < Math.max(b.end, b.start + GAP) && b.start < mins(time) + GAP)) return 'clash';
+  if (same.some((l) => !/^\d{2}:\d{2}$/.test(l.jobTime || ''))) return 'untimed';
+  return busy ? '' : 'calendar';
 }
 
 const ASK = {
@@ -75,7 +84,7 @@ async function step(store, settings, lead, ai, published) {
   if (offered && ai.price_agreed === true && ai.time_agreed === true) {
     const date = clean(ai.book_date, 10), time = clean(ai.book_time, 5);
     const problem = await slotProblem(store, lead, date, time);
-    if (problem === 'untimed') return handoff;
+    if (problem === 'untimed' || problem === 'calendar') return handoff;
     if (problem) return { reply: ASK[problem] };
     const now = new Date().toISOString();
     Object.assign(lead, { status: 'Booked', jobDate: date, jobTime: time, aiBooked: now, aiPrice: offered });

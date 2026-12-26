@@ -329,6 +329,13 @@ exports.handle = async (event, store) => {
       return json(200, { lead, calendar: cal.action });
     }
     // Connect a WhatsApp account to this CRM (after a number is added or moved at Meta).
+    // Which times are taken on Fabian's Google Calendar that day (times only).
+    if (a === 'busy') {
+      if (me.role !== 'owner') return json(403, { error: 'Only the owner can see the calendar.' });
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(body.date || '')) return json(400, { error: 'Pick a day.' });
+      return json(200, { connected: gcal.configured(), busy: await gcal.busyOn(body.date) });
+    }
+
     if (a === 'waConnect') {
       if (me.role !== 'owner') return json(403, { error: 'Only the owner can do this.' });
       const id = (v) => String(v || '').replace(/\D/g, '').slice(0, 20);
