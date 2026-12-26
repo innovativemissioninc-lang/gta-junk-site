@@ -11,7 +11,7 @@ const { clean, newId } = require('./crm-lib');
 const { getSettings, num } = require('./crm-docs');
 
 const MODEL = 'claude-sonnet-5-6';
-const MAX_FRAMES = 20;
+const MAX_FRAMES = 60; // across all the videos of one job
 
 const ESTIMATOR_DEFAULTS = {
   minimum: 495,         // junk removal / garage: The Clear-Out starts at $495
@@ -32,7 +32,7 @@ const ESTIMATOR_DEFAULTS = {
   confidenceBuffer: { high: 1.0, medium: 1.12, low: 1.25 }
 };
 
-const PROMPT = `You are the estimating assistant for GTA Junk and Property Cleanout, a premium junk removal, estate/property/garage/hoarding (non-biohazard) cleanout and light demolition company in Toronto. You are looking at still frames from the OWNER'S OWN walkthrough video of a customer's job (filmed on Meta glasses or a phone), plus his spoken/typed notes. Your read goes into an internal quote that he will check and edit before the customer sees it.
+const PROMPT = `You are the estimating assistant for GTA Junk and Property Cleanout, a premium junk removal, estate/property/garage/hoarding (non-biohazard) cleanout and light demolition company in Toronto. You are looking at still frames from the OWNER'S OWN walkthrough video of a customer's job (filmed on Meta glasses or a phone), plus his spoken/typed notes. There may be several videos of the same job: each picture says which video it is from and when. Look at every video. They often overlap or show the same pile from another side, so count each thing once, and add up the areas that are different. Your read goes into an internal quote that he will check and edit before the customer sees it.
 
 Return ONLY one JSON object, no markdown:
 {
@@ -119,6 +119,24 @@ function priceFrom(read0, est, x = {}) {
   return { lines, bigJob, subtotal: rounded, buffer: est.confidenceBuffer[conf] || 1.12, confidence: conf };
 }
 
+// Many pictures do not fit in one request, so the phone sends them in parts first.
+const partKey = (up, i) => `walkup/${up}/${i}`;
+async function savePart({ store, up, part, frames }) {
+  const id = clean(up, 40), i = Math.floor(num(part));
+  if (!/^[a-z0-9]{8,40}$/i.test(id) || i < 0 || i > 39) return { error: 'Bad upload.' };
+  const list = (frames || []).filter((f) => typeof f === 'string' && f.startsWith('data:image/jpeg;base64,'));
+  if (!list.length) return { error: 'No pictures in that part.' };
+  await store.setJSON(partKey(id, i), list);
+  return { ok: true, saved: list.length };
+}
+async function loadParts(store, up, parts) {
+  const id = clean(up, 40), n = Math.min(40, Math.floor(num(parts))); if (!/^[a-z0-9]{8,40}$/i.test(id)) return [];
+  const got = await Promise.all(Array.from({ length: n }, (_, i) => store.get(partKey(id, i), { type: 'json' })));
+  if (got.some((g) => !g)) return null;
+  await Promise.all(got.map((_, i) => store.delete(partKey(id, i)).catch(() => {})));
+  return got.flat();
+}
+
 // Same walkthrough, new numbers from the owner: no AI call, so it is instant and free.
 async function reprice({ store, walkId, extras }) {
   const key = `walk/${clean(walkId, 60)}`, walk = await store.get(key, { type: 'json' });
@@ -128,9 +146,10 @@ async function reprice({ store, walkId, extras }) {
   return { walk };
 }
 
-async function analyze({ store, me, leadId, frames, notes, checklist, extras }) {
+async function analyze({ store, me, leadId, frames, up, parts, labels, notes, checklist, extras }) {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) return { error: 'The Anthropic API key is missing on Netlify.' };
+  if (up) { frames = await loadParts(store, up, parts); if (!frames) return { error: 'Some pictures did not arrive. Tap Get estimate again.' }; }
   const imgs = (frames || []).filter((f) => typeof f === 'string' && f.startsWith('data:image/jpeg;base64,')).slice(0, MAX_FRAMES);
   if (imgs.length < 2) return { error: 'Need at least 2 frames from the video.' };
   const lead = leadId ? await store.get(`lead/${leadId}`, { type: 'json' }) : null;
@@ -139,7 +158,7 @@ async function analyze({ store, me, leadId, frames, notes, checklist, extras }) 
 
   const content = [];
   imgs.forEach((d, i) => {
-    content.push({ type: 'text', text: `Frame ${i + 1} of ${imgs.length}` });
+    content.push({ type: 'text', text: `Picture ${i + 1} of ${imgs.length}${Array.isArray(labels) && labels[i] ? ' - ' + clean(labels[i], 80) : ''}` });
     content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: d.split(',')[1] } });
   });
   content.push({ type: 'text', text: `Owner's notes: ${clean(notes, 3000) || '(none)'}\nWalkthrough checklist the owner confirmed: ${clean(checklist, 600) || '(none)'}\nCustomer: ${lead ? `${lead.name}, ${[lead.address, lead.town].filter(Boolean).join(', ')}. Lead details: ${clean(lead.details, 800)}. Job notes: ${clean((lead.crewLog || []).filter((x) => x.kind === 'note').map((x) => x.text).join(' | '), 1500) || '(none)'}` : 'not linked'}` });
@@ -161,7 +180,7 @@ async function analyze({ store, me, leadId, frames, notes, checklist, extras }) 
   // Keep up to 6 frames as a record for the crew (small JPEGs).
   const keep = imgs.filter((_, i) => i % Math.ceil(imgs.length / 6) === 0).slice(0, 6);
   for (let i = 0; i < keep.length; i++) await store.set(`media/${id}/${i}.jpg`, Buffer.from(keep[i].split(',')[1], 'base64'));
-  const walk = { id, created: now, by: me.name, leadId: leadId || '', notes: clean(notes, 3000), checklist: clean(checklist, 600), read, price, extras: extras || {}, frames: keep.length, token: crypto.randomBytes(8).toString('hex') };
+  const walk = { id, created: now, by: me.name, leadId: leadId || '', notes: clean(notes, 3000), checklist: clean(checklist, 600), read, price, extras: extras || {}, frames: keep.length, seen: imgs.length, token: crypto.randomBytes(8).toString('hex') };
   await store.setJSON(`walk/${id}`, walk);
 
   if (lead) {
@@ -177,4 +196,4 @@ async function analyze({ store, me, leadId, frames, notes, checklist, extras }) 
   return { walk };
 }
 
-module.exports = { analyze, reprice, priceFrom, estimatorFrom, ESTIMATOR_DEFAULTS };
+module.exports = { analyze, savePart, reprice, priceFrom, estimatorFrom, ESTIMATOR_DEFAULTS };

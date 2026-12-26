@@ -575,43 +575,72 @@
   // ---------- video walkthrough estimate ----------
   const once = (el, ev) => new Promise((res, rej) => { const ok = () => { cleanup(); res(); }; const bad = () => { cleanup(); rej(new Error('This video format could not be read on this phone.')); }; const cleanup = () => { el.removeEventListener(ev, ok); el.removeEventListener('error', bad); }; el.addEventListener(ev, ok); el.addEventListener('error', bad); });
   function toJpeg(src, w, h) { const max = 1024, k = Math.min(1, max / Math.max(w, h)); const c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k); c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', 0.66); }
-  async function framesFromVideo(file, n, onStep) {
+  // One picture about every 3 seconds, so a longer video gets more pictures.
+  const WALK_MAX = 60, mmss = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+  const within = (p, ms, msg) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(msg)), ms))]);
+  async function framesFromVideo(file, onStep) {
     const url = URL.createObjectURL(file); const v = document.createElement('video');
-    v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto'; v.src = url;
-    await once(v, 'loadedmetadata');
-    try { await v.play(); v.pause(); } catch (e) {}
-    const dur = v.duration && isFinite(v.duration) ? v.duration : 30; const out = [];
-    for (let i = 0; i < n; i++) {
-      v.currentTime = Math.min(dur - 0.1, dur * (i + 0.5) / n);
-      await once(v, 'seeked'); await new Promise((r) => setTimeout(r, 60));
-      if (v.videoWidth) out.push(toJpeg(v, v.videoWidth, v.videoHeight));
-      if (onStep) onStep(i + 1, n);
-    }
-    URL.revokeObjectURL(url); return { frames: out, seconds: Math.round(dur) };
+    try {
+      v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto'; v.src = url;
+      await within(once(v, 'loadedmetadata'), 20000, 'This video took too long to open.');
+      try { await within(v.play(), 3000, ''); v.pause(); } catch (e) {}
+      const dur = v.duration && isFinite(v.duration) ? v.duration : 30, n = Math.min(30, Math.max(6, Math.ceil(dur / 3))), out = [];
+      for (let i = 0; i < n; i++) {
+        const t = Math.max(0, Math.min(dur - 0.1, dur * (i + 0.5) / n));
+        try {
+          const seen = once(v, 'seeked'); v.currentTime = t; await within(seen, 8000, 'slow'); await new Promise((r) => setTimeout(r, 60));
+          if (v.videoWidth) out.push({ src: toJpeg(v, v.videoWidth, v.videoHeight), t });
+        } catch (e) { if (e.message !== 'slow') throw e; }
+        if (onStep) onStep(i + 1, n);
+      }
+      if (!out.length) throw new Error('No pictures could be read from this video.');
+      return { frames: out, seconds: Math.round(dur) };
+    } finally { URL.revokeObjectURL(url); }
+  }
+  // Every video keeps a fair share of the pictures when there are more than the AI can take at once.
+  function walkPick(clips) {
+    const total = clips.reduce((s, c) => s + c.frames.length, 0), k = Math.min(1, WALK_MAX / Math.max(1, total)); let vid = 0; const out = [];
+    const quota = clips.map((c) => Math.max(1, Math.floor(c.frames.length * k)));
+    while (quota.reduce((a, b) => a + b, 0) > WALK_MAX) quota[quota.indexOf(Math.max(...quota))]--;
+    const want = Math.min(WALK_MAX, total); // hand out what rounding left over
+    for (let i = 0, left = want - quota.reduce((x, y) => x + y, 0); left > 0 && i < 500; i++) { const c = i % clips.length; if (quota[c] < clips[c].frames.length) { quota[c]++; left--; } }
+    const videos = clips.filter((c) => !c.photos).length;
+    clips.forEach((c, ci) => { if (!c.photos) vid++; const q = quota[ci];
+      for (let i = 0; i < q; i++) { const f = c.frames[Math.floor((i + 0.5) * c.frames.length / q)]; out.push({ src: f.src, label: c.photos ? 'photo' : `video ${vid} of ${videos}, at ${mmss(f.t)}` }); } });
+    return out;
+  }
+  async function sendWalk(W, body, onStep) {
+    const pick = walkPick(W.clips), parts = [[]]; let size = 0;
+    for (const p of pick) { if (size + p.src.length > 3e6 && parts[parts.length - 1].length) { parts.push([]); size = 0; } parts[parts.length - 1].push(p.src); size += p.src.length; }
+    const up = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
+    for (let i = 0; i < parts.length; i++) { onStep(`Sending pictures… ${i + 1} of ${parts.length}`); try { await api('walkFrames', { up, part: i, frames: parts[i] }); } catch (e) { await api('walkFrames', { up, part: i, frames: parts[i] }); } }
+    onStep(`Looking at all ${pick.length} pictures… (up to a minute)`);
+    return api('walkthrough', { ...body, up, parts: parts.length, labels: pick.map((p) => p.label) });
   }
   async function frameFromPhoto(file) { const img = new Image(); img.src = URL.createObjectURL(file); await once(img, 'load'); const d = toJpeg(img, img.naturalWidth, img.naturalHeight); URL.revokeObjectURL(img.src); return d; }
   const WALK_CHECKS = ['Filmed every room/area, inside closets and corners', 'Customer showed what STAYS (marked or set aside)', 'Stairs, elevator, door widths, carry distance to the truck', 'Where the truck and trailer can park', 'Heavy items: concrete, soil, appliances, pianos, hot tub', 'Asked about paint, chemicals, propane, anything hazardous', 'Timing: when they need it done, deadlines (closing, move-out)', 'Who decides and who will be home on the day'];
   function viewWalk() {
     const qs = new URLSearchParams((location.hash.split('?')[1] || ''));
-    const W = S.walk || (S.walk = { leadId: qs.get('lead') || '', frames: [], notes: '', result: null, busy: '' });
-    if (qs.get('lead') && W.leadId !== qs.get('lead') && !W.frames.length) W.leadId = qs.get('lead');
-    const l = lead(W.leadId);
+    const W = S.walk || (S.walk = { leadId: qs.get('lead') || '', clips: [], notes: '', result: null, busy: '' });
+    if (qs.get('lead') && W.leadId !== qs.get('lead') && !W.clips.length) W.leadId = qs.get('lead');
+    const l = lead(W.leadId), nFr = W.clips.reduce((s, c) => s + c.frames.length, 0); let vno = 0;
     const opts = '<option value="">— choose customer —</option><option value="__new">+ New customer</option>' + S.leads.filter((x) => isOpen(x) || x.id === W.leadId).map((x) => `<option value="${x.id}" ${x.id === W.leadId ? 'selected' : ''}>${esc(x.name)}${x.town ? ' · ' + esc(x.town) : ''}</option>`).join('');
     const r = W.result;
     shell('Video estimate', `
       <label class="f">Customer</label><select class="in" id="wlead">${opts}</select>
       <div id="newc" style="display:${W.leadId === '__new' ? 'block' : 'none'}"><div class="two"><div><label class="f">Name</label><input class="in" id="nc_name" data-nc="name" value="${esc((W.nc || {}).name)}"></div><div><label class="f">Phone</label><input class="in" id="nc_phone" data-nc="phone" type="tel" value="${esc((W.nc || {}).phone)}"></div></div><label class="f">Address</label><input class="in" id="nc_addr" data-nc="addr" value="${esc((W.nc || {}).addr)}"></div>
       <h2>1 · Walkthrough</h2>
-      <div class="muted small">Meta glasses: open the Meta AI app → import the video to your phone's gallery, then pick it here. Phone videos and photos work too. The video stays on your phone; only still frames are sent.</div>
-      <div class="btns"><label class="btn dark">🎥 Choose video<input type="file" accept="video/*" id="wvid" hidden></label><label class="btn ghost">📷 Add photos<input type="file" accept="image/*" multiple id="wpic" hidden></label>${W.frames.length ? '<button class="btn ghost" id="wclear">Clear</button>' : ''}</div>
-      ${W.busy ? `<div class="card muted">${esc(W.busy)}</div>` : ''}
-      ${W.frames.length ? `<div class="thumbs">${W.frames.map((f) => `<img src="${f}" alt="">`).join('')}</div><div class="muted small">${W.frames.length} frames ready</div>` : ''}
+      <div class="muted small">Meta glasses: open the Meta AI app → import the video to your phone's gallery, then pick it here. Phone videos and photos work too. Pick as many videos as you need: short ones for each area work best. The video stays on your phone; only still frames are sent.</div>
+      <div class="btns"><label class="btn dark">🎥 ${W.clips.some((c) => !c.photos) ? 'Add more videos' : 'Choose videos'}<input type="file" accept="video/*" multiple id="wvid" hidden></label><label class="btn ghost">📷 Add photos<input type="file" accept="image/*" multiple id="wpic" hidden></label>${nFr ? '<button class="btn ghost" id="wclear">Clear all</button>' : ''}</div>
+      ${W.busy ? `<div class="card muted" id="wbusy">${esc(W.busy)}</div>` : ''}
+      ${W.clips.map((c, i) => { if (!c.photos) vno++; return `<div class="clip"><div class="row"><b class="grow">${c.photos ? 'Photos' : 'Video ' + vno + ' · ' + mmss(c.sec)} <span class="muted small">${c.frames.length} picture${c.frames.length === 1 ? '' : 's'}</span></b><button class="linkbtn" type="button" data-rmclip="${i}">Remove</button></div><div class="thumbs strip">${c.frames.map((f) => `<img src="${f.src}" alt="">`).join('')}</div></div>`; }).join('')}
+      ${nFr ? `<div class="muted small">${nFr > WALK_MAX ? `${nFr} pictures. The AI looks at ${WALK_MAX} of them, spread evenly over every video.` : `${nFr} pictures ready. The AI looks at all of them.`}</div>` : ''}
       <h2>2 · Make sure you covered</h2>
       <div class="card checklist">${WALK_CHECKS.map((c, i) => `<label class="ck ${(W.checks || {})[i] ? 'done' : ''}"><input type="checkbox" data-wc="${i}" ${(W.checks || {})[i] ? 'checked' : ''} hidden><span class="box">${(W.checks || {})[i] ? '✓' : ''}</span><span class="grow">${c}</span></label>`).join('')}</div>
       <h2>3 · Notes</h2>
       <div class="composer" style="position:static;padding:0"><button class="micbtn" id="wmic" aria-label="Talk">🎙️</button><textarea class="in grow" id="wnotes" rows="3" placeholder="What the customer said: what goes, what stays, stairs, parking, timing, anything the camera missed">${esc(W.notes)}</textarea></div>
       ${walkExtras(W)}
-      <div class="btns"><button class="btn full" id="wgo" ${W.frames.length < 2 || W.busy ? 'disabled' : ''}>⚡ Get estimate</button></div>
+      <div class="btns"><button class="btn full" id="wgo" ${nFr < 2 || W.busy ? 'disabled' : ''}>⚡ Get estimate</button></div>
       ${r ? walkResult(r, l) : ''}
     `, { tab: 'leads', back: true });
     const sel = document.getElementById('wlead');
@@ -620,18 +649,27 @@
     $app.querySelectorAll('[data-wc]').forEach((cb) => cb.onchange = () => { W.checks = W.checks || {}; W.checks[cb.dataset.wc] = cb.checked; const row = cb.closest('.ck'); row.classList.toggle('done', cb.checked); row.querySelector('.box').textContent = cb.checked ? '✓' : ''; });
     $app.querySelectorAll('[data-nc]').forEach((i) => i.oninput = () => { W.nc = W.nc || {}; W.nc[i.dataset.nc] = i.value; });
     document.getElementById('wmic').onclick = () => listen(notes, (t) => { W.notes = t; });
-    const clr = document.getElementById('wclear'); if (clr) clr.onclick = () => { W.frames = []; W.result = null; viewWalk(); };
+    const clr = document.getElementById('wclear'); if (clr) clr.onclick = () => { W.clips = []; W.result = null; viewWalk(); };
+    const busy = (t) => { W.busy = t; const c = document.getElementById('wbusy'); if (c) c.textContent = t; };
+    $app.querySelectorAll('[data-rmclip]').forEach((b) => b.onclick = () => { W.clips.splice(+b.dataset.rmclip, 1); W.result = null; viewWalk(); });
     document.getElementById('wvid').onchange = async (e) => {
-      const f = e.target.files[0]; if (!f) return;
-      W.busy = 'Reading video… 0%'; viewWalk();
-      try { const out = await framesFromVideo(f, 16, (i, n) => { W.busy = `Reading video… ${Math.round(i / n * 100)}%`; const c = $app.querySelector('.card.muted'); if (c) c.textContent = W.busy; }); W.frames = W.frames.concat(out.frames).slice(-16); W.notes = W.notes || ''; }
-      catch (err) { toast(err.message); }
-      W.busy = ''; W.result = null; viewWalk();
+      const files = [...e.target.files]; if (!files.length) return;
+      W.notes = notes.value; W.busy = 'Reading videos…'; viewWalk(); const bad = [];
+      for (let k = 0; k < files.length; k++) {
+        const at = files.length > 1 ? `video ${k + 1} of ${files.length}` : 'video';
+        try { const out = await framesFromVideo(files[k], (i, n) => busy(`Reading ${at}… ${Math.round(i / n * 100)}%`)); W.clips.push({ sec: out.seconds, frames: out.frames }); }
+        catch (err) { bad.push(files.length > 1 ? 'Video ' + (k + 1) : err.message); }
+      }
+      W.busy = ''; W.result = null; if ((location.hash || '').startsWith('#/walk')) viewWalk();
+      if (bad.length) toast(files.length > 1 ? bad.join(', ') + ' could not be read. The others are in.' : bad[0]);
     };
     document.getElementById('wpic').onchange = async (e) => {
-      W.busy = 'Adding photos…'; viewWalk();
-      for (const f of [...e.target.files].slice(0, 10)) { try { W.frames.push(await frameFromPhoto(f)); } catch (err) {} }
-      W.frames = W.frames.slice(-16); W.busy = ''; W.result = null; viewWalk();
+      const files = [...e.target.files].slice(0, 30); if (!files.length) return;
+      W.notes = notes.value; W.busy = 'Adding photos…'; viewWalk();
+      let ph = W.clips.find((c) => c.photos); if (!ph) { ph = { photos: true, frames: [] }; W.clips.push(ph); }
+      for (const f of files) { try { ph.frames.push({ src: await frameFromPhoto(f), t: 0 }); } catch (err) {} }
+      if (!ph.frames.length) W.clips.splice(W.clips.indexOf(ph), 1);
+      W.busy = ''; W.result = null; viewWalk();
     };
     W.x = W.x || {};
     $app.querySelectorAll('[data-x]').forEach((i) => i.oninput = () => { W.x[i.dataset.x] = i.value; });
@@ -651,8 +689,8 @@
         }
         const missed = WALK_CHECKS.filter((c, i) => !(W.checks || {})[i]);
         if (missed.length && !confirm(`Not covered yet:\n• ${missed.join('\n• ')}\n\nGet the estimate anyway?`)) return;
-        W.busy = 'Looking at the job… (about 20 seconds)'; viewWalk();
-        const out = await api('walkthrough', { leadId: W.leadId, frames: W.frames, notes: W.notes, extras: W.x, checklist: WALK_CHECKS.map((c, i) => ((W.checks || {})[i] ? '✓ ' : '✗ ') + c).join('; ') });
+        W.busy = 'Sending pictures…'; viewWalk();
+        const out = await sendWalk(W, { leadId: W.leadId, notes: W.notes, extras: W.x, checklist: WALK_CHECKS.map((c, i) => ((W.checks || {})[i] ? '✓ ' : '✗ ') + c).join('; ') }, busy);
         W.result = out.walk; W.busy = ''; load(true).catch(() => {}); viewWalk();
         say(`About ${Math.round(out.walk.read.cubic_yards)} cubic yards. ${out.walk.price.bigJob ? `This is a big job: ${out.walk.price.bigJob.reasons.join(', ')}. ${out.walk.price.bigJob.unpriced.length ? `${out.walk.price.subtotal} dollars covers the labour and hauling only. You still need to add ${out.walk.price.bigJob.unpriced.length} extra${out.walk.price.bigJob.unpriced.length > 1 ? 's' : ''}.` : `Suggested price ${out.walk.price.subtotal} dollars before HST.`}` : `Suggested price ${out.walk.price.subtotal} dollars before HST.`}`);
       } catch (err) { W.busy = ''; toast(err.message); viewWalk(); }

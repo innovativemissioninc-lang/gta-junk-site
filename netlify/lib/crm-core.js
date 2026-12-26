@@ -217,8 +217,9 @@ exports.handle = async (event, store) => {
       return json(200, { lead: deal || rec, booked: !!deal });
     }
     if (a === 'walkPrice') { const r = await walkthrough.reprice({ store, walkId: body.walkId, extras: body.extras }); return json(r.error ? 400 : 200, r); }
+    if (a === 'walkFrames') { const r = await walkthrough.savePart({ store, up: body.up, part: body.part, frames: body.frames }); return json(r.error ? 400 : 200, r); }
     if (a === 'walkthrough') {
-      const r = await walkthrough.analyze({ store, me, leadId: clean(body.leadId, 60), frames: body.frames, notes: body.notes, checklist: body.checklist, extras: body.extras });
+      const r = await walkthrough.analyze({ store, me, leadId: clean(body.leadId, 60), frames: body.frames, up: body.up, parts: body.parts, labels: body.labels, notes: body.notes, checklist: body.checklist, extras: body.extras });
       if (r.error) return json(400, { error: r.error });
       return json(200, r);
     }
