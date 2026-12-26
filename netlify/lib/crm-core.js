@@ -98,10 +98,13 @@ exports.handle = async (event, store) => {
         if (d.type !== 'quote') return json(400, { error: 'Not a quote' });
         if (d.status !== 'Accepted') {
           if (clean(body.name, 80).length < 2) return json(400, { error: 'Please type your name to accept.' });
+          if (body.owns !== true) return json(400, { error: 'Please confirm the items are yours or you have permission to remove them.' });
           d.status = 'Accepted'; d.acceptedAt = new Date().toISOString(); d.acceptedName = clean(body.name, 80);
+          // What was agreed, kept as it was: later changes to the terms never touch it.
+          d.agreement = { at: d.acceptedAt, name: d.acceptedName, place: clean(body.place, 120), owns: true, startEarly: body.startEarly === true, terms: settings.quoteTerms, total: d.total, deposit: d.deposit, depositPct: d.depositPct == null ? settings.depositPct : d.depositPct, supplier: d.createdBy || '' };
           await store.setJSON(`doc/${d.id}`, d);
           const l = d.leadId && await store.get(`lead/${d.leadId}`, { type: 'json' });
-          if (l) { l.notes = [{ at: d.acceptedAt, by: 'Customer', text: `Accepted quote ${d.id} online${d.acceptedName ? ' (' + d.acceptedName + ')' : ''}. Book the job and collect the deposit.` }, ...(l.notes || [])]; l.unread = true; l.followUp = d.acceptedAt.slice(0, 10); l.updated = d.acceptedAt; await store.setJSON(`lead/${l.id}`, l); }
+          if (l) { l.notes = [{ at: d.acceptedAt, by: 'Customer', text: `Accepted quote ${d.id} online${d.acceptedName ? ' (' + d.acceptedName + ')' : ''}. ${d.agreement.startEarly ? 'Asked us to start within 10 days.' : 'Did NOT ask to start early: can cancel for a full refund for 10 days.'} Book the job and collect the deposit.` }, ...(l.notes || [])]; l.unread = true; l.followUp = d.acceptedAt.slice(0, 10); l.updated = d.acceptedAt; await store.setJSON(`lead/${l.id}`, l); }
         }
       } else if (d.status === 'Sent' && !d.viewedAt) {
         d.viewedAt = new Date().toISOString(); await store.setJSON(`doc/${d.id}`, d);
@@ -280,7 +283,7 @@ exports.handle = async (event, store) => {
         next.estimator = { ...(cur.estimator || {}), ...out };
       }
       if (body.settings && 'ownerMobile' in body.settings) { const d = String(body.settings.ownerMobile).replace(/\D/g, '').replace(/^1(?=\d{10}$)/, ''); body.settings.ownerMobile = d.length === 10 ? '+1' + d : ''; }
-      for (const k of Object.keys(docs.DEFAULT_SETTINGS)) if (k in (body.settings || {})) next[k] = ['hstRate', 'depositPct', 'quoteValidDays'].includes(k) ? docs.num(body.settings[k]) : clean(body.settings[k], 1500);
+      for (const k of Object.keys(docs.DEFAULT_SETTINGS)) if (k in (body.settings || {})) next[k] = ['hstRate', 'depositPct', 'quoteValidDays'].includes(k) ? docs.num(body.settings[k]) : clean(body.settings[k], 5000);
       await store.setJSON('config/settings', next);
       return json(200, { settings: next });
     }

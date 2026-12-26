@@ -672,6 +672,7 @@
       <label class="f">Quote lines (before HST) — change anything</label>
       <div id="wrows">${p.lines.map((it, i) => `<div class="itemrow ${it.needsPrice ? 'need' : ''}" data-row="${i}"><input class="in" data-k="desc" value="${esc(it.desc)}"><input class="in qty" data-k="qty" inputmode="decimal" value="${esc(it.qty)}"><input class="in price" data-k="price" inputmode="decimal" value="${it.needsPrice ? '' : esc(it.price)}" ${it.needsPrice ? 'placeholder="Price?"' : ''}><span></span></div>`).join('')}</div>
       <div class="muted small" id="wtot"></div>
+      <label class="f">Deposit %</label><input class="in" id="wdep" inputmode="decimal" style="max-width:120px" value="${big ? 50 : esc(S.settings.depositPct || 30)}">
       <label class="f">Scope on the quote</label><textarea class="in" id="wscope" rows="5">${esc(rd.scope_for_quote || '')}</textarea>
       <div class="btns"><button class="btn full" id="wsend" ${l ? '' : 'disabled'}>📄 Create quote & text ${esc(l ? first(l.name) : 'customer')}</button>
         <button class="btn dark full" id="wsendinv" ${l ? '' : 'disabled'}>🧾 Create invoice & text ${esc(l ? first(l.name) : 'customer')}</button>
@@ -682,8 +683,8 @@
   function bindWalkResult(w, l) {
     const n = (v) => parseFloat(String(v).replace(/[^0-9.]/g, '')) || 0;
     const rows = () => [...$app.querySelectorAll('#wrows .itemrow')].map((r) => ({ desc: r.querySelector('[data-k=desc]').value, qty: n(r.querySelector('[data-k=qty]').value) || 1, price: n(r.querySelector('[data-k=price]').value) }));
-    const tot = () => { const s = rows().reduce((a, it) => a + it.qty * it.price, 0); const h = S.settings.hstNumber ? +S.settings.hstRate || 13 : 0; document.getElementById('wtot').textContent = `Subtotal ${money(s)}${h ? ` · with HST $${(s * (1 + h / 100)).toFixed(2)}` : ''} · deposit ${S.settings.depositPct || 30}% = ${money(s * (1 + h / 100) * (S.settings.depositPct || 30) / 100)}`; };
-    tot(); $app.querySelector('#wrows').addEventListener('input', tot);
+    const tot = () => { const s = rows().reduce((a, it) => a + it.qty * it.price, 0); const h = S.settings.hstNumber ? +S.settings.hstRate || 13 : 0; document.getElementById('wtot').textContent = `Subtotal ${money(s)}${h ? ` · with HST $${(s * (1 + h / 100)).toFixed(2)}` : ''} · deposit ${n(document.getElementById('wdep').value)}% = ${money(s * (1 + h / 100) * (n(document.getElementById('wdep').value)) / 100)}`; };
+    tot(); $app.querySelector('#wrows').addEventListener('input', tot); document.getElementById('wdep').addEventListener('input', tot);
     document.getElementById('wask').onclick = () => {
       S.chat.push({ role: 'user', text: `I just did a video walkthrough${l ? ' for ' + l.name + ' (lead ' + l.id + ')' : ''}. The read: ${w.read.summary_for_owner} About ${Math.round(w.read.cubic_yards)} cu yd, ${w.read.crew_size} crew, ${w.read.onsite_hours} h. Suggested lines: ${rows().map((r) => r.desc + ' $' + r.qty * r.price).join('; ')}. Help me finalize the price and quote.` });
       saveChat(); go('#/ask'); ask(S.chat.pop().text);
@@ -695,10 +696,10 @@
       if (!items.length) return toast('Add a price');
       btn.disabled = true;
       try {
-        const r = await api('saveDoc', { doc: { type, leadId: l.id, items, notes: document.getElementById('wscope').value } });
+        const r = await api('saveDoc', { doc: { type, leadId: l.id, items, ...(type === 'quote' ? { depositPct: document.getElementById('wdep').value } : {}), notes: document.getElementById('wscope').value } });
         upsert(S.docs, r.doc);
         api('saveLead', { lead: { id: l.id, quote: String(r.doc.subtotal), ...(['New', 'Contacted'].includes(l.status) ? { status: 'Quoted', followUp: addDays(today(), 1) } : {}) } }).then((x) => upsert(S.leads, x.lead)).catch(() => {});
-        confirmSend({ to: l.phone, who: l.name, leadId: l.id, purpose: type, body: type === 'invoice' ? `Hi ${first(l.name)}, it’s GTA Junk and Property Cleanout. Here is your invoice for ${money(r.doc.total)}${r.doc.tax ? ' including HST' : ''}: ${r.doc.url}` : `Hi ${first(l.name)}, thanks for walking us through the job. Your fixed price is ${money(r.doc.total)}${r.doc.tax ? ' including HST' : ' plus HST'}, all-in: labour, loading, haul-away and disposal. A ${S.settings.depositPct || 30}% deposit locks in your date. Review and accept here: ${r.doc.url}` }, () => { S.walk = null; go('#/doc/' + r.doc.id); });
+        confirmSend({ to: l.phone, who: l.name, leadId: l.id, purpose: type, body: type === 'invoice' ? `Hi ${first(l.name)}, it’s GTA Junk and Property Cleanout. Here is your invoice for ${money(r.doc.total)}${r.doc.tax ? ' including HST' : ''}: ${r.doc.url}` : `Hi ${first(l.name)}, thanks for walking us through the job. Your fixed price is ${money(r.doc.total)}${r.doc.tax ? ' including HST' : ' plus HST'}, all-in: labour, loading, haul-away and disposal. A ${r.doc.depositPct}% deposit locks in your date. Review and accept here: ${r.doc.url}` }, () => { S.walk = null; go('#/doc/' + r.doc.id); });
       } catch (err) { toast(err.message); }
       btn.disabled = false;
     }; };
@@ -728,7 +729,7 @@
       <div class="card"><div class="title">${esc(l.name || d.customerName || '')}</div><div class="muted small">${esc([l.phone, l.address, l.town].filter(Boolean).join(' · '))}</div>${isNew ? '' : `<div class="small" style="margin-top:6px"><span class="pill">${esc(d.status)}</span> ${d.viewedAt ? '· viewed by customer' : ''} ${d.acceptedAt ? '· accepted ' + fmtDay(d.acceptedAt.slice(0, 10)) : ''}</div>`}</div>
       <label class="f">Line items (before HST)</label><div id="rows">${d.items.map(rowHtml).join('')}</div>
       <button class="linkbtn" id="addrow">+ Add line</button>
-      <div class="two"><div><label class="f">Discount ($)</label><input class="in" id="disc" inputmode="decimal" value="${esc(d.discount || '')}"></div>${d.type === 'invoice' ? `<div><label class="f">Already paid / deposit ($)</label><input class="in" id="paid" inputmode="decimal" value="${esc(d.paid || '')}"></div>` : '<div></div>'}</div>
+      <div class="two"><div><label class="f">Discount ($)</label><input class="in" id="disc" inputmode="decimal" value="${esc(d.discount || '')}"></div>${d.type === 'invoice' ? `<div><label class="f">Already paid / deposit ($)</label><input class="in" id="paid" inputmode="decimal" value="${esc(d.paid || '')}"></div>` : `<div><label class="f">Deposit %</label><input class="in" id="dpct" inputmode="decimal" value="${esc(d.depositPct == null ? S.settings.depositPct || 30 : d.depositPct)}"></div>`}</div>
       <label class="f">${d.type === 'quote' ? 'Scope — what\'s included, access, exclusions' : 'Notes'}</label><textarea class="in" id="dnotes">${esc(d.notes || '')}</textarea>
       <div class="card totals" id="tot"></div>
       ${!S.settings.hstNumber ? '<div class="muted small">No HST number in Settings, so HST is not added. Add it under ⚙️ → Business settings once you are registered.</div>' : ''}
@@ -748,8 +749,8 @@
       const items = readItems(); const sub = items.reduce((s, it) => s + (n(it.qty) || 1) * n(it.price), 0);
       const disc = n(document.getElementById('disc').value); const tax = Math.round((sub - disc) * hst) / 100; const tot = sub - disc + tax;
       const paid = d.type === 'invoice' ? n((document.getElementById('paid') || {}).value) : 0;
-      const dep = d.type === 'quote' ? tot * (+S.settings.depositPct || 30) / 100 : 0;
-      document.getElementById('tot').innerHTML = `<dl class="kv"><dt>Subtotal</dt><dd>${money(sub)}</dd>${disc ? `<dt>Discount</dt><dd>−${money(disc)}</dd>` : ''}${hst ? `<dt>HST ${hst}%</dt><dd>$${tax.toFixed(2)}</dd>` : ''}<dt><b>Total</b></dt><dd><b>$${tot.toFixed(2)}</b></dd>${d.type === 'quote' ? `<dt>Deposit ${S.settings.depositPct || 30}%</dt><dd>$${dep.toFixed(2)}</dd>` : ''}${paid ? `<dt>Paid</dt><dd>−$${paid.toFixed(2)}</dd><dt><b>Balance</b></dt><dd><b>$${(tot - paid).toFixed(2)}</b></dd>` : ''}</dl>`;
+      const dep = d.type === 'quote' ? tot * n((document.getElementById('dpct') || {}).value) / 100 : 0;
+      document.getElementById('tot').innerHTML = `<dl class="kv"><dt>Subtotal</dt><dd>${money(sub)}</dd>${disc ? `<dt>Discount</dt><dd>−${money(disc)}</dd>` : ''}${hst ? `<dt>HST ${hst}%</dt><dd>$${tax.toFixed(2)}</dd>` : ''}<dt><b>Total</b></dt><dd><b>$${tot.toFixed(2)}</b></dd>${d.type === 'quote' ? `<dt>Deposit ${n((document.getElementById('dpct') || {}).value)}%</dt><dd>$${dep.toFixed(2)}</dd>` : ''}${paid ? `<dt>Paid</dt><dd>−$${paid.toFixed(2)}</dd><dt><b>Balance</b></dt><dd><b>$${(tot - paid).toFixed(2)}</b></dd>` : ''}</dl>`;
     };
     const main = $app.querySelector('main'); calc(); main.addEventListener('input', calc);
     document.getElementById('addrow').onclick = () => { const items = readItems(); items.push({ desc: '', qty: 1, price: '' }); document.getElementById('rows').innerHTML = items.map(rowHtml).join(''); calc(); };
@@ -757,7 +758,7 @@
     const save = async (extra = {}) => {
       const items = readItems().filter((it) => it.desc || n(it.price)).map((it) => ({ desc: it.desc, qty: n(it.qty) || 1, price: n(it.price) }));
       if (!items.length) { toast('Add at least one line with a price'); return null; }
-      const r = await api('saveDoc', { doc: { id: isNew ? undefined : d.id, type: d.type, leadId: d.leadId, items, discount: n(document.getElementById('disc').value), paid: d.type === 'invoice' ? n((document.getElementById('paid') || {}).value) : 0, notes: document.getElementById('dnotes').value, ...extra } });
+      const r = await api('saveDoc', { doc: { id: isNew ? undefined : d.id, type: d.type, leadId: d.leadId, items, discount: n(document.getElementById('disc').value), paid: d.type === 'invoice' ? n((document.getElementById('paid') || {}).value) : 0, notes: document.getElementById('dnotes').value, ...(d.type === 'quote' ? { depositPct: document.getElementById('dpct').value } : {}), ...extra } });
       upsert(S.docs, r.doc);
       if (l.id) {
         const patch = d.type === 'quote' ? { quote: String(r.doc.subtotal - (r.doc.discount || 0)), ...(['New', 'Contacted'].includes(l.status) ? { status: 'Quoted', followUp: l.followUp || addDays(today(), 2) } : {}) } : { price: String(r.doc.subtotal - (r.doc.discount || 0)), ...(l.status !== 'Done' ? { status: 'Done' } : {}) };
@@ -765,7 +766,7 @@
       }
       return r.doc;
     };
-    document.getElementById('dsave').onclick = async (e) => { e.target.disabled = true; try { const doc = await save(); if (doc) { toast(r && r.calendar === 'created' ? 'Saved and added to Google Calendar' : r && r.calendar === 'error' ? 'Saved. Google Calendar did not update' : 'Saved'); go('#/doc/' + doc.id, isNew); } } catch (err) { toast(err.message); } e.target.disabled = false; };
+    document.getElementById('dsave').onclick = async (e) => { e.target.disabled = true; try { const doc = await save(); if (doc) { toast('Saved ✓'); go('#/doc/' + doc.id, isNew); } } catch (err) { toast(err.message); } e.target.disabled = false; };
     if (isNew) return;
     document.getElementById('dtext').onclick = () => confirmSend({ to: l.phone || d.customerPhone, who: l.name || d.customerName, leadId: l.id, purpose: d.type,
       body: d.type === 'quote' ? `Hi ${first(l.name)}, here's your written quote from ${BIZ}: ${money(d.total)}${d.tax ? ' including HST' : ''}. You can review and accept it here: ${d.url}` : `Hi ${first(l.name)}, thank you for choosing ${BIZ}! Here's your invoice for ${money(d.balance)}: ${d.url}` }, () => load(true).then(() => viewDoc(d.id)).catch(() => {}));

@@ -69,7 +69,7 @@
       followup1: `Hi ${n}, just checking you received your quote from ${BIZ}${q ? ' (' + money(q.total) + ')' : ''}. Happy to answer any questions or adjust the scope. ${q && q.url ? 'You can accept it here: ' + q.url : ''}${sign}`,
       followup2: `Hi ${n}, our schedule for the next couple of weeks is filling up. If you'd like to lock in a date for your job, just reply here or accept the quote${q && q.url ? ': ' + q.url : ''} and we'll get you booked.${sign}`,
       followup3: `Hi ${n}, last check-in from ${BIZ} about your quote. If the timing isn't right or plans changed, no problem at all, just let us know. We're here whenever you need us.${sign}`,
-      deposit: `Hi ${n}, thank you for choosing ${BIZ}! To lock in your date, the ${s.depositPct || 30}% deposit is ${q ? money(q.deposit) : '$___'}. ${pay} Once it's in, we'll confirm your booking right away.${sign}`,
+      deposit: `Hi ${n}, thank you for choosing ${BIZ}! To lock in your date, the ${(q && q.depositPct) || s.depositPct || 30}% deposit is ${q ? money(q.deposit) : '$___'}. ${pay} Once it's in, we'll confirm your booking right away.${sign}`,
       booking: `Hi ${n}, you're booked with ${BIZ} for ${when}${l.address ? ' at ' + l.address : ''}. Our crew will text when we're on the way. If anything changes, just reply here.${sign}`,
       reminder: `Hi ${n}, a friendly reminder that ${BIZ} is booked for ${when}. Please make sure we can park close by and that anything staying is set aside or marked. See you then!${sign}`,
       onway: `Hi ${n}, the ${BIZ} crew is on the way and should arrive in about 30 minutes.${sign}`,
