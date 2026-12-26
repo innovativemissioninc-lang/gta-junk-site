@@ -65,12 +65,14 @@
       ${isCrew() ? `<nav class="tabs three">${tab('calendar', '📅', 'My jobs')}<button data-talk class="mic-tab ${opts.tab === 'ask' ? 'on' : ''}"><span class="mic-ic">🎙️</span>Assistant</button>${tab('more', '👤', 'Me')}</nav>` : `<nav class="tabs">${tab('today', '☀️', 'Today')}${tab('leads', '📋', 'Leads', newCount)}<button data-talk class="mic-tab ${opts.tab === 'ask' ? 'on' : ''}"><span class="mic-ic">🎙️</span>Assistant</button>${tab('calendar', '📅', 'Schedule')}${tab('partners', '🤝', 'Partners')}</nav>`}`;
     document.title = (newCount ? `(${newCount}) ` : '') + 'GTJ CRM';
   }
+  // Callers who left no name show by phone number instead of "(no name)".
+  const who = (l) => l.name && !/^\(?no name\)?$/i.test(l.name.trim()) ? l.name : l.phone || 'No name or number';
   function leadCard(l) {
     const meta = [l.job, l.town].filter(Boolean).join(' · ') || l.source || '';
     const when = l.status === 'Booked' && l.jobDate ? fmtDay(l.jobDate) + (l.jobTime ? ', ' + clock(l.jobTime) : '')
       : l.visitDate && l.visitDate >= today() && isOpen(l) ? 'Visit ' + fmtDay(l.visitDate)
       : l.followUp && isOpen(l) ? (l.followUp <= today() ? '<span class="overdue">Follow up</span>' : 'Follow up ' + fmtDay(l.followUp)) : ago(l.created);
-    return `<div class="card lrow s-edge-${esc(l.status)}" data-go="#/lead/${l.id}"><div class="row"><div class="grow"><div class="title">${l.unread ? '<span class="dot" title="New message"></span> ' : ''}${esc(l.name)}${l.biz === 'cps' ? ' <span class="biz-cps">CPS</span>' : ''}</div><div class="muted small one">${esc(meta)}</div></div><div class="lside"><span class="pill s-${esc(l.status)}">${esc(l.status)}</span><div class="muted small">${when}</div></div></div></div>`;
+    return `<div class="card lrow s-edge-${esc(l.status)}" data-go="#/lead/${l.id}"><div class="row"><div class="grow"><div class="title">${l.unread ? '<span class="dot" title="New message"></span> ' : ''}${esc(who(l))}${l.biz === 'cps' ? ' <span class="biz-cps">CPS</span>' : ''}</div><div class="muted small one">${esc(meta)}</div></div><div class="lside"><span class="pill s-${esc(l.status)}">${esc(l.status)}</span><div class="muted small">${when}</div></div></div></div>`;
   }
   function partnerCard(p) {
     const due = p.nextTouch && p.nextTouch <= today();
@@ -152,12 +154,14 @@
     if (q) groups = [['Results', list]];
     else if (S.filter === 'Open') {
       const left = new Set(list), take = (fn) => { const g = list.filter((l) => left.has(l) && fn(l)); g.forEach((l) => left.delete(l)); return g; };
-      groups = [['New', take((l) => l.status === 'New')], ['Your turn', take((l) => l.unread || isDue(l)), 'New message, or follow-up due'], ['Quote sent', take((l) => l.status === 'Quoted')], ['In touch', take(() => true)]];
+      const fresh = (l) => Date.now() - Date.parse(l.created) < 4 * 864e5;
+      const old = take((l) => l.status === 'New' && !fresh(l)); // still marked New after 4 days: kept, but out of the way
+      groups = [['New', take((l) => l.status === 'New')], ['Your turn', take((l) => l.unread || isDue(l)), 'New message, or follow-up due'], ['Quote sent', take((l) => l.status === 'Quoted')], ['In touch', take(() => true)], ['Older, still marked New', old, '', 'fold']];
     } else if (S.filter === 'Booked') {
       const b = [...list].sort(byJob);
       groups = [['Date passed', b.filter((l) => l.jobDate && l.jobDate < t), 'Done? Open it and close it off'], ['Coming up', b.filter((l) => !l.jobDate || l.jobDate >= t)]];
     } else groups = [['', list]];
-    const body = groups.filter((g) => g[1].length).map(([h, g, sub]) => `${h ? `<h2 class="gh">${h} <b>${g.length}</b>${sub ? `<small>${sub}</small>` : ''}</h2>` : ''}<div class="list rows">${g.map(leadCard).join('')}</div>`).join('');
+    const body = groups.filter((g) => g[1].length).map(([h, g, sub, fold]) => fold ? `<details class="fold" ${S.oldOpen ? 'open' : ''} id="oldl"><summary>${h} (${g.length})</summary><div class="list rows">${g.map(leadCard).join('')}</div></details>` : `${h ? `<h2 class="gh">${h} <b>${g.length}</b>${sub ? `<small>${sub}</small>` : ''}</h2>` : ''}<div class="list rows">${g.map(leadCard).join('')}</div>`).join('');
     const extra = LEAD_TABS.includes(S.filter) ? '' : `<button class="chip on" data-filter="Open">${esc(S.filter)} ✕</button>`;
     shell('Leads', `
       <div class="findbar"><input class="search" id="q" placeholder="Search name, phone, town" value="${esc(S.q)}"><button class="iconbtn" data-go="#/shot" data-newshot aria-label="Add lead from screenshot">📸</button></div>
@@ -165,6 +169,7 @@
       <div class="bizrow">${extra}<select id="bizsel" aria-label="Business">${[['', 'Both businesses'], ['gtj', 'GTA Junk only'], ['cps', 'CPS only']].map(([v, n]) => `<option value="${v}" ${(S.biz || '') === v ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
       ${body || '<div class="empty">No leads here.</div>'}
     `, { tab: 'leads', fab: '#/lead/new' });
+    const ol = document.getElementById('oldl'); if (ol) ol.ontoggle = () => { S.oldOpen = ol.open; };
     document.getElementById('bizsel').onchange = (e) => { S.biz = e.target.value; viewLeads(); };
     const qi = document.getElementById('q');
     qi.addEventListener('input', () => { S.q = qi.value; const pos = qi.selectionStart; viewLeads(); const n = document.getElementById('q'); n.focus(); n.setSelectionRange(pos, pos); });
@@ -833,7 +838,7 @@
         ${isNew ? f('source', 'Source (e.g. Phone call, Referral, Walk-up)') : ''}
         <div class="btns"><button class="btn full" type="submit">${isNew ? 'Add lead' : 'Save'}</button></div>
       </form>`;
-    shell(isNew ? 'New lead' : l.name, isNew ? `<button class="btn full ghost" data-go="#/shot" data-newshot style="margin-bottom:8px">📸 Fill this in from a screenshot</button>${formHtml}` : `
+    shell(isNew ? 'New lead' : who(l), isNew ? `<button class="btn full ghost" data-go="#/shot" data-newshot style="margin-bottom:8px">📸 Fill this in from a screenshot</button>${formHtml}` : `
       ${l.issue ? `<div class="card issue"><div class="title">⚠️ Problem from ${esc(l.issue.by)}</div><div>${esc(l.issue.text)}</div><div class="muted small">${ago(l.issue.at)}</div><div class="btns"><button class="btn dark" type="button" id="fixed">Mark sorted</button></div></div>` : ''}
       <div class="lhead"><div class="row"><div class="grow"><div class="ljob">${esc(l.job || 'No job written yet')}</div>${cps ? '<span class="biz-cps">CPS</span>' : ''}</div><select id="stsel" class="pill s-${esc(l.status)}" aria-label="Status">${S.statuses.map((s) => `<option ${l.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
         <div class="lfacts">${leadFacts(l)}</div></div>
