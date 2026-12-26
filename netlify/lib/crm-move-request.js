@@ -11,6 +11,7 @@ const docs = require('./crm-docs');
 const notify = require('./crm-notify');
 
 const ITEMS = { couch: 'a couch', bed: 'a bed', dresser: 'a dresser', fridge: 'a fridge', washer: 'a washer or dryer', treadmill: 'a treadmill', tv: 'a TV', box: 'a heavy item' };
+const { tripOf, LONG } = require('./crm-trip');
 const STAIRS = [0, 40, 65, 90];
 const LIMITS = { ip: 5, phone: 3, all: 80 }; // a day
 
@@ -23,9 +24,10 @@ function read(body) {
   const asks = keys.includes('treadmill') || keys.includes('box'), heavy = asks && ['heavy', 'unsure'].includes(body.weight) ? body.weight : '';
   const spot = (v) => clean(String(v || '').replace(/[\r\n<>]+/g, ' ').replace(/https?:\S+|www\.\S+/gi, ''), 90);
   const from = spot(body.from), to = away ? spot(body.to) : '';
-  const price = heavy === 'heavy' || keys.length > 3 ? 0 : (away ? 199 : 99) + Math.max(0, keys.length - 1) * (away ? 50 : 40) + STAIRS[fl];
+  const trip = away ? tripOf(from, to) : '';
+  const price = heavy === 'heavy' || keys.length > 3 || trip === 'out' ? 0 : (away ? 199 : 99) + Math.max(0, keys.length - 1) * (away ? 50 : 40) + STAIRS[fl] + (trip === 'long' ? LONG : 0);
   const other = clean(String(body.other || '').replace(/[^\p{L}\p{N} ,.'’-]+/gu, ' '), 60), items = list(keys.map((k) => ITEMS[k])), stairs = lift ? 'an elevator' : fl ? `${fl} flight${fl > 1 ? 's' : ''} of stairs` : 'no stairs';
-  return { keys, items, other: keys.includes('box') ? other : '', away, stairs, heavy, from, to, price };
+  return { keys, items, other: keys.includes('box') ? other : '', away, stairs, heavy, from, to, trip, price };
 }
 
 const nameOf = (v) => { const n = String(v || '').trim().split(/\s+/)[0] || ''; return /^[\p{L}'’-]{2,30}$/u.test(n) ? n.charAt(0).toUpperCase() + n.slice(1) : ''; };
@@ -34,7 +36,7 @@ function texts(r, name) {
   const customer = [`Hi, I need ${r.items} moved ${r.away ? 'to another address' : 'inside my home'}.`, r.away ? [r.from && `Pickup: ${r.from}.`, r.to && `Drop-off: ${r.to}.`].filter(Boolean).join(' ') : r.from && `Address: ${r.from}.`,
     `Access: ${r.stairs}.`, r.other && `The other item: ${r.other}.`, r.heavy === 'heavy' ? 'It is over 250 lb.' : r.heavy ? 'Not sure how heavy it is.' : '', name && `My name is ${name}.`, r.price ? `The page says from $${r.price} + HST.` : 'The page says you will price it.'].filter(Boolean).join(' ');
   const reply = [`Hi${name ? ' ' + name : ''}! This is the AI assistant at GTA Heavy Item Helper, part of GTA Junk.`, `Got it: ${r.items}, ${r.away ? 'going to another address' : 'inside your home'}, ${r.stairs}.`,
-    r.price ? `That starts from $${r.price} + HST${r.away ? ' for a short trip' : ''}, and Fabian confirms the price before we come.` : 'This one needs a quick look, so Fabian will text you the price.',
+    r.price ? `That starts from $${r.price} + HST${r.trip === 'long' ? ', with the longer drive included' : r.away && !r.trip ? ' for a short trip (a longer drive in the GTA adds $50)' : ''}, and Fabian confirms the price before we come.` : 'This one needs a quick look, so Fabian will text you the price.',
     r.keys.includes('box') ? 'You can send a photo here too.' : '', name ? 'What day works best for you?' : "What's your first name, and what day works best for you?", 'Reply STOP to opt out.'].filter(Boolean).join(' ');
   return { customer, reply };
 }
