@@ -479,6 +479,12 @@ function tripOf(from, to) {
   function bar(){var a=$('bgo');a.textContent=used?'Send it':'See my price';a.href=used?'#ways':'#price'}
   if('IntersectionObserver' in window)new IntersectionObserver(function(e){$('bar').classList.toggle('off',e[0].isIntersecting)}).observe($('ways'));
   [$('go'),$('gotext'),$('gocall'),$('gomail')].forEach(function(a){a.addEventListener('click',function(){if(typeof fbq==='function')fbq('track','Contact');if(typeof gtag==='function')gtag('event','whatsapp_click',{link_location:a.id==='go'?'builder':'bar',page_path:location.pathname})})});
+  // Which steps people reach, so we can see where they stop. Counted only after Accept, once per visit each. Never what they typed or picked.
+  var hit={};
+  function step(n){if(hit[n]||!window.__gtjTags||typeof gtag!=='function')return;hit[n]=1;gtag('event','move_'+n,{page_path:location.pathname})}
+  f.addEventListener('change',function(e){var t=e.target,n={i:'1_item',w:'2_where',s:'3_stairs',t:'4_when'}[t.name]||({from:'5_address',to:'5_address'}[t.id]);if(n){step('0_saw_picker');step(n)}});
+  [['go','send_whatsapp'],['gotext','send_text'],['gocall','send_call'],['gomail','send_email'],['flip','text_me_open']].forEach(function(x){var a=$(x[0]);if(a)a.addEventListener('click',function(){step(x[1])})});
+  if('IntersectionObserver' in window)new IntersectionObserver(function(e,o){if(e[0].isIntersecting&&window.__gtjTags){step('0_saw_picker');o.disconnect()}},{threshold:.2}).observe(f.querySelector('fieldset'));
 })();
 </script>
 <style>
