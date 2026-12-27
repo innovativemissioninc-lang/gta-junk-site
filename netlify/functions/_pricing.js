@@ -142,6 +142,16 @@ const SERVICES = [
     match: ['bags', 'bag of', 'few items', 'small load', 'boxes']
   },
   {
+    key: 'full-trailer',
+    name: 'Full trailer of light junk',
+    low: 895, high: null,
+    range: 'from $895 for a full trailer of light junk, about 16 cubic yards',
+    note: 'Light junk only: furniture, boxes, bags, wood. Ask what the load is made of before giving this price. Concrete, brick, soil, tile, shingles, plaster and drywall are heavy and priced by weight.',
+    url: '/pricing/#small-loads',
+    drivers: ['what the load is made of', 'how full the trailer is', 'stairs or a long carry'],
+    match: ['full trailer', 'trailer load', 'full load', 'truckload', 'full truck']
+  },
+  {
     key: 'garage',
     name: 'Junk removal and garage cleanouts',
     low: 495, high: null,
