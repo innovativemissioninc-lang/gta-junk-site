@@ -74,7 +74,7 @@ nav{position:sticky;top:0;z-index:50;background:var(--navy-deep);box-shadow:0 2p
 .compare-table td.us b{color:var(--orange-dark)}
 .compare-table tr:last-child td{border-bottom:none}
 .compare-cta{text-align:center;margin-top:30px}
-@media(max-width:680px){.compare-table th:first-child,.compare-table td:first-child{display:none}.compare-table th,.compare-table td{font-size:13.5px;padding:12px}}
+@media(max-width:680px){.compare-table:has(.them) th:first-child,.compare-table:has(.them) td:first-child{display:none}.compare-table:not(:has(.them)) th:nth-child(3),.compare-table:not(:has(.them)) td:nth-child(3){display:none}.compare-table:not(:has(.them)) th:first-child{width:auto!important}.compare-table th,.compare-table td{font-size:13.5px;padding:12px}}
 .tiers{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;align-items:stretch}
 .tier{background:#fff;border:1.5px solid #E2E8F0;border-radius:16px;padding:32px 28px;display:flex;flex-direction:column;position:relative}
 .tier.feature{border:2.5px solid var(--orange);box-shadow:0 8px 30px rgba(249,115,22,.16)}

@@ -71,6 +71,8 @@ const TIERS = {
   }
 };
 
+const SMALL = [[2, 195, 295], [4, 295, 395], [6, 395, 495]]; // cubic yards, from, up to
+const SMALL_INCLUDES = ['Loading, hauling and disposal', 'Donation and recycling sorting included', 'We sweep up where the load was'];
 const BUFFER = { high: 1.1, medium: 1.2 }; // "low" never reaches pricing
 
 // Internal signal model. Not exposed. Converts a volume read into a
@@ -360,8 +362,15 @@ function decideTier(a) {
   const bufferedSignal = rawSignal * buffer;
 
   // Boundaries skew to the higher tier: either condition promotes.
+  // Small loads of light stuff (Dec 26 2026): 10 bags is about 2 cubic yards.
+  const heavy = a.items.some(function (i) { return /concrete|brick|soil|dirt|gravel|sand|stone|tile|shingle|drywall|plaster/i.test(i.label); });
+  const yards = a.estimated_cubic_yards * buffer;
+  const small = !heavy && yards > 0 && bufferedHours < 2.5 && SMALL.find(function (x) { return yards <= x[0]; });
+
   let tier;
-  if (bufferedHours >= 3.5 || bufferedSignal >= 900) {
+  if (small) {
+    tier = Object.assign({}, TIERS.clearOut, { key: 'small-load', name: 'A Small Load', tagline: 'Loaded, hauled and gone', priceLow: small[1], priceHigh: small[2], includes: SMALL_INCLUDES });
+  } else if (bufferedHours >= 3.5 || bufferedSignal >= 900) {
     tier = TIERS.pristine;
   } else if (bufferedHours >= 2.5 || bufferedSignal >= 600) {
     tier = TIERS.standardReset;

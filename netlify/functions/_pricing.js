@@ -132,6 +132,16 @@ const SERVICES = [
     match: ['pool', 'above ground', 'above-ground', 'deck', 'pergola', 'liner']
   },
   {
+    key: 'small-load',
+    name: 'Small load of light junk',
+    low: 195, high: 395,
+    range: 'from $195 for up to 10 bags, from $295 for up to 20 bags, or from $395 for up to 30 bags',
+    note: 'Light material only: bags, boxes, wood, household junk. Say only the size that fits. Concrete, brick, soil, tile and shingles are heavy and need a photo for a price. Single items from $95.',
+    url: '/pricing/#small-loads',
+    drivers: ['how many bags', 'what is in them', 'stairs or a long carry', 'the town'],
+    match: ['bags', 'bag of', 'few items', 'small load', 'boxes']
+  },
+  {
     key: 'garage',
     name: 'Junk removal and garage cleanouts',
     low: 495, high: null,
@@ -180,6 +190,8 @@ function figureVariants(n) {
 }
 
 const EXTRA_FIGURES = [
+  95,      // single items
+  295,     // small load, up to 20 bags
   8000,    // hoarding Tier 2 floor
   1500,    // the estate minimum, quoted in its own right
   795,     // The Standard Reset
