@@ -106,6 +106,13 @@ function loadPrice(read, est, x, conf) {
   if (given(x.loads)) { const y = use.reduce((s, m) => s + num(m.yards), 0) || 1, k = num(x.loads) * est.trailerYards / y; use = use.map((m) => ({ ...m, yards: num(m.yards) * k, tonnes: m.tonnes ? num(m.tonnes) * k : undefined })); }
   if (use.reduce((s, m) => s + num(m.yards), 0) >= (num(est.bigJobYards) || 40)) return null;
   const p = materials.priceLoad(use, est, est.confidenceBuffer[conf] || 1.12, given(x.bins)); if (!p) return null;
+  // One light item: the published single-item price, and the published stairs price for an item ($40, $65, $90).
+  const things = (Array.isArray(read.items) ? read.items : []).reduce((s, i) => s + Math.max(1, num(i && i.quantity) || 1), 0), fl = Math.max(0, Math.round(num(read.stairs_flights)));
+  if (things === 1 && p.yards <= 3 && !p.rows.some((m) => m.heavy)) {
+    const one = [{ desc: `Remove ${clean(String(read.items[0].label || read.items[0]), 80)}`, qty: 1, price: 95, key: 'volume' }];
+    if (fl) one.push({ desc: `Stairs (${fl} flight${fl > 1 ? 's' : ''})`, qty: 1, price: fl === 1 ? 40 : fl === 2 ? 65 : 90, key: 'stairs' });
+    return { lines: one, bigJob: null, notes: ['One item, so this is your "from $95" price. Raise it if it is far, very big, or has to come apart.', ...p.notes], load: p, subtotal: one.reduce((s, l) => s + l.price, 0), buffer: 1, confidence: conf };
+  }
   const lines = [{ desc: `Removal, loading, haul-away and disposal${read.areas && read.areas.length ? ' – ' + read.areas.join(', ') : ''} (approx. ${p.yards < 10 ? p.yards : Math.round(p.yards)} cu yd)`, qty: 1, price: p.price, key: 'volume' }];
   if (p.bins) lines.push({ desc: `Roll-off bin${p.bins > 1 ? 's' : ''} for heavy material (${p.bins})`, qty: p.bins, price: num(given(x.binPrice) ? x.binPrice : est.binEach) || ESTIMATOR_DEFAULTS.binEach, key: 'bins' });
   const flights = Math.max(0, Math.round(num(read.stairs_flights))), dh = Math.max(0, num(read.dismantle_hours));
@@ -232,6 +239,7 @@ async function analyze({ store, me, leadId, frames, up, parts, labels, notes, ch
   let read;
   try { read = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)); } catch (e) { return { error: 'The AI answer was unreadable. Try again.' }; }
 
+  if (!num(read.cubic_yards) && !num(read.heavy_tonnes) && !(read.materials || []).some((m) => num(m && m.yards)) && !(read.items || []).length && !(read.vehicles || []).length) return { error: 'I could not see anything to haul in those pictures. Add a clearer photo of the pile.' };
   const price = priceFrom(read, est, extras || {});
   const now = new Date().toISOString();
   const id = newId('W');
