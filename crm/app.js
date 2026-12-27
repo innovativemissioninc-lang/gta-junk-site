@@ -140,7 +140,7 @@
       ${S.leads.filter((l) => l.issue).map((l) => `<div class="card issue" data-go="#/lead/${l.id}"><div class="title">⚠️ ${esc(l.issue.by)}: ${esc(l.job || l.name)}</div><div>${esc(l.issue.text)}</div><div class="muted small">${ago(l.issue.at)} · tap to open</div></div>`).join('')}
       ${newL.length ? `<h2 class="gh">New leads <b>${newL.length}</b><small>Newest first</small></h2><div class="list rows">${freshFirst(newL).slice(0, 4).map(leadCard).join('')}</div>${newL.length > 4 ? `<button class="btn full ghost" data-filter="New" style="margin:0 0 10px">See all ${newL.length} new leads</button>` : ''}` : ''}
       <button class="btn full" data-go="#/shot" data-newshot style="margin-bottom:6px">📸 Add lead from screenshot</button>
-      <button class="btn full ghost" data-go="#/walk" data-newwalk style="margin-bottom:6px">🎥 New video estimate</button>
+      <button class="btn full ghost" data-go="#/walk" data-newwalk style="margin-bottom:6px">🎥 New photo or video estimate</button>
       ${(() => { const ts = allTasks(); S.tasks = ts; return ts.length ? `<h2>To do now (${ts.length})</h2><div class="list">${ts.slice(0, 25).map(taskCard).join('')}</div>` : '<div class="empty">Nothing waiting. Every customer is up to date ✓</div>'; })()}
       ${sec('Jobs today', jobsT, leadCard)}
       ${sec('Jobs tomorrow', jobsTm, leadCard)}
@@ -656,13 +656,13 @@
     const l = lead(W.leadId), nFr = W.clips.reduce((s, c) => s + c.frames.length, 0); let vno = 0;
     const opts = '<option value="">— choose customer —</option><option value="__new">+ New customer</option>' + S.leads.filter((x) => isOpen(x) || x.id === W.leadId).map((x) => `<option value="${x.id}" ${x.id === W.leadId ? 'selected' : ''}>${esc(x.name)}${x.town ? ' · ' + esc(x.town) : ''}</option>`).join('');
     const r = W.result;
-    shell('Video estimate', `
+    shell('Photo or video estimate', `
       <label class="f">Customer</label><select class="in" id="wlead">${opts}</select>
       <div id="newc" style="display:${W.leadId === '__new' ? 'block' : 'none'}"><div class="two"><div><label class="f">Name</label><input class="in" id="nc_name" data-nc="name" value="${esc((W.nc || {}).name)}"></div><div><label class="f">Phone</label><input class="in" id="nc_phone" data-nc="phone" type="tel" value="${esc((W.nc || {}).phone)}"></div></div><label class="f">Address</label><input class="in" id="nc_addr" data-nc="addr" value="${esc((W.nc || {}).addr)}"></div>
       <div id="wprev" style="margin-top:12px"></div>
-      <h2>1 · Walkthrough</h2>
+      <h2>1 · Photos or video</h2>
       <div class="muted small">Meta glasses: open the Meta AI app → import the video to your phone's gallery, then pick it here. Phone videos and photos work too. Pick as many videos as you need: short ones for each area work best. The video stays on your phone; only still frames are sent.</div>
-      <div class="btns"><label class="btn dark">🎥 ${W.clips.some((c) => !c.photos) ? 'Add more videos' : 'Choose videos'}<input type="file" accept="video/*" multiple id="wvid" hidden></label><label class="btn ghost">📷 Add photos<input type="file" accept="image/*" multiple id="wpic" hidden></label>${nFr ? '<button class="btn ghost" id="wclear">Clear all</button>' : ''}</div>
+      ${l && (l.photos || []).some((p) => /\.jpg$/.test(p.key)) && !W.clips.some((c) => c.photos) ? `<div class="btns"><button class="btn full" type="button" id="wlead_pics">📷 Use ${esc(first(l.name))}’s photos (${Math.min(20, l.photos.filter((p) => /\.jpg$/.test(p.key)).length)})</button></div>` : ''}<div class="btns"><label class="btn dark">🎥 ${W.clips.some((c) => !c.photos) ? 'Add more videos' : 'Choose videos'}<input type="file" accept="video/*" multiple id="wvid" hidden></label><label class="btn ghost">📷 Add photos<input type="file" accept="image/*" multiple id="wpic" hidden></label>${nFr ? '<button class="btn ghost" id="wclear">Clear all</button>' : ''}</div>
       ${W.busy ? `<div class="card muted" id="wbusy">${esc(W.busy)}</div>` : ''}
       ${W.clips.map((c, i) => { if (!c.photos) vno++; return `<div class="clip"><div class="row"><b class="grow">${c.photos ? 'Photos' : 'Video ' + vno + ' · ' + mmss(c.sec)} <span class="muted small">${c.frames.length} picture${c.frames.length === 1 ? '' : 's'}</span></b><button class="linkbtn" type="button" data-rmclip="${i}">Remove</button></div><div class="thumbs strip">${c.frames.map((f) => `<img src="${f.src}" alt="">`).join('')}</div></div>`; }).join('')}
       ${nFr ? `<div class="muted small">${nFr > WALK_MAX ? `${nFr} pictures. The AI looks at ${WALK_MAX} of them, spread evenly over every video.` : `${nFr} pictures ready. The AI looks at all of them.`}</div>` : ''}
@@ -671,7 +671,7 @@
       <h2>3 · Notes</h2>
       <div class="composer" style="position:static;padding:0"><button class="micbtn" id="wmic" aria-label="Talk">🎙️</button><textarea class="in grow" id="wnotes" rows="3" placeholder="What the customer said: what goes, what stays, stairs, parking, timing, anything the camera missed">${esc(W.notes)}</textarea></div>
       ${walkExtras(W)}
-      <div class="btns"><button class="btn full" id="wgo" ${nFr < 2 || W.busy ? 'disabled' : ''}>⚡ Get estimate</button></div>
+      <div class="btns"><button class="btn full" id="wgo" ${nFr < 1 || W.busy ? 'disabled' : ''}>⚡ Get estimate</button></div>
       ${r ? walkResult(r, l) : ''}
     `, { tab: 'leads', back: true });
     const sel = document.getElementById('wlead');
@@ -694,6 +694,13 @@
       }
       W.busy = ''; W.result = null; if ((location.hash || '').startsWith('#/walk')) viewWalk();
       if (bad.length) toast(files.length > 1 ? bad.join(', ') + ' could not be read. The others are in.' : bad[0]);
+    };
+    const lp = document.getElementById('wlead_pics'); if (lp) lp.onclick = async () => {
+      const keys = l.photos.filter((p) => /\.jpg$/.test(p.key)).slice(-20).map((p) => p.key); W.notes = notes.value; W.busy = 'Getting the photos…'; viewWalk();
+      const ph = { photos: true, frames: [] };
+      for (const key of keys) { try { const r = await api('media', { key }); const bits = [r.src]; for (let i = 1; i < (r.parts || 1); i++) bits.push((await api('media', { key, part: i })).src); ph.frames.push({ src: await frameFromPhoto(new Blob(bits.map((b) => Uint8Array.from(atob(b.split(',')[1]), (c) => c.charCodeAt(0))), { type: 'image/jpeg' })), t: 0 }); } catch (err) {} }
+      if (ph.frames.length) W.clips.push(ph); else toast('Those photos could not be opened.');
+      W.busy = ''; W.result = null; if ((location.hash || '').startsWith('#/walk')) viewWalk();
     };
     document.getElementById('wpic').onchange = async (e) => {
       const files = [...e.target.files].slice(0, 30); if (!files.length) return;
@@ -727,7 +734,7 @@
           const x = await api('saveLead', { lead: { name, phone: document.getElementById('nc_phone').value, address: document.getElementById('nc_addr').value, source: 'Site visit / walkthrough', status: 'Contacted' } });
           upsert(S.leads, x.lead); W.leadId = x.lead.id;
         }
-        const missed = WALK_CHECKS.map((c, i) => !(W.checks || {})[i] ? c : i === 1 && !(W.ans || {})[1] ? 'You ticked what STAYS, but did not say what it is' : '').filter(Boolean);
+        const missed = W.clips.every((c) => c.photos) ? [] : WALK_CHECKS.map((c, i) => !(W.checks || {})[i] ? c : i === 1 && !(W.ans || {})[1] ? 'You ticked what STAYS, but did not say what it is' : '').filter(Boolean);
         if (missed.length && !confirm(`Not covered yet:\n• ${missed.join('\n• ')}\n\nGet the estimate anyway?`)) return;
         W.busy = 'Sending pictures…'; viewWalk();
         const out = await sendWalk(W, { leadId: W.leadId, notes: W.notes, extras: W.x, checklist: walkChecklist(W) }, busy);
@@ -760,6 +767,12 @@
     const sum = piles.length ? Math.round(piles.reduce((s, h) => s + +h.tonnes, 0) * 10) / 10 : t, range = +rd.heavy_high > +rd.heavy_low ? ` (could be ${+rd.heavy_low} to ${+rd.heavy_high})` : '';
     return `<div class="heavybox"><b>🧱 AI’s guess: about ${sum} tonnes${range}</b>${piles.map((h) => `<div class="row small"><span class="grow">${esc(h.what)}, ${esc(h.where || '')}<br><span class="muted">${esc(h.how || '')}</span></span><b>${+h.tonnes} t</b></div>`).join('')}${mine ? `<div class="small overdue">You typed ${esc(mine)} ${x.heavyUnit === 'yards' ? 'cubic yards' : 'tonnes'}, so your number is used.</div>` : ''}</div>`;
   }
+  // What the load is made of, what it weighs, and if the trailer can carry it.
+  const tonLb = (t) => `${t} t (${(Math.round(t * 22.046) * 100).toLocaleString('en-CA')} lb)`;
+  function walkLoad(d) {
+    const cap = +(S.settings.estimator || {}).trailerTonnes || 3.27, pct = Math.round((d.tonnes - (d.binTonnes || 0)) / cap * 100);
+    return `<div class="heavybox"><b>⚖️ About ${tonLb(d.tonnes)}</b><div class="small">${d.trips > 1 ? `🚚 ${d.trips} trailer trips` : d.trips === 1 ? `🚚 Fits in one trip, ${pct}% of the weight limit` : ''}${d.bins ? `${d.trips ? ' + ' : ''}🗑️ ${d.bins} bin${d.bins > 1 ? 's' : ''}` : ''}</div>${d.rows.map((m) => `<div class="row small"><span class="grow"><b>${esc(m.name)}</b>${m.where ? ', ' + esc(m.where) : ''}<br><span class="muted">${esc(m.how)}</span></span><span style="text-align:right"><b>${m.yards} yd</b><br>${Math.round(m.tonnes * 10) / 10 || 0.1} t</span></div>`).join('')}<div class="muted small">A rough guess from the pictures. You check it before it goes out.</div></div>`;
+  }
   function walkResult(w, l) {
     const rd = w.read, p = w.price;
     const list = (arr) => (arr || []).map((x) => `<li>${esc(typeof x === 'string' ? x : `${x.quantity > 1 ? x.quantity + ' × ' : ''}${x.label}`)}</li>`).join('');
@@ -769,7 +782,7 @@
       ${big ? `<div class="card issue"><div class="title">⚠️ Big job, not a truck-load price</div><div>${esc(big.reasons.join(' · '))}</div>${big.unpriced.length ? `<div style="margin-top:6px"><b>Not in the price yet:</b> ${esc(big.unpriced.join('; '))}. Put a price on the line below.</div>` : ''}</div>` : ''}
       <div class="card"><div class="title">$${p.subtotal.toLocaleString('en-CA')} <span class="muted small">before HST · ${esc(p.confidence)} confidence</span></div>
         <p class="small" style="margin:6px 0">${esc(rd.summary_for_owner || '')}</p>
-        ${walkHeavy(rd, w.extras || {})}${(p.notes || []).map((t) => `<p class="small muted" style="margin:6px 0">ℹ️ ${esc(t)}</p>`).join('')}<dl class="kv"><dt>Job</dt><dd>${esc(rd.job_type || '')}</dd><dt>Volume</dt><dd>~${Math.round(rd.cubic_yards)} cu yd${rd.heavy_tonnes ? ' + ' + rd.heavy_tonnes + ' t heavy' : ''}</dd><dt>Crew</dt><dd>${esc(rd.crew_size)} people · ~${esc(rd.onsite_hours)} h on site</dd><dt>Access</dt><dd>${rd.stairs_flights ? rd.stairs_flights + ' flight(s) of stairs' : 'No stairs'}${rd.long_carry ? ', long carry' : ''}</dd></dl>
+        ${p.load ? walkLoad(p.load) : walkHeavy(rd, w.extras || {})}${(p.notes || []).map((t) => `<p class="small muted" style="margin:6px 0">ℹ️ ${esc(t)}</p>`).join('')}<dl class="kv"><dt>Job</dt><dd>${esc(rd.job_type || '')}</dd><dt>Volume</dt><dd>~${Math.round(rd.cubic_yards)} cu yd${rd.heavy_tonnes ? ' + ' + rd.heavy_tonnes + ' t heavy' : ''}</dd><dt>Crew</dt><dd>${esc(rd.crew_size)} people · ~${esc(rd.onsite_hours)} h on site</dd><dt>Access</dt><dd>${rd.stairs_flights ? rd.stairs_flights + ' flight(s) of stairs' : 'No stairs'}${rd.long_carry ? ', long carry' : ''}</dd></dl>
         ${(rd.hazards || []).length ? `<div class="overdue small" style="margin-top:8px">⚠️ ${esc(rd.hazards.join(', '))}</div>` : ''}
         ${(rd.missing || []).length ? `<details class="more"><summary>Confirm before sending (${rd.missing.length})</summary><ul class="small">${list(rd.missing)}</ul></details>` : ''}
         <details class="more"><summary>Items seen (${(rd.items || []).length})</summary><ul class="small">${list(rd.items)}</ul></details></div>
@@ -802,8 +815,9 @@
   }
   function walkSide(w) {
     const rd = w.read, x = w.extras || {}, e = S.settings.estimator || {}, line = (k) => { const q = w.price.lines.find((v) => v.key === k); return q ? q.qty * q.price : 0; }, dump = dumpBudget(w.price.read || rd, e), nb = (w.price.lines.find((v) => v.key === 'bins') || {}).qty || 0;
+    if (w.price.load) { dump.cost = w.price.load.dump; dump.how = `about ${Math.round((w.price.load.tonnes - (w.price.load.binTonnes || 0)) * 10) / 10} t to the dump in your trailer, at $${e.dumpPerTonne || 190} a tonne`; }
     const f = (k, label, v, hint) => `<div><label class="f">${label}</label><input class="in" inputmode="decimal" data-c="${k}" value="${esc(x[k] !== undefined && x[k] !== '' ? x[k] : v)}">${hint ? `<div class="muted small">${esc(hint)}</div>` : ''}</div>`;
-    return `<h2>What you keep</h2><div class="card" id="wside"><div class="two">${f('cPeople', 'People', rd.crew_size || 2)}${f('cDays', 'Days', Math.max(1, Math.ceil((+rd.onsite_hours || 4) / 9)))}</div>
+    return `<h2>What you keep</h2><div class="card" id="wside"><div class="two">${f('cPeople', 'People', rd.crew_size || 2)}${f('cDays', 'Days', w.price.load ? Math.max(0.25, Math.ceil(((+rd.onsite_hours || 2) + 1.5) / 9 * 4) / 4) : Math.max(1, Math.ceil((+rd.onsite_hours || 4) / 9)), w.price.load ? 'part of a day, with driving' : '')}</div>
       <div class="two">${f('cPay', 'Pay per person per day $', e.crewDayPay || 350)}${f('cMach', 'Bobcat / machine $', line('bobcat') + line('excavator') || 0)}</div>
       ${f('cBins', 'Brick bins cost you $', nb * (e.binCost || 750), nb ? `${nb} × $${e.binCost || 750}, dumping included` : 'none needed')}
       ${f('cMix', 'Garbage bins and dumping $', dump.cost, dump.how)}
@@ -1022,7 +1036,7 @@
       ${cps ? '' : pane('money', `
       
       <div class="list">${docsFor(l).map((d) => `<div class="card" data-go="#/doc/${d.id}"><div class="row"><div class="grow"><div class="title">${d.type === 'quote' ? '📄 Quote' : '🧾 Invoice'} ${esc(d.id)}</div><div class="muted small">${fmtDay(d.created.slice(0, 10))}${d.viewedAt ? ' · viewed' : ''}</div></div><div style="text-align:right"><b>${money(d.total)}</b><div><span class="pill">${esc(d.status)}</span></div></div></div></div>`).join('') || '<div class="empty">No quotes or invoices yet.</div>'}</div>
-      <div class="btns"><button class="btn" data-go="#/walk?lead=${l.id}" data-newwalk>🎥 Video estimate</button><button class="btn dark" data-go="#/doc/new?lead=${l.id}&type=quote">📄 New quote</button><button class="btn dark" data-go="#/doc/new?lead=${l.id}&type=invoice">🧾 New invoice</button></div>
+      <div class="btns"><button class="btn" data-go="#/walk?lead=${l.id}" data-newwalk>🎥 Photo or video estimate</button><button class="btn dark" data-go="#/doc/new?lead=${l.id}&type=quote">📄 New quote</button><button class="btn dark" data-go="#/doc/new?lead=${l.id}&type=invoice">🧾 New invoice</button></div>
       `)}
       ${pane('info', `<div class="hasstatus">${formHtml}</div>
       <h2>Where it came from</h2><div class="card"><dl class="kv"><dt>Source</dt><dd>${esc(l.source)}</dd>${l.origin ? `<dt>Came from</dt><dd>${esc(PB.sourceOf(l))}</dd>` : ''}<dt>Came in</dt><dd>${new Date(l.created).toLocaleString('en-CA', { dateStyle: 'medium', timeStyle: 'short' })}</dd>${l.email ? `<dt>Email</dt><dd><a href="mailto:${esc(l.email)}">${esc(l.email)}</a></dd>` : ''}${l.timing ? `<dt>Timing</dt><dd>${esc(l.timing)}</dd>` : ''}${l.status === 'Booked' && l.jobDate ? `<dt>Calendar</dt><dd>${l.gcalLink ? `<a href="${esc(l.gcalLink)}" target="_blank" rel="noopener">✅ On Google Calendar</a>` : `<a href="${gcalLink(l)}" target="_blank" rel="noopener">📅 Add to Google Calendar</a>`}</dd>` : ''}${(l.links || []).map((u, i) => `<dt>${i ? '' : 'Links'}</dt><dd><a href="${esc(u)}" target="_blank" rel="noopener">${esc(/elevenlabs/.test(u) ? 'Call recording & transcript' : 'Open attachment')}</a></dd>`).join('')}</dl></div>
@@ -1469,7 +1483,7 @@
         <label class="f">Google review link</label><input class="in" name="reviewUrl" value="${esc(S.settings.reviewUrl || '')}">
         <div class="btns"><button class="btn dark" type="submit">Save business settings</button></div></form>
       <h2>Estimating rates (video estimates)</h2>
-      <form id="er" class="card"><div class="two">${[['minimum', 'Junk/garage minimum $'], ['estateMinimum', 'Estate minimum $'], ['hotTubMinimum', 'Hot tub from $'], ['perYard', '$ per cubic yard'], ['stairsPerFlight', 'Stairs $ per flight'], ['longCarry', 'Long carry $'], ['dismantlePerHour', 'Dismantle/demo $ per crew-hour'], ['heavyPerTonne', 'Heavy materials $ per tonne'], ['bobcatPerHour', 'Bobcat $ per hour'], ['excavatorPerHour', 'Excavator $ per hour'], ['binEach', 'Brick bin: you charge $'], ['binCost', 'Brick bin: costs you $'], ['binTonnes', 'Most tonnes in one brick bin'], ['mixBinCost', '40-yard garbage bin: costs you $'], ['mixBinTonnes', 'Tonnes included in it'], ['extraTonne', 'Each extra tonne $'], ['keepPct', 'Profit you want %'], ['labourPerHour', 'You bill per person per hour $'], ['crewDayPay', 'Crew pay per person per day $'], ['vehicleRemoval', 'Camper/trailer removal $'], ['trailerYards', 'Trailer size (cu yd)']].map(([k, t]) => `<div><label class="f">${t}</label><input class="in" name="${k}" inputmode="decimal" value="${esc((S.settings.estimator || {})[k])}"></div>`).join('')}</div>
+      <form id="er" class="card"><div class="two">${[['minimum', 'Junk/garage minimum $'], ['estateMinimum', 'Estate minimum $'], ['hotTubMinimum', 'Hot tub from $'], ['perYard', '$ per cubic yard'], ['stairsPerFlight', 'Stairs $ per flight'], ['longCarry', 'Long carry $'], ['dismantlePerHour', 'Dismantle/demo $ per crew-hour'], ['heavyPerTonne', 'Heavy materials $ per tonne'], ['bobcatPerHour', 'Bobcat $ per hour'], ['excavatorPerHour', 'Excavator $ per hour'], ['binEach', 'Brick bin: you charge $'], ['binCost', 'Brick bin: costs you $'], ['binTonnes', 'Most tonnes in one brick bin'], ['mixBinCost', '40-yard garbage bin: costs you $'], ['mixBinTonnes', 'Tonnes included in it'], ['extraTonne', 'Each extra tonne $'], ['keepPct', 'Profit you want %'], ['labourPerHour', 'You bill per person per hour $'], ['crewDayPay', 'Crew pay per person per day $'], ['vehicleRemoval', 'Camper/trailer removal $'], ['trailerYards', 'Trailer size (cu yd)'], ['fullLoad', 'Full trailer, light junk $'], ['trailerTonnes', 'Most tonnes in your trailer'], ['weightRate', 'Heavy load: $ per extra tonne']].map(([k, t]) => `<div><label class="f">${t}</label><input class="in" name="${k}" inputmode="decimal" value="${esc((S.settings.estimator || {})[k])}"></div>`).join('')}</div>
         <div class="muted small">The AI measures the job; these rates turn it into a price. Starting values are placeholders, so set them to your real numbers.</div>
         <div class="btns"><button class="btn dark" type="submit">Save rates</button></div></form>` : ''}
       <h2>My profile (email signature)</h2>

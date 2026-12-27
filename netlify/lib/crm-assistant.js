@@ -7,8 +7,9 @@
  */
 const { STATUSES, clean, prettyPhone, listRecords, newId, bizOf } = require('./crm-lib');
 const { who, blankName, channel } = require('../../crm/playbook.js');
-const { getSettings, saveDoc, docUrl } = require('./crm-docs');
+const { getSettings, saveDoc, docUrl, num } = require('./crm-docs');
 const gcal = require('./crm-gcal');
+const materials = require('./crm-materials');
 const crew = require('./crm-crew');
 
 const MODEL = 'claude-opus-5-6';
@@ -38,6 +39,8 @@ const TOOLS = [
   { name: 'create_invoice', description: 'Create an invoice for a lead (usually after the job is Done). Line items before HST. paid = deposit or amount already received. Sets the lead to Done with the final price. Returns the customer link; then use draft_text to send it.',
     input_schema: { type: 'object', properties: { leadId: { type: 'string' }, items: { type: 'array', items: { type: 'object', properties: { desc: { type: 'string' }, qty: { type: 'number' }, price: { type: 'number' } }, required: ['desc', 'price'] } }, discount: { type: 'number' }, paid: { type: 'number' }, notes: { type: 'string' }, fromQuoteId: { type: 'string', description: 'Copy the line items from this quote if the user says "invoice the quote".' } }, required: ['leadId'] } },
   { name: 'mark_paid', description: 'Record a payment on an invoice (amount in dollars). Marks it Paid when the balance reaches zero.', input_schema: { type: 'object', properties: { docId: { type: 'string' }, amount: { type: 'number' } }, required: ['docId', 'amount'] } },
+  { name: 'price_load', description: 'Rough weight, trailer trips and suggested price (before HST) for a GTA Junk load, from what it is made of. Use it whenever the user shows or describes a pile and asks what it weighs, if it fits, or what to charge, and for "how much concrete/brick/soil can I take". Name each material and estimate loose cubic yards yourself from the photo (a full contractor bag is about 0.2 yard, a pickup bed level full about 2 yards). It is a rough guess for the user to check, not a price to send without their yes.',
+    input_schema: { type: 'object', properties: { materials: { type: 'array', items: { type: 'object', properties: { type: { type: 'string', enum: Object.keys(materials.MATERIALS) }, yards: { type: 'number' } }, required: ['type', 'yards'] } } }, required: ['materials'] } },
   { name: 'draft_text', description: 'Prepare a message to a customer or partner. It goes on WhatsApp if the customer wrote on WhatsApp, otherwise as a text. It is NOT sent: the user sees it and taps Send. Write it in a calm, professional, friendly voice from GTA Junk and Property Cleanout; first name only; no emojis unless asked. Include any quote/invoice link you created.',
     input_schema: { type: 'object', properties: { leadId: { type: 'string' }, partnerId: { type: 'string' }, to: { type: 'string', description: 'Phone number if no lead/partner.' }, body: { type: 'string' }, purpose: { type: 'string', enum: ['reply', 'quote', 'invoice', 'booking', 'reminder', 'review', 'followup', 'other'] } }, required: ['body'] } },
   { name: 'find_partners', description: 'Search referral partners (realtors, estate lawyers, property managers...).', input_schema: { type: 'object', properties: { query: { type: 'string' } } } },
@@ -153,6 +156,12 @@ async function runTool(name, input, ctx) {
       const l = doc.leadId && await getLead(doc.leadId); if (l) await saveLead(l, `Payment $${Number(input.amount).toFixed(2)} recorded on ${doc.id}. Balance $${doc.balance.toFixed(2)}.`);
       return { id: doc.id, paid: doc.paid, balance: doc.balance };
     }
+    case 'price_load': {
+      const est = require('./crm-walkthrough').estimatorFrom(await getSettings(store)), p = materials.priceLoad(input.materials, est, est.confidenceBuffer.medium);
+      if (!p) return { error: 'Say what the material is and about how many cubic yards.' };
+      const bins = p.bins * (num(est.binEach) || 1000), most = Object.values(materials.MATERIALS).filter((m) => m.heavy).map((m) => `${m.name} ${Math.round(Math.min(est.trailerYards, est.trailerTonnes / m.t) * 10) / 10}`).join(', ');
+      return { suggestedPriceBeforeHST: p.price + bins, tonnes: p.tonnes, pounds: Math.round(p.tonnes * 2204.6 / 100) * 100, cubicYards: p.yards, trailerTrips: p.trips, bins: p.bins, dumpCostAbout: p.dump, notes: p.notes, trailerLimitTonnes: est.trailerTonnes, mostCubicYardsInOneTrip: most, stairsPerFlightExtra: est.stairsPerFlight };
+    }
     case 'draft_text': {
       let to = input.to, who = '', ch = { via: 'sms' };
       if (input.leadId) { const l = await getLead(input.leadId); if (l && bizOf(l) === 'cps') return CPS_NOT_YET; if (l) { to = l.phone; who = l.name; ch = channel(l); } }
@@ -210,6 +219,7 @@ How to work:
 - The user is usually speaking on the phone, often on a job site. Keep replies SHORT (1–3 sentences), plain words, no markdown tables. Read back the key facts (name, date, amount) so they can catch mistakes.
 - Confirm before saving: before create_lead or booking a job with update_lead, read back every detail in one short sentence (business, customer, phone, pickup town -> drop-off town, stairs, date and time, price) and wait for the user to say yes. Only then save. If anything is missing (phone, time), ask for it first.
 - Always look the customer up with find_leads first; if several match, ask which one. Use ids from tool results only.
+- When the user asks what a pile weighs, if it fits the trailer or what to charge, use price_load. Say the material, the rough weight, if it fits in one trip, and the price, and that it is a rough guess. If you can't tell what is in the bags or how big the pile is, ask one question first.
 - Never invent prices, dates, names or job details. If a price or date is missing, ask for it.
 - Interpret relative dates ("Tuesday", "tomorrow at 9") against today and convert to YYYY-MM-DD / 24h HH:MM. Booking a job = update_lead status Booked + jobDate + jobTime. A site visit = update_lead visitDate + visitTime (not followUp, and the status stays as it is); it shows on the CRM Schedule, not on Google Calendar yet. Check schedule() for clashes before booking and mention any.
 - Texts, quotes and invoices: create the quote/invoice first, then draft_text with the link. Nothing reaches a customer until the user taps Send on the card — say "tap Send when it looks right".

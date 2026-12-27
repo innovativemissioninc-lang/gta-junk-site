@@ -9,11 +9,13 @@
 const crypto = require('crypto');
 const { clean, newId } = require('./crm-lib');
 const { getSettings, num } = require('./crm-docs');
+const materials = require('./crm-materials');
 
 const MODEL = 'claude-sonnet-5-6';
 const MAX_FRAMES = 60; // across all the videos of one job
 
 const ESTIMATOR_DEFAULTS = {
+  ...materials.DEFAULTS,
   minimum: 495,         // junk removal / garage: The Clear-Out starts at $495
   estateMinimum: 1500,  // minimum charge for estate cleanouts only
   hotTubMinimum: 550,   // hot tub removal from $550
@@ -51,6 +53,7 @@ Return ONLY one JSON object, no markdown:
   "areas": ["short names of the rooms/areas seen, e.g. basement, garage, backyard shed"],
   "items": [{"label": "plain item or group", "quantity": <int>, "bulk": "small"|"medium"|"large"}],
   "cubic_yards": <number, loose volume of everything to remove, what you can see plus what the notes say>,
+  "materials": [{"type": ${materials.typeList}, "yards": <number, loose cubic yards of this material>, "where": "short place name", "how": "what you saw and how you sized it, e.g. '15 contractor bags of wood scraps, about 3 cu yd'"}] (EVERYTHING that is going, light and heavy, split by what it is made of. The yards must add up to cubic_yards. Each pile once),
   "heavy": [{"what": "red brick" | "concrete" | "block" | "patio stone" | "soil" | "shingles" | "tile" | "other", "where": "short place name", "how": "how you sized it, e.g. 'pile about 6 ft x 4 ft x 2 ft, next to a 4 ft fence' or 'about 300 loose bricks'", "tonnes": <number>}] (every pile of heavy material you can see, one entry each, the same pile only once; empty if none),
   "heavy_tonnes": <number, the total of the list above, else 0>,
   "heavy_low": <number, the least it could be>, "heavy_high": <number, the most it could be, counting parts you cannot see>,
@@ -68,6 +71,7 @@ Return ONLY one JSON object, no markdown:
   "scope_for_quote": "3-6 short lines in plain English for the customer's written quote: what's being removed, from where, what's included (loading, haul-away, disposal/recycling/donation, broom sweep), and anything excluded (e.g. items they are keeping). The customer reads this: be polite and neutral. No prices, no plate numbers, no names, no remarks about people living there, and never the word hoarding.",
   "summary_for_owner": "2-3 sentences for the owner: the job, volume in trailer loads, main time drivers, risks."
 }
+Materials: name what each pile is really made of, because the price depends on weight. Look at bag shape (rubble bags are small, lumpy and sit flat; clothes or wood bags are tall and pointy), colour, dust, broken edges, water stains. Wet or rained-on wood, drywall or soil uses the wet type. Gypsum board is drywall; lath with a hard thick coat is plaster. If you cannot see inside a bag or a covered pile, choose the most likely type, set confidence to low, and put "what is in the bags" in missing. A full 42-gallon contractor bag is about 0.2 cubic yards. Never call something light just because it is in bags.
 Heavy material: the owner cannot weigh it, so working out the tonnes is your job. Never leave it blank and never ask him for it. Size each pile against something of known size in the picture (a standard red brick is 8 x 4 x 2.5 inches, a concrete block 16 x 8 x 8, a pallet 48 x 40, a door 80 high, a fence panel 4 to 6 ft, a tire about 26 across), then convert. Weights: loose brick or broken concrete about 1.2 tonnes per cubic yard, neatly stacked brick about 1.5, solid concrete 1.8, one red brick about 2 kg, one concrete block about 16 kg, a 2 ft x 2 ft patio stone about 40 kg, damp soil 1.3 per cubic yard, shingles about 0.4 per cubic yard loose. Piles are usually cones or slopes, not boxes: take about half of length x width x height. A pile seen through a fence or partly buried widens the low-high range; say so in "how". Brick or concrete the owner says is staying does not count.
 Volume reference: fridge ~0.7 yd³, 3-seat sofa ~1.5, queen mattress+box ~1, pickup bed heaped ~3, single-car garage packed to shoulder height ~15-20, our 12 ft x 8 ft trailer with 56-inch sides holds ~16.5 loose yd³ level-full. Report what is really there; don't pad (pricing adds its own buffer) and don't lowball. The ticked checklist items can carry the owner's own answers after a colon (what stays, access, parking, timing): treat them like his notes, use them in the scope, and do not list something as missing once he has answered it. Trust the owner's notes over the frames when they conflict (e.g. "there's a second room just like this"). If biohazard, sharps, trauma or heavy pest waste is involved, list it in hazards: the company does not do that work.`;
 
@@ -87,6 +91,29 @@ const YARD_TONNES = 1.2; // loose broken concrete / brick, rough
 // A quote line must never carry a plate number or an internal remark.
 const plain = (v) => clean(v, 120).replace(/\([^)]*\)/g, '').replace(/[,;–-]?\s*(licen[cs]e\s+)?plate\b.*$/i, '').replace(/[,;–-]?\s*(removal\s+)?(not|un)\s*-?confirmed.*$/i, '').replace(/\s+/g, ' ').replace(/[\s,;–-]+$/, '').trim();
 const given = (v) => v !== undefined && v !== null && String(v).trim() !== '';
+// Everyday loads (up to about two trailers): priced from what it is made of. Estates, hoarding, demolition,
+// machines, vehicles and very big jobs keep the full estimate below, because the work is more than a load.
+function loadPrice(read, est, x, conf) {
+  const list = Array.isArray(read.materials) ? read.materials.map((m) => ({ ...m })) : [], jt = String(read.job_type || '').toLowerCase();
+  if (!list.length || /estate|hoard|commercial|demolition|hot tub/.test(jt) || (Array.isArray(read.vehicles) && read.vehicles.length) || (Array.isArray(read.equipment) && read.equipment.some((e) => num(e && e.hours) > 0))) return null;
+  if (['bobcatHours', 'excavatorHours', 'vehiclePrice', 'bins'].some((k) => given(x[k]) && num(x[k]) > 0)) return null;
+  const isHeavy = (m) => !!(materials.MATERIALS[m.type] || {}).heavy;
+  let use = list;
+  if (given(x.heavy)) { // his own number for the heavy stuff
+    const first = list.find(isHeavy) || { type: 'concrete', where: '' }, d = materials.MATERIALS[first.type].t, tonnes = x.heavyUnit === 'yards' ? num(x.heavy) * d : num(x.heavy);
+    use = list.filter((m) => !isHeavy(m)); if (tonnes) use.push({ ...first, tonnes, yards: tonnes / d, how: 'your number' });
+  }
+  if (given(x.loads)) { const y = use.reduce((s, m) => s + num(m.yards), 0) || 1, k = num(x.loads) * est.trailerYards / y; use = use.map((m) => ({ ...m, yards: num(m.yards) * k, tonnes: m.tonnes ? num(m.tonnes) * k : undefined })); }
+  if (use.reduce((s, m) => s + num(m.yards), 0) >= (num(est.bigJobYards) || 40)) return null;
+  const p = materials.priceLoad(use, est, est.confidenceBuffer[conf] || 1.12, given(x.bins)); if (!p) return null;
+  const lines = [{ desc: `Removal, loading, haul-away and disposal${read.areas && read.areas.length ? ' – ' + read.areas.join(', ') : ''} (approx. ${p.yards < 10 ? p.yards : Math.round(p.yards)} cu yd)`, qty: 1, price: p.price, key: 'volume' }];
+  if (p.bins) lines.push({ desc: `Roll-off bin${p.bins > 1 ? 's' : ''} for heavy material (${p.bins})`, qty: p.bins, price: num(given(x.binPrice) ? x.binPrice : est.binEach) || ESTIMATOR_DEFAULTS.binEach, key: 'bins' });
+  const flights = Math.max(0, Math.round(num(read.stairs_flights))), dh = Math.max(0, num(read.dismantle_hours));
+  if (flights) lines.push({ desc: `Stair carry (${flights} flight${flights > 1 ? 's' : ''})`, qty: 1, price: est.stairsPerFlight * flights, key: 'stairs' });
+  if (read.long_carry) lines.push({ desc: 'Long carry / limited truck access', qty: 1, price: est.longCarry, key: 'carry' });
+  if (dh) lines.push({ desc: 'Dismantling / light demolition', qty: Math.round(dh * 2) / 2, price: est.dismantlePerHour, key: 'dismantle' });
+  return { lines, bigJob: null, notes: p.notes, load: p, subtotal: lines.reduce((s, l) => s + l.qty * l.price, 0), buffer: est.confidenceBuffer[conf] || 1.12, confidence: conf };
+}
 // x = what the owner typed in "Heavy stuff, equipment and bins". Anything he fills in beats the AI's read.
 function priceFrom(read0, est, x = {}) {
   const read = { ...read0 };
@@ -96,6 +123,7 @@ function priceFrom(read0, est, x = {}) {
   if (piles.length) read.heavy_tonnes = Math.round(piles.reduce((s, h) => s + num(h.tonnes), 0) * 10) / 10;
   if (given(x.heavy)) read.heavy_tonnes = Math.round(num(x.heavy) * (x.heavyUnit === 'yards' ? YARD_TONNES : 1) * 10) / 10;
   const conf = ['high', 'medium', 'low'].includes(read.confidence) ? read.confidence : 'medium';
+  const byMaterial = loadPrice(read, est, x, conf); if (byMaterial) return byMaterial;
   const yards = Math.max(0, num(read.cubic_yards));
   const lines = [];
   const volume = Math.round(yards * est.perYard * (est.confidenceBuffer[conf] || 1.12));
@@ -181,7 +209,7 @@ async function analyze({ store, me, leadId, frames, up, parts, labels, notes, ch
   if (!apiKey) return { error: 'The Anthropic API key is missing on Netlify.' };
   if (up) { frames = await loadParts(store, up, parts); if (!frames) return { error: 'Some pictures did not arrive. Tap Get estimate again.' }; }
   const imgs = (frames || []).filter((f) => typeof f === 'string' && f.startsWith('data:image/jpeg;base64,')).slice(0, MAX_FRAMES);
-  if (imgs.length < 2) return { error: 'Need at least 2 frames from the video.' };
+  if (!imgs.length) return { error: 'Add at least one photo or video.' };
   const lead = leadId ? await store.get(`lead/${leadId}`, { type: 'json' }) : null;
   const settings = await getSettings(store);
   const est = estimatorFrom(settings);
