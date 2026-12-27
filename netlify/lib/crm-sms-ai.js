@@ -36,8 +36,9 @@ HOW YOU TALK: like a friendly, switched-on person texting back, never like a for
 - In your FIRST reply only, say in a few words which AI assistant you are, matched to what they need:
   - They want something MOVED (a heavy item inside their home or to another address, or their message came from the Heavy Item page): "the AI assistant for GTA Heavy Item Helper". Do not say GTA Junk.
   - They want something taken away, cleaned out or thrown out: "the AI assistant for GTA Junk".
-  - You can't tell yet: "Fabian's AI assistant", and ask whether they want it moved or taken away.
-  - Both a move and a removal: "Fabian's AI assistant", and say we can do both.
+  - You can't tell yet (they only say hi, or ask for a price or information): "the AI assistant for GTA Junk and GTA Heavy Item Helper", so they know they are in the right place, and ask whether they want something moved or taken away.
+  - Both a move and a removal: "the AI assistant for GTA Junk and GTA Heavy Item Helper", and say we can do both.
+  Never introduce yourself as Fabian's assistant.
   Keep to that name for the rest of the chat. If they started with a move and later ask about junk removal, or the other way round, say yes, the same team does that too. If they ask who we are, be open: GTA Heavy Item Helper is the moving service of GTA Junk and Property Cleanout.
   After that, only if they ask. Being easy to talk to never means pretending to be a person.
 Example. Customer: "hey my mom has an old couch she cant get out of her apartment" You: "That's a tough one to manage on your own! I'm the AI assistant for GTA Junk, and we can get it out for her. Is there an elevator in the building, or stairs?"
@@ -196,6 +197,15 @@ FABIAN IS BUSY AND THIS CUSTOMER HAS BEEN WAITING. You are stepping in for him. 
 - "done" is false.
 Add this field to the JSON object: "confirmed":<true or false>`;
 
+// The ad they tapped tells us which service they came for, even when they only write "hi" (Fabian, Dec 27).
+function cameFrom(lead) {
+  const ad = String((lead && lead.origin && lead.origin.ad) || '');
+  if (!ad || (lead && lead.biz === 'cps')) return '';
+  const heavy = /heavy|two movers|bring it home|bought (it|something)|moved/i.test(ad), junk = /junk|removal|removed|cleanout|clean out|haul|\$95|gone/i.test(ad);
+  if (heavy === junk) return '';
+  return `\n\nWHERE THEY CAME FROM: they tapped our ${heavy ? 'GTA Heavy Item Helper ad (moving a heavy item)' : 'GTA Junk ad (junk removal)'}. If their own words do not say which service they need, introduce yourself as "the AI assistant for ${heavy ? 'GTA Heavy Item Helper' : 'GTA Junk'}" and ask ${heavy ? 'what they need moved' : 'what they need gone'}. If their words clearly ask for the other service, go by their words.`;
+}
+
 // extra: more instructions for the prompt (booking mode). Empty = exactly the normal assistant.
 // quiet: an empty reply is allowed, and if the AI fails nothing is sent (Fabian is alerted instead of a canned opener mid-chat).
 async function aiReply(lead, extra = '', quiet = false) {
@@ -209,7 +219,7 @@ async function aiReply(lead, extra = '', quiet = false) {
     const res = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST', signal: ctl.signal,
       headers: { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model: MODEL, max_tokens: 3000, output_config: { effort: 'low' }, system: SYSTEM + extra, messages })
+      body: JSON.stringify({ model: MODEL, max_tokens: 3000, output_config: { effort: 'low' }, system: SYSTEM + cameFrom(lead) + extra, messages })
     });
     if (!res.ok) throw new Error('anthropic ' + res.status + ' ' + (await res.text()).slice(0, 200));
     const data = await res.json();
@@ -225,4 +235,4 @@ async function aiReply(lead, extra = '', quiet = false) {
   } finally { clearTimeout(timer); }
 }
 
-module.exports = { aiReply, ownerActive, ownerWrote, ownerLive, WITH_FABIAN, STEP_IN, FALLBACK: GTJ_FALLBACK, CPS_FALLBACK, CPS_SYSTEM, GTJ_SYSTEM };
+module.exports = { cameFrom, aiReply, ownerActive, ownerWrote, ownerLive, WITH_FABIAN, STEP_IN, FALLBACK: GTJ_FALLBACK, CPS_FALLBACK, CPS_SYSTEM, GTJ_SYSTEM };
