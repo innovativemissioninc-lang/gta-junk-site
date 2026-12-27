@@ -82,6 +82,7 @@ function estimatorFrom(settings) {
   return est;
 }
 
+const SMALL_LOADS = [[2, 195], [4, 295], [6, 395]]; // up to 10, 20 and 30 bags
 const YARD_TONNES = 1.2; // loose broken concrete / brick, rough
 // A quote line must never carry a plate number or an internal remark.
 const plain = (v) => clean(v, 120).replace(/\([^)]*\)/g, '').replace(/[,;–-]?\s*(licen[cs]e\s+)?plate\b.*$/i, '').replace(/[,;–-]?\s*(removal\s+)?(not|un)\s*-?confirmed.*$/i, '').replace(/\s+/g, ' ').replace(/[\s,;–-]+$/, '').trim();
@@ -133,9 +134,11 @@ function priceFrom(read0, est, x = {}) {
   const bigJob = reasons.length ? { reasons, unpriced: lines.filter((l) => l.needsPrice).map((l) => l.desc) } : null;
   let subtotal = lines.reduce((s, l) => s + l.qty * l.price, 0);
   const jt = String(read.job_type || '').toLowerCase();
+  // Small loads of light stuff (Dec 26 2026): 10 bags is about 2 cubic yards. Heavy material, vehicles and bins keep the full minimum.
+  const small = yards > 0 && !(num(read.heavy_tonnes) > 0) && !vehicles.length && !bins && SMALL_LOADS.find(([max]) => yards <= max);
   const floor = jt.includes('estate') ? [num(est.estateMinimum) || 1500, 'estate cleanout minimum']
     : jt.includes('hot tub') ? [num(est.hotTubMinimum) || 550, 'hot tub removal starting price']
-    : [num(est.minimum) || 495, 'Clear-Out starting price'];
+    : small ? [small[1], 'small load starting price'] : [num(est.minimum) || 495, 'Clear-Out starting price'];
   if (subtotal < floor[0]) {
     lines[0].price += floor[0] - subtotal; lines[0].note = `raised to the $${floor[0]} ${floor[1]}`;
     subtotal = floor[0];
