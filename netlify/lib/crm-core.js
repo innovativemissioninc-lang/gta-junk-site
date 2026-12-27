@@ -170,18 +170,23 @@ exports.handle = async (event, store) => {
     if (a === 'sendSms') {
       const to = '+1' + String(body.to || '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
       const text = clean(body.body, 1200);
-      if (to.length !== 12 || !text) return json(400, { error: 'Need a 10-digit number and a message.' });
+      if (!text) return json(400, { error: 'Type a message first.' });
       // Milestone 1: CPS leads are in the CRM for capture only. Texts from the
       // CRM go out from the GTA Junk number with GTA Junk wording, so they are
       // refused for CPS leads until CPS gets its own number and templates.
+      // A reply goes where the customer wrote: WhatsApp customers get WhatsApp, unless "text" was picked on the card.
+      let wa = null;
       if (body.leadId) {
         const target = await store.get(`lead/${clean(body.leadId, 60)}`, { type: 'json' });
+        if (target && target.wa && (body.via || playbook.channel(target).via) === 'whatsapp') wa = target.wa;
+        if (wa && !waLib.windowOpen(target)) return json(400, { error: 'It is over 24 hours since they wrote on WhatsApp, so WhatsApp will not allow it. Not sent. You can send it as a text instead.' });
         if (target && bizOf(target) === 'cps') return json(400, { error: 'CPS texting from the CRM is not set up yet. Text from your own phone (647-204-0632) for now.' });
       }
       const settings = await docs.getSettings(store);
-      const r = await docs.sendSms(to, text, settings.smsFrom);
+      if (!wa && to.length !== 12) return json(400, { error: 'Need a 10-digit number and a message.' });
+      const r = wa ? await waLib.send(wa.phoneId, wa.id, text) : await docs.sendSms(to, text, settings.smsFrom);
       if (!r.ok) return json(502, { error: r.error });
-      const note = { at: now, by: me.name, text: `Texted from ${prettyPhone(settings.smsFrom)}: "${text}"` };
+      const note = { at: now, by: me.name, text: `Texted from ${wa ? 'WhatsApp' : prettyPhone(settings.smsFrom)}: "${text}"` };
       for (const [kind, id] of [['lead', body.leadId], ['partner', body.partnerId]]) {
         if (!id) continue;
         const rec = await store.get(`${kind}/${id}`, { type: 'json' });
@@ -204,7 +209,7 @@ exports.handle = async (event, store) => {
       const m = text.match(/\/crm\/doc\/\?id=([A-Z0-9-]+)/);
       if (m) { const d = await store.get(`doc/${m[1]}`, { type: 'json' }); if (d && d.status === 'Draft') { d.status = 'Sent'; d.sentAt = now; await store.setJSON(`doc/${d.id}`, d); } }
       const deal = body.leadId ? await dealWatch.check(store, settings, clean(body.leadId, 60)) : null;
-      return json(200, { ok: true, booked: !!deal });
+      return json(200, { ok: true, booked: !!deal, via: wa ? 'whatsapp' : 'sms' });
     }
     if (a === 'sendWa') {
       const key = `lead/${clean(body.leadId, 60)}`;

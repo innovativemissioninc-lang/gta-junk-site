@@ -6,7 +6,7 @@
  * in the app, which calls the sendSms action.
  */
 const { STATUSES, clean, prettyPhone, listRecords, newId, bizOf } = require('./crm-lib');
-const { who, blankName } = require('../../crm/playbook.js');
+const { who, blankName, channel } = require('../../crm/playbook.js');
 const { getSettings, saveDoc, docUrl } = require('./crm-docs');
 const gcal = require('./crm-gcal');
 const crew = require('./crm-crew');
@@ -38,7 +38,7 @@ const TOOLS = [
   { name: 'create_invoice', description: 'Create an invoice for a lead (usually after the job is Done). Line items before HST. paid = deposit or amount already received. Sets the lead to Done with the final price. Returns the customer link; then use draft_text to send it.',
     input_schema: { type: 'object', properties: { leadId: { type: 'string' }, items: { type: 'array', items: { type: 'object', properties: { desc: { type: 'string' }, qty: { type: 'number' }, price: { type: 'number' } }, required: ['desc', 'price'] } }, discount: { type: 'number' }, paid: { type: 'number' }, notes: { type: 'string' }, fromQuoteId: { type: 'string', description: 'Copy the line items from this quote if the user says "invoice the quote".' } }, required: ['leadId'] } },
   { name: 'mark_paid', description: 'Record a payment on an invoice (amount in dollars). Marks it Paid when the balance reaches zero.', input_schema: { type: 'object', properties: { docId: { type: 'string' }, amount: { type: 'number' } }, required: ['docId', 'amount'] } },
-  { name: 'draft_text', description: 'Prepare a text message to a customer or partner. It is NOT sent: the user sees it and taps Send. Write it in a calm, professional, friendly voice from GTA Junk and Property Cleanout; first name only; no emojis unless asked. Include any quote/invoice link you created.',
+  { name: 'draft_text', description: 'Prepare a message to a customer or partner. It goes on WhatsApp if the customer wrote on WhatsApp, otherwise as a text. It is NOT sent: the user sees it and taps Send. Write it in a calm, professional, friendly voice from GTA Junk and Property Cleanout; first name only; no emojis unless asked. Include any quote/invoice link you created.',
     input_schema: { type: 'object', properties: { leadId: { type: 'string' }, partnerId: { type: 'string' }, to: { type: 'string', description: 'Phone number if no lead/partner.' }, body: { type: 'string' }, purpose: { type: 'string', enum: ['reply', 'quote', 'invoice', 'booking', 'reminder', 'review', 'followup', 'other'] } }, required: ['body'] } },
   { name: 'find_partners', description: 'Search referral partners (realtors, estate lawyers, property managers...).', input_schema: { type: 'object', properties: { query: { type: 'string' } } } },
   { name: 'log_partner_visit', description: 'Log a card drop / visit / call with a partner and set the next touch date.', input_schema: { type: 'object', properties: { id: { type: 'string' }, text: { type: 'string' }, nextTouch: { type: 'string' }, stage: { type: 'string' } }, required: ['id', 'text'] } },
@@ -154,13 +154,13 @@ async function runTool(name, input, ctx) {
       return { id: doc.id, paid: doc.paid, balance: doc.balance };
     }
     case 'draft_text': {
-      let to = input.to, who = '';
-      if (input.leadId) { const l = await getLead(input.leadId); if (l && bizOf(l) === 'cps') return CPS_NOT_YET; if (l) { to = l.phone; who = l.name; } }
+      let to = input.to, who = '', ch = { via: 'sms' };
+      if (input.leadId) { const l = await getLead(input.leadId); if (l && bizOf(l) === 'cps') return CPS_NOT_YET; if (l) { to = l.phone; who = l.name; ch = channel(l); } }
       if (input.partnerId) { const p = await store.get(`partner/${input.partnerId}`, { type: 'json' }); if (p) { to = p.phone; who = p.name || p.company; } }
       const digits = String(to || '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
-      if (digits.length !== 10) return { error: 'No valid phone number for this person. Ask the user for it.' };
-      pending.push({ kind: 'sms', to: '+1' + digits, who, leadId: input.leadId || '', partnerId: input.partnerId || '', purpose: input.purpose || 'other', body: clean(input.body, 1200) });
-      return { drafted: true, note: 'Shown to the user with a Send button. Not sent yet.' };
+      if (digits.length !== 10 && ch.via !== 'whatsapp') return { error: 'No valid phone number for this person. Ask the user for it.' };
+      pending.push({ kind: 'sms', to: digits.length === 10 ? '+1' + digits : '', who, leadId: input.leadId || '', partnerId: input.partnerId || '', purpose: input.purpose || 'other', body: clean(input.body, 1200) });
+      return { drafted: true, note: `Shown to the user with a Send button. Not sent yet. It will go ${ch.via !== 'whatsapp' ? 'as a text message' : ch.open ? 'on WhatsApp, where the customer wrote' : 'nowhere on WhatsApp: over 24 hours since they wrote there, so the user must send it as a text or call. Tell them.'}` };
     }
     case 'find_partners': {
       const q = clean(input.query, 100).toLowerCase();

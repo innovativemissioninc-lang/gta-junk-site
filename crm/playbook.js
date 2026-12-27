@@ -210,5 +210,12 @@
     return Object.values(rows).map((r) => ({ ...r, perBooked: r.spend && r.booked ? r.spend / r.booked : 0 })).sort((a, b) => b.paid - a.paid || b.booked - a.booked || b.leads - a.leads);
   }
 
-  return { sourceOf, results, who, title, blankName, shortJob, shortTown, STEPS, stateOf, docKind, message, tasks, PURPOSE_CHECK, addDays };
+  /** Where a reply should go: the channel the customer last wrote on. open = WhatsApp still allows a reply (24 hours). */
+  function channel(l) {
+    if (!l || !l.wa) return { via: 'sms', open: false };
+    const last = (l.notes || []).find((n) => n.in && /^Customer \(text/.test(n.by || ''));
+    return { via: last && !/whatsapp/i.test(last.by) ? 'sms' : 'whatsapp', open: Date.now() - Date.parse(l.wa.last) < 864e5 };
+  }
+
+  return { channel, sourceOf, results, who, title, blankName, shortJob, shortTown, STEPS, stateOf, docKind, message, tasks, PURPOSE_CHECK, addDays };
 });

@@ -100,7 +100,7 @@
   async function doTask(t) {
     const l = lead(t.leadId); const a = t.action;
     if (a.kind === 'go') return go(a.href);
-    if (a.kind === 'sms') { if (!l.phone) { toast('Add a phone number first'); return go('#/lead/' + l.id); } return confirmSend({ to: l.phone, who: l.name, leadId: l.id, purpose: a.purpose, body: pbText(a.purpose, l) }, () => render()); }
+    if (a.kind === 'sms') { if (!l.phone && PB.channel(l).via !== 'whatsapp') { toast('Add a phone number first'); return go('#/lead/' + l.id); } return confirmSend({ to: l.phone, who: l.name, leadId: l.id, purpose: a.purpose, body: pbText(a.purpose, l) }, () => render()); }
     if (a.kind === 'check') {
       if (a.key === 'deposit') return depositPrompt(l);
       if (a.key === 'paid') { const inv = PB.stateOf(l, S.docs).invoice; if (inv) return go('#/doc/' + inv.id); }
@@ -281,16 +281,28 @@
     const pick = document.getElementById('calDay'); pick.onchange = (e) => go(e.target.value || t); pick.onclick = () => { try { pick.showPicker(); } catch (e) {} };
   }
 
-  // ---------- send a text from the business number (always confirmed) ----------
+  // ---------- where a message goes: the channel the customer wrote on, with a way to switch ----------
+  function route(msg) {
+    const l = msg.leadId && S.leads.find((x) => x.id === msg.leadId), c = PB.channel(l), phone = String(msg.to || '').replace(/\D/g, '').length >= 10;
+    const via = msg.via || (c.via === 'whatsapp' && !c.open && phone ? 'sms' : c.via);
+    return { via, wa: !!(l && l.wa), open: c.open, phone, late: c.via === 'whatsapp' && !c.open,
+      btn: via === 'whatsapp' ? 'Send on WhatsApp' : 'Send as text', to: via === 'whatsapp' ? 'WhatsApp' : 'text to ' + (msg.to || '') };
+  }
+  const routeNote = (r) => `${r.late && r.via === 'sms' ? '<div class="small muted">They wrote on WhatsApp, but WhatsApp only allows a reply within 24 hours. This will go as a text from the 365 number.</div>' : ''}${r.wa && r.open && r.phone ? `<button class="linkbtn" data-via="${r.via === 'whatsapp' ? 'sms' : 'whatsapp'}">${r.via === 'whatsapp' ? 'Send as a text instead' : 'Send on WhatsApp instead'}</button>` : ''}`;
+
+  // ---------- send a message to a customer (always confirmed) ----------
   function confirmSend(msg, onSent) {
     const wrap = document.createElement('div'); wrap.className = 'sheet-bg';
-    wrap.innerHTML = `<div class="sheet"><div class="title">Text ${esc(msg.who || msg.to)}</div><div class="muted small">From the GTA Junk number to ${esc(msg.to)}</div>
-      <textarea class="in" rows="6" id="smsBody">${esc(msg.body)}</textarea><div class="btns"><button class="btn" id="smsSend">Send text</button><button class="btn ghost" id="smsCancel">Cancel</button></div></div>`;
+    wrap.innerHTML = `<div class="sheet"><div class="title">Message ${esc(msg.who || msg.to)}</div><div class="muted small" id="smsTo"></div>
+      <textarea class="in" rows="6" id="smsBody">${esc(msg.body)}</textarea><div id="smsRoute"></div><div class="btns"><button class="btn" id="smsSend"></button><button class="btn ghost" id="smsCancel">Cancel</button></div></div>`;
     document.body.appendChild(wrap);
+    let r = route(msg);
+    const paint = () => { wrap.querySelector('#smsTo').textContent = r.via === 'whatsapp' ? 'On WhatsApp, where they wrote to you' : 'As a text from the 365 number to ' + msg.to; wrap.querySelector('#smsRoute').innerHTML = routeNote(r); wrap.querySelector('#smsSend').textContent = r.btn; const sw = wrap.querySelector('[data-via]'); if (sw) sw.onclick = () => { r = route({ ...msg, via: sw.dataset.via }); paint(); }; };
+    paint();
     wrap.querySelector('#smsCancel').onclick = () => wrap.remove();
     wrap.querySelector('#smsSend').onclick = async (e) => {
       e.target.disabled = true;
-      try { const r = await api('sendSms', { ...msg, body: wrap.querySelector('#smsBody').value }); wrap.remove(); toast(r.booked ? 'Sent ✓ Job booked' : 'Text sent ✓'); load(true).catch(() => {}); if (onSent) onSent(); }
+      try { const out = await api('sendSms', { ...msg, via: r.via, body: wrap.querySelector('#smsBody').value }); wrap.remove(); toast(out.booked ? 'Sent ✓ Job booked' : r.via === 'whatsapp' ? 'Sent on WhatsApp ✓' : 'Text sent ✓'); load(true).catch(() => {}); if (onSent) onSent(); }
       catch (err) { toast(err.message); e.target.disabled = false; }
     };
   }
@@ -494,8 +506,8 @@
   function bubble(m, i) {
     if (m.role === 'user') return `<div class="bub me">${(m.photos || []).map((k) => S.pics && S.pics[k] ? `<img class="bpic" src="${S.pics[k]}" alt="Photo you sent">` : '<div>📷 Photo</div>').join('')}${esc(m.text)}</div>`;
     const cards = (m.pending || []).map((p, j) => p.done ? `<div class="pcard done">✓ ${p.done === 'sent' ? 'Sent to' : 'Cancelled:'} ${esc(p.who || p.to)}</div>` :
-      `<div class="pcard"><div class="small muted">Text to <b>${esc(p.who || p.to)}</b> · ${esc(p.to)}</div><textarea class="in" rows="4" data-pb="${i}-${j}" ${p.kind === 'onway' ? 'readonly' : ''}>${esc(p.body)}</textarea>
-       <div class="btns"><button class="btn" data-psend="${i}-${j}">Send</button><button class="btn ghost" data-pcancel="${i}-${j}">Cancel</button></div></div>`).join('');
+      `<div class="pcard"><div class="small muted">To <b>${esc(p.who || p.to)}</b> · ${esc(p.kind === 'onway' ? 'text to ' + p.to : route(p).to)}</div><textarea class="in" rows="4" data-pb="${i}-${j}" ${p.kind === 'onway' ? 'readonly' : ''}>${esc(p.body)}</textarea>${p.kind === 'onway' ? '' : routeNote(route(p)).replace('data-via=', `data-pv="${i}-${j}" data-via=`)}
+       <div class="btns"><button class="btn" data-psend="${i}-${j}">${p.kind === 'onway' ? 'Send' : route(p).btn}</button><button class="btn ghost" data-pcancel="${i}-${j}">Cancel</button></div></div>`).join('');
     const docs = (m.docs || []).map((d) => `<a class="btn ghost small-btn" href="${esc(d.link)}" target="_blank" rel="noopener">📄 Open ${d.type} ${esc(d.id)} (${money(d.total)})</a>`).join(' ');
     return `<div class="bub bot">${esc(m.text)}${docs ? '<div class="btns">' + docs + '</div>' : ''}</div>${cards}`;
   }
@@ -527,10 +539,11 @@
     const le = document.getElementById('liveEnd'); if (le) le.onclick = () => stopLive();
     root.querySelectorAll('[data-psend]').forEach((b) => b.onclick = async () => {
       const [i, j] = b.dataset.psend.split('-').map(Number); const p = S.chat[i].pending[j];
-      b.disabled = true;
-      try { if (p.kind === 'onway') await api('crewUpdate', { leadId: p.leadId, kind: 'onway', minutes: p.minutes }); else await api('sendSms', { ...p, body: root.querySelector(`[data-pb="${i}-${j}"]`).value }); p.done = 'sent'; saveChat(); toast('Text sent ✓'); load(true).catch(() => {}); viewAssistant(); }
+      b.disabled = true; const via = p.kind === 'onway' ? 'sms' : route(p).via;
+      try { if (p.kind === 'onway') await api('crewUpdate', { leadId: p.leadId, kind: 'onway', minutes: p.minutes }); else await api('sendSms', { ...p, via, body: root.querySelector(`[data-pb="${i}-${j}"]`).value }); p.done = 'sent'; saveChat(); toast(via === 'whatsapp' ? 'Sent on WhatsApp ✓' : 'Text sent ✓'); load(true).catch(() => {}); viewAssistant(); }
       catch (err) { toast(err.message); b.disabled = false; }
     });
+    root.querySelectorAll('[data-pv]').forEach((b) => b.onclick = () => { const [i, j] = b.dataset.pv.split('-').map(Number), p = S.chat[i].pending[j]; p.body = root.querySelector(`[data-pb="${i}-${j}"]`).value; p.via = b.dataset.via; saveChat(); viewAssistant(); });
     root.querySelectorAll('[data-pcancel]').forEach((b) => b.onclick = () => { const [i, j] = b.dataset.pcancel.split('-').map(Number); S.chat[i].pending[j].done = 'cancelled'; saveChat(); viewAssistant(); });
   }
   function listen(box, onDone) {
@@ -1062,7 +1075,7 @@
       try { const r = await api('note', { id: l.id, text: t }); upsert(S.leads, r.record); viewLead(l.id); } catch (err) { toast(err.message); }
     });
     $app.querySelectorAll('[data-pb]').forEach((b) => b.onclick = () => {
-      if (!ph) return toast('Add a phone number first');
+      if (!ph && PB.channel(l).via !== 'whatsapp') return toast('Add a phone number first');
       if ((l.checks || {}).optOut && !confirm(l.name + ' opted out of texts. Send anyway?')) return;
       confirmSend({ to: l.phone, who: l.name, leadId: l.id, purpose: b.dataset.pb || 'other', body: b.dataset.pb ? pbText(b.dataset.pb, l) : '' }, () => viewLead(l.id));
     });
