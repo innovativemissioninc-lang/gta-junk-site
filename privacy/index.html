@@ -43,10 +43,10 @@
       gtag('consent', 'update', {ad_storage:'granted', ad_user_data:'granted', ad_personalization:'denied', analytics_storage:'granted'});
       var s = document.createElement('script'); s.async = true; s.src = 'https://www.googletagmanager.com/gtag/js?id=' + GA; document.head.appendChild(s);
       gtag('js', new Date()); gtag('config', GA); gtag('config', AW);
-      /* Future trackers go HERE ONLY, so they obey Accept/Decline. Meta Pixel: set META to the pixel ID
-         (and update /privacy/ section 7 the same day). check-consent.sh blocks trackers placed anywhere else. */
-      var META = '';
-      if (META) { !function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js'); fbq('init', META); fbq('track', 'PageView'); }
+      /* Future trackers go HERE ONLY, so they obey Accept/Decline. Meta Pixel (Dec 26 2026): loads only on Accept given
+         after the bar named Facebook; automatic event capture is off. Keep /privacy/ section 7 in step. check-consent.sh blocks trackers placed anywhere else. */
+      var META = '1218590700697445';
+      if (META && (function(){ try { return localStorage.getItem('gtajunk_consent_fb') === 'granted'; } catch(e) { return false; } })()) { !function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js'); fbq('set', 'autoConfig', false, META); fbq('init', META); fbq('track', 'PageView'); }
     };
     if (window.gtjConsent() === 'granted') window.gtjLoadTags();
   })();
@@ -64,6 +64,7 @@
     document.querySelectorAll('a[href^="tel:"], a[href^="sms:"]').forEach(function(a){
       a.addEventListener('click', function(){
         send('conversion', { send_to: 'AW-18458228505/D3h4CLrexMQdEJnuyOFE', value: 150, currency: 'CAD', transport_type: 'beacon' });
+        if (typeof fbq === 'function' && !/^(go|gotext|gocall|gomail)$/.test(a.id)) fbq('track', 'Contact');
         send('phone_click', {
           page_path: page,
           link_location: a.closest('nav') ? 'nav'
@@ -85,6 +86,7 @@
         };
         var value = VAL[n] || 300;
         send('conversion', { send_to: 'AW-18458228505/kqfrCK7bxMQdEJnuyOFE', value: value, currency: 'CAD', transport_type: 'beacon' });
+        if (typeof fbq === 'function') fbq('track', 'Lead');
         send('generate_lead', { form_name: n, page_path: page, currency: 'CAD', value: value });
         send('form_submit',   { form_name: n, page_path: page });
       });
@@ -139,7 +141,7 @@
 <section><div class="wrap"><div class="lg-wrap lg">
 
 <h1>Privacy Policy</h1>
-<p class="lg-upd">Last updated: 19 December 2026</p>
+<p class="lg-upd">Last updated: 26 December 2026</p>
 
 <p>GTA Junk and Property Cleanout Inc. ("we", "us") provides junk removal and property cleanout services across the Greater Toronto Area. This policy explains what personal information we collect, why we collect it, who we share it with, and what you can ask us to do with it.</p>
 <p>We handle this under Canada's <strong>Personal Information Protection and Electronic Documents Act (PIPEDA)</strong>.</p>
@@ -167,9 +169,9 @@
 <h3>When you call or text us</h3>
 <p>Calls to our business line may be answered by an AI phone assistant that tells you it is an AI, answers questions and takes your details. The call is recorded and transcribed so your message reaches us accurately. If you agree during the call, we send you one text message with how to send photos. Text messages to our business numbers are forwarded to us. Reply STOP to any text and we won't text you again.</p>
 <h3>When you message us on WhatsApp, Facebook or Instagram</h3>
-<p>We may advertise on Facebook and Instagram, and some of those ads open a WhatsApp chat with our business number or a short Meta form. Meta (the company behind Facebook, Instagram and WhatsApp) handles those messages and forms under its own privacy policy, and tells us that one of our ads led to a conversation. We see your name, phone number and what you send us. We do not put the Meta Pixel or any other Meta tracking code on this website.</p>
+<p>We may advertise on Facebook and Instagram, and some of those ads open a WhatsApp chat with our business number or a short Meta form. Meta (the company behind Facebook, Instagram and WhatsApp) handles those messages and forms under its own privacy policy, and tells us that one of our ads led to a conversation. We see your name, phone number and what you send us. Our website also uses the Meta Pixel, but only if you click Accept on the cookie bar (see section 7).</p>
 <h3>When you visit this website</h3>
-<p>Only if you click <strong>Accept</strong> on our cookie bar, we use Google Analytics 4 to understand how the site is used and Google Ads to measure which ads bring in enquiries. If you click <strong>Decline</strong>, or make no choice, neither of them loads and nothing below is collected. With your OK they place cookies in your browser and collect:</p>
+<p>Only if you click <strong>Accept</strong> on our cookie bar, we use Google Analytics 4 to understand how the site is used, and Google Ads and the Meta Pixel to measure which ads bring in enquiries. If you click <strong>Decline</strong>, or make no choice, none of them loads and nothing below is collected. With your OK they place cookies in your browser and collect:</p>
 <ul>
 <li>Pages viewed, time on page, and how you arrived at the site</li>
 <li>Approximate location (city level), device type and browser</li>
@@ -202,7 +204,7 @@
 <tr><th>Provider</th><th>What they handle</th></tr>
 <tr><td>Netlify</td><td>Website hosting and storage of form submissions, including uploaded photographs</td></tr>
 <tr><td>Google (Analytics, Ads and Maps) &mdash; only if you click Accept</td><td>Website analytics, measuring which ads lead to enquiries, and the map of our service area</td></tr>
-<tr><td>Meta (Facebook, Instagram, WhatsApp)</td><td>Messages and forms you send us through our Facebook or Instagram ads, pages or WhatsApp</td></tr>
+<tr><td>Meta (Facebook, Instagram, WhatsApp)</td><td>Messages and forms you send us through our Facebook or Instagram ads, pages or WhatsApp. Only if you click Accept: which pages you visit here and whether you call, text or send an enquiry, so we can measure and improve our ads</td></tr>
 <tr><td>Google Workspace / Gmail</td><td>Email, including enquiry notifications</td></tr>
 <tr><td>Anthropic (Claude)</td><td>The Rocky chat replies, the See Your Price video estimate, and AI tools we use to organise enquiries and draft replies (we review every message before it is sent)</td></tr>
 <tr><td>ElevenLabs</td><td>Rocky's voice and our AI phone assistant (call recordings and transcripts)</td></tr>
@@ -223,14 +225,14 @@
 </ul>
 
 <h2 id="cookies">7. Cookies and your choices</h2>
-<p>When you first visit, a bar at the bottom of the page asks whether we may use Google Analytics, Google Ads measurement and Google Maps. Here is exactly what each choice does:</p>
+<p>When you first visit, a bar at the bottom of the page asks whether we may use Google Analytics, Google Ads measurement, the Meta (Facebook) Pixel and Google Maps. Here is exactly what each choice does:</p>
 <ul>
-<li><strong>Accept:</strong> the Google tag loads. Google Analytics sets cookies that tell us which pages are useful, and Google Ads sets conversion-measurement cookies that tell us when someone who clicked one of our ads goes on to call us or send an enquiry. The Google map in our footer also loads. We have not turned on remarketing, ad personalisation or Google Signals, and we do not sell your data.</li>
-<li><strong>Decline, or no choice yet:</strong> the Google tag is never downloaded, so no Google Analytics or Google Ads cookies are set and no visit data is sent to Google. The footer map stays switched off until you click &ldquo;Show map&rdquo; on it.</li>
+<li><strong>Accept:</strong> the Google tag loads. Google Analytics sets cookies that tell us which pages are useful, and Google Ads sets conversion-measurement cookies that tell us when someone who clicked one of our ads goes on to call us or send an enquiry. The Meta Pixel also loads and sets cookies. It tells Meta which pages you visit here and when you tap to call, text or send an enquiry, along with your IP address and browser details, so Meta can measure our Facebook and Instagram ads and show them to people more likely to need us. Meta can link this to your Facebook or Instagram account under its own privacy policy. We do not send it what you type into our forms. The Google map in our footer also loads. We have not turned on remarketing, ad personalisation or Google Signals in our Google tools, and we do not sell your data.</li>
+<li><strong>Decline, or no choice yet:</strong> the Google tag is never downloaded, so no Google Analytics or Google Ads cookies are set and no visit data is sent to Google. The Meta Pixel is not downloaded either. The footer map stays switched off until you click &ldquo;Show map&rdquo; on it.</li>
 </ul>
 <p>We remember your choice in your own browser (local storage, not a cookie) so we don't ask on every page. To change it, use the <a href="#cookies" onclick="return window.gtjCookieChoices?gtjCookieChoices(event):true">Cookie choices</a> link at the bottom of any page. Clearing your browser data also resets it.</p>
-<p>There is no Meta Pixel or other advertising tracker on this site. Rocky's code is loaded from unpkg and ElevenLabs as described in section 5.</p>
-<p>You can also block or delete cookies in your browser settings, use private or incognito mode, install the <a href="https://tools.google.com/dlpage/gaoptout" rel="nofollow noopener" target="_blank">Google Analytics Opt-out Browser Add-on</a>, or manage ads in <a href="https://myadcenter.google.com/" rel="nofollow noopener" target="_blank">Google My Ad Center</a>.</p>
+<p>There are no advertising trackers on this site other than the Google tag and Meta Pixel described above. Rocky's code is loaded from unpkg and ElevenLabs as described in section 5.</p>
+<p>You can also block or delete cookies in your browser settings, use private or incognito mode, install the <a href="https://tools.google.com/dlpage/gaoptout" rel="nofollow noopener" target="_blank">Google Analytics Opt-out Browser Add-on</a>, or manage ads in <a href="https://myadcenter.google.com/" rel="nofollow noopener" target="_blank">Google My Ad Center</a> or your <a href="https://www.facebook.com/adpreferences" rel="nofollow noopener" target="_blank">Facebook ad preferences</a>.</p>
 <p>Declining does not affect your ability to use this site or to contact us.</p>
 
 <h2>8. Photographs of your property &mdash; our commitments</h2>
@@ -317,14 +319,14 @@
 @media(max-width:700px){#ckbar{bottom:64px;font-size:13.5px;padding:12px 14px}}
 </style>
 <div id="ckbar" role="region" aria-label="Cookie choices">
-  <span>With your OK, we use Google Analytics and Google Ads cookies to see which pages help and whether our ads bring in enquiries, and we show Google Maps. Decline and none of it loads; the site works the same. <a href="/privacy/#cookies">Privacy Policy</a></span>
+  <span>With your OK, we use Google and Facebook (Meta) cookies to see which pages help and whether our ads bring in enquiries, and we show Google Maps. Decline and none of it loads; the site works the same. <a href="/privacy/#cookies">Privacy Policy</a></span>
   <span class="ckbtns"><button type="button" id="ckno">Decline</button><button type="button" id="ckyes">Accept</button></span>
 </div>
 <script>
 (function(){
   function maps(){ document.querySelectorAll('iframe[data-consent-src]').forEach(function(f){ if(!f.src){ f.src=f.getAttribute('data-consent-src'); } f.style.display=''; var p=f.previousElementSibling; if(p&&p.classList.contains('map-consent')) p.remove(); }); }
   window.gtjShowMap = function(btn){ var f=btn.closest('.map-consent').nextElementSibling; if(f){ f.src=f.getAttribute('data-consent-src'); f.style.display=''; btn.closest('.map-consent').remove(); } };
-  function set(v){ try{ localStorage.setItem('gtajunk_consent', v); localStorage.removeItem('gtajunk_ck'); }catch(e){} }
+  function set(v){ try{ localStorage.setItem('gtajunk_consent', v); localStorage.setItem('gtajunk_consent_fb', v); localStorage.removeItem('gtajunk_ck'); }catch(e){} }
   var b=document.getElementById('ckbar'); if(!b) return;
   function show(){ b.style.display='flex'; window.dispatchEvent(new Event('resize')); }
   function hide(){ b.style.display='none'; window.dispatchEvent(new Event('resize')); }

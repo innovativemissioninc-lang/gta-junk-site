@@ -34,10 +34,10 @@
       gtag('consent', 'update', {ad_storage:'granted', ad_user_data:'granted', ad_personalization:'denied', analytics_storage:'granted'});
       var s = document.createElement('script'); s.async = true; s.src = 'https://www.googletagmanager.com/gtag/js?id=' + GA; document.head.appendChild(s);
       gtag('js', new Date()); gtag('config', GA); gtag('config', AW);
-      /* Future trackers go HERE ONLY, so they obey Accept/Decline. Meta Pixel: set META to the pixel ID
-         (and update /privacy/ section 7 the same day). check-consent.sh blocks trackers placed anywhere else. */
-      var META = '';
-      if (META) { !function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js'); fbq('init', META); fbq('track', 'PageView'); }
+      /* Future trackers go HERE ONLY, so they obey Accept/Decline. Meta Pixel (Dec 26 2026): loads only on Accept given
+         after the bar named Facebook; automatic event capture is off. Keep /privacy/ section 7 in step. check-consent.sh blocks trackers placed anywhere else. */
+      var META = '1218590700697445';
+      if (META && (function(){ try { return localStorage.getItem('gtajunk_consent_fb') === 'granted'; } catch(e) { return false; } })()) { !function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js'); fbq('set', 'autoConfig', false, META); fbq('init', META); fbq('track', 'PageView'); }
     };
     if (window.gtjConsent() === 'granted') window.gtjLoadTags();
   })();
@@ -55,6 +55,7 @@
     document.querySelectorAll('a[href^="tel:"], a[href^="sms:"]').forEach(function(a){
       a.addEventListener('click', function(){
         send('conversion', { send_to: 'AW-18458228505/D3h4CLrexMQdEJnuyOFE', value: 150, currency: 'CAD', transport_type: 'beacon' });
+        if (typeof fbq === 'function' && !/^(go|gotext|gocall|gomail)$/.test(a.id)) fbq('track', 'Contact');
         send('phone_click', {
           page_path: page,
           link_location: a.closest('nav') ? 'nav'
@@ -76,6 +77,7 @@
         };
         var value = VAL[n] || 300;
         send('conversion', { send_to: 'AW-18458228505/kqfrCK7bxMQdEJnuyOFE', value: value, currency: 'CAD', transport_type: 'beacon' });
+        if (typeof fbq === 'function') fbq('track', 'Lead');
         send('generate_lead', { form_name: n, page_path: page, currency: 'CAD', value: value });
         send('form_submit',   { form_name: n, page_path: page });
       });
@@ -251,14 +253,14 @@
 @media(max-width:700px){#ckbar{bottom:64px;font-size:13.5px;padding:12px 14px}}
 </style>
 <div id="ckbar" role="region" aria-label="Cookie choices">
-  <span>With your OK, we use Google Analytics and Google Ads cookies to see which pages help and whether our ads bring in enquiries, and we show Google Maps. Decline and none of it loads; the site works the same. <a href="/privacy/#cookies">Privacy Policy</a></span>
+  <span>With your OK, we use Google and Facebook (Meta) cookies to see which pages help and whether our ads bring in enquiries, and we show Google Maps. Decline and none of it loads; the site works the same. <a href="/privacy/#cookies">Privacy Policy</a></span>
   <span class="ckbtns"><button type="button" id="ckno">Decline</button><button type="button" id="ckyes">Accept</button></span>
 </div>
 <script>
 (function(){
   function maps(){ document.querySelectorAll('iframe[data-consent-src]').forEach(function(f){ if(!f.src){ f.src=f.getAttribute('data-consent-src'); } f.style.display=''; var p=f.previousElementSibling; if(p&&p.classList.contains('map-consent')) p.remove(); }); }
   window.gtjShowMap = function(btn){ var f=btn.closest('.map-consent').nextElementSibling; if(f){ f.src=f.getAttribute('data-consent-src'); f.style.display=''; btn.closest('.map-consent').remove(); } };
-  function set(v){ try{ localStorage.setItem('gtajunk_consent', v); localStorage.removeItem('gtajunk_ck'); }catch(e){} }
+  function set(v){ try{ localStorage.setItem('gtajunk_consent', v); localStorage.setItem('gtajunk_consent_fb', v); localStorage.removeItem('gtajunk_ck'); }catch(e){} }
   var b=document.getElementById('ckbar'); if(!b) return;
   function show(){ b.style.display='flex'; window.dispatchEvent(new Event('resize')); }
   function hide(){ b.style.display='none'; window.dispatchEvent(new Event('resize')); }
