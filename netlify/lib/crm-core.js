@@ -68,6 +68,7 @@ async function verify(store, token) {
 }
 const publicUser = (u) => ({ name: u.name, role: u.role, email: u.email || '', title: u.title || '', phone: u.phone || '' });
 
+exports.verify = verify; // also used by page-tally.mjs
 exports.handle = async (event, store) => {
   if (event.httpMethod !== 'POST') return json(405, { error: 'POST only' });
   let body;

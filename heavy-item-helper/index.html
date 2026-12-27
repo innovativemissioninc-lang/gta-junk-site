@@ -468,7 +468,7 @@ function tripOf(from, to) {
     if(window.PREVIEW){fine('This is the preview, so nothing was sent. On the live page, the text arrives right away.');return}
     $('ms').disabled=true;
     fetch('/api/move-request',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items:[].filter.call(f.i,function(x){return x.checked}).map(function(x){return x.getAttribute('data-i')}),other:$('what').value,where:f.w.value,stairs:f.s.value,soon:f.t.value,weight:$('wt').hidden?'':f.h.value,from:$('from').value,to:f.w.value==='away'?$('to').value:'',name:$('mn').value,phone:p,website:$('mw').value,tags:tags()})})
-      .then(function(x){return x.json().then(function(j){if(!x.ok||!j.ok)throw j;fine('We just texted you'+(j.from?' from '+j.from:'')+'. Answer that text and we\'ll take it from there.');if(typeof fbq==='function')fbq('track','Lead');if(typeof gtag==='function')gtag('event','generate_lead',{form_name:'move-request',page_path:location.pathname})})})
+      .then(function(x){return x.json().then(function(j){if(!x.ok||!j.ok)throw j;did('text_me_sent');fine('We just texted you'+(j.from?' from '+j.from:'')+'. Answer that text and we\'ll take it from there.');if(typeof fbq==='function')fbq('track','Lead');if(typeof gtag==='function')gtag('event','generate_lead',{form_name:'move-request',page_path:location.pathname})})})
       .catch(function(j){bad(j&&j.error==='phone'?'Please check your cell number.':'The text did not go through. Please call us at 416-659-5401.')});
   });
   // Phone bar: opens the picker first, then sends the finished message. It steps aside when the real button is on screen.
@@ -481,9 +481,21 @@ function tripOf(from, to) {
   [$('go'),$('gotext'),$('gocall'),$('gomail')].forEach(function(a){a.addEventListener('click',function(){if(typeof fbq==='function')fbq('track','Contact');if(typeof gtag==='function')gtag('event','whatsapp_click',{link_location:a.id==='go'?'builder':'bar',page_path:location.pathname})})});
   // Which steps people reach, so we can see where they stop. Counted only after Accept, once per visit each. Never what they typed or picked.
   var hit={};
+  // Our own anonymous count of the same steps: no cookie, nothing saved on the phone, no IP or answers kept. Off after Decline and on our own CRM devices.
+  var T0=0,seen=0,got=[],vid=Array.from(crypto.getRandomValues(new Uint8Array(8)),function(x){return('0'+x.toString(16)).slice(-2)}).join('');
+  function mine(){try{return window.gtjConsent()==='denied'||!!localStorage.getItem('gtjcrm_token')||navigator.webdriver&&!window.TALLY_TEST}catch(e){return false}}
+  function tally(){if(window.PREVIEW||mine())return;var b=JSON.stringify({id:vid,src:(tags()||{}).content||(document.referrer.indexOf('google.')>0?'google':''),steps:got,sec:Math.round((seen+(T0?Date.now()-T0:0))/1000),phone:phoneLike});
+    if(!(navigator.sendBeacon&&navigator.sendBeacon('/api/page-tally',b)))fetch('/api/page-tally',{method:'POST',body:b,keepalive:true}).catch(function(){})}
+  function did(n){if(got.indexOf(n)<0){got.push(n);tally()}}
+  if(!document.hidden)T0=Date.now();
+  document.addEventListener('visibilitychange',function(){if(document.hidden){if(T0){seen+=Date.now()-T0;T0=0}tally()}else T0=Date.now()});
+  addEventListener('pagehide',function(){if(T0){seen+=Date.now()-T0;T0=0}tally()});
+  [1.5,10,30,60,120].forEach(function(x){setTimeout(function(){if(!document.hidden)tally()},x*1000)});
+  $('bgo').addEventListener('click',function(){did('price_button')});
   function step(n){if(hit[n]||!window.__gtjTags||typeof gtag!=='function')return;hit[n]=1;gtag('event','move_'+n,{page_path:location.pathname})}
-  f.addEventListener('change',function(e){var t=e.target,n={i:'1_item',w:'2_where',s:'3_stairs',t:'4_when'}[t.name]||({from:'5_address',to:'5_address'}[t.id]);if(n){step('0_saw_picker');step(n)}});
-  [['go','send_whatsapp'],['gotext','send_text'],['gocall','send_call'],['gomail','send_email'],['flip','text_me_open']].forEach(function(x){var a=$(x[0]);if(a)a.addEventListener('click',function(){step(x[1])})});
+  f.addEventListener('change',function(e){var t=e.target,n={i:'1_item',w:'2_where',s:'3_stairs',t:'4_when'}[t.name]||({from:'5_address',to:'5_address'}[t.id]);if(n){step('0_saw_picker');step(n);did(n.slice(2))}});
+  [['go','send_whatsapp'],['gotext','send_text'],['gocall','send_call'],['gomail','send_email'],['flip','text_me_open']].forEach(function(x){var a=$(x[0]);if(a)a.addEventListener('click',function(){step(x[1]);did(x[1].replace('send_',''))})});
+  document.querySelectorAll('a[href^="tel:"]').forEach(function(a){if(a.id!=='gocall')a.addEventListener('click',function(){did('call')})});
   if('IntersectionObserver' in window)new IntersectionObserver(function(e,o){if(e[0].isIntersecting&&window.__gtjTags){step('0_saw_picker');o.disconnect()}},{threshold:.2}).observe(f.querySelector('fieldset'));
 })();
 </script>
@@ -500,10 +512,10 @@ function tripOf(from, to) {
 .map-consent{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:200px;background:#0F172A;color:#CBD5E1;border-radius:12px;padding:18px;text-align:center;font:14px/1.45 Arial,Helvetica,sans-serif}
 .map-consent button{border:0;border-radius:999px;padding:9px 16px;background:#F97316;color:#fff;font-weight:700;cursor:pointer}
 .map-consent a{color:#FDBA74}
-@media(max-width:700px){#ckbar{bottom:64px;font-size:13.5px;padding:12px 14px}}
+@media(max-width:700px){#ckbar{left:10px;right:10px;bottom:calc(84px + env(safe-area-inset-bottom));flex-wrap:nowrap;gap:10px;font-size:12.5px;line-height:1.3;padding:8px 10px}#ckbar span{flex:1 1 auto}#ckbar .ckbtns{gap:6px;flex:none}#ckbar button{padding:0 13px;min-height:42px;font-size:13.5px}}
 </style>
 <div id="ckbar" role="region" aria-label="Cookie choices">
-  <span>With your OK, we use Google and Facebook (Meta) cookies to see which pages help and whether our ads bring in enquiries, and we show Google Maps. Decline and none of it loads; the site works the same. <a href="/privacy/#cookies">Privacy Policy</a></span>
+  <span>OK to use Google and Facebook (Meta) cookies to see if our ads work, and show Google Maps? <a href="/privacy/#cookies">Details</a></span>
   <span class="ckbtns"><button type="button" id="ckno">Decline</button><button type="button" id="ckyes">Accept</button></span>
 </div>
 <script>
