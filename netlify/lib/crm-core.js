@@ -160,6 +160,15 @@ exports.handle = async (event, store) => {
         docs: allDocs.map((d) => ({ ...d, url: docs.docUrl(d) })), settings: { ...settings, estimator: walkthrough.estimatorFrom(settings) } });
     }
 
+    if (a.startsWith('learn')) { // what the AI has learned about the business: his to keep or drop
+      if (me.role !== 'owner') return json(403, { error: 'Only the owner can do that.' });
+      const learn = require('./crm-learn');
+      if (a === 'learnAdd' && !await learn.add(store, { text: body.text, kind: body.kind, by: me.name })) return json(400, { error: 'Type what it should remember.' });
+      if (a === 'learnSet' && !await learn.set(store, clean(body.id, 60), { status: body.status, text: body.text })) return json(404, { error: 'Not found' });
+      if (a === 'learnReview' && !await require('./crm-wa-batch').handOn({ learn: true, hours: 48 })) return json(500, { error: 'The review did not start. Try again.' });
+      const [m, all] = await Promise.all([learn.load(store), listRecords(store, 'lead/')]);
+      return json(200, { lessons: m.lessons.filter((l) => l.status !== 'off'), lastReview: m.lastReview || null, score: learn.score(all), prices: learn.hisPrices(all).slice(0, 15) });
+    }
     if (a === 'speak') return json(200, await require('./crm-voice').speak(store, body.text));
     if (a === 'hear') return json(200, await require('./crm-voice').hear(store, body));
     if (a === 'assistant') {
@@ -234,9 +243,10 @@ exports.handle = async (event, store) => {
     if (a === 'photoLook') { // look at a customer's WhatsApp photos again and note the price; sends nothing
       const l = await store.get(`lead/${clean(body.leadId, 60)}`, { type: 'json' }); if (!l) return json(404, { error: 'Lead not found' });
       const was = l.photoQuote || {}; delete l.photoQuote; const note = await require('./crm-photo-price').look(store, l); if (!note) return json(400, { error: 'No recent WhatsApp photos to look at.' });
+      const more = await require('./crm-photo-price').learned(store, l).catch(() => '');
       const rec = (await store.get(`lead/${l.id}`, { type: 'json' })) || l; rec.photoQuote = { ...l.photoQuote, ...(was.sentAt ? { sentAt: was.sentAt, sentPrice: was.sentPrice } : {}) };
-      rec.notes = [{ at: now, by: 'Photo check (only you see this)', text: note, auto: true }, ...(rec.notes || [])]; rec.updated = now; await store.setJSON(`lead/${rec.id}`, rec);
-      return json(200, { note, look: l.photoQuote });
+      rec.notes = [{ at: now, by: 'Photo check (only you see this)', text: note + more, auto: true }, ...(rec.notes || [])]; rec.updated = now; await store.setJSON(`lead/${rec.id}`, rec);
+      return json(200, { note: note + more, look: l.photoQuote });
     }
     if (a === 'walkPrice') { const r = await walkthrough.reprice({ store, walkId: body.walkId, extras: body.extras }); return json(r.error ? 400 : 200, r); }
     if (a === 'walkFrames') { const r = await walkthrough.savePart({ store, up: body.up, part: body.part, frames: body.frames }); return json(r.error ? 400 : 200, r); }

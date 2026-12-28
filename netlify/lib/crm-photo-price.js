@@ -145,6 +145,13 @@ async function scope(lead) {
   // A price already given is not taken back just because they sent one more picture: it only waits for what is missing.
   q.missing = missing; q.noAccess = !access; q.hold = missing.length > 0 || !access || !(all || q.sentAt); q.scopeKeys = q.keys;
 }
+/** For Fabian only: what he would likely charge, learned from his own past prices (Dec 28). Runs beside the answer, so nobody waits for it. */
+async function learned(store, lead) {
+  const q = lead.photoQuote; if (!q || !q.items || bizOf(lead) !== 'gtj' || /moved, not taken away/.test(q.why || '')) return '';
+  const s = await require('./crm-learn').suggest(store, lead, q.price); if (!s) return '';
+  q.suggest = s.price; q.suggestWhy = s.why;
+  return ` Going by how you price: about $${s.price} + HST. ${s.why}`;
+}
 const list = (a) => (a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] : a[0]);
 const holdText = (q) => (q.missing && q.missing.length ? `Thanks, I can see those. Can you send a photo of ${list(q.missing)} too? Then we'll give you one price for everything.` : q.noAccess ? `Thanks, I had a good look. Is it a house or a condo, and are there any stairs or an elevator? Then we'll send you one price for all of it.` : `Thanks, I had a good look. Is that everything you want gone, or is there more? Then we'll send you one price for all of it.`);
 
@@ -207,4 +214,4 @@ function early(lead, reply) {
 }
 const gave = (lead, reply) => { const q = lead.photoQuote; return !!(q && q.price && q.hold === false && new RegExp(`\\$\\s?${String(q.price).replace(/(\d)(?=(\d{3})+$)/g, '$1,?')}(?![\\d])`).test(reply || '')); };
 
-module.exports = { look, scope, holdText, early, promptFor, check, gave, priceOf, ladder, share, framesOf };
+module.exports = { learned, look, scope, holdText, early, promptFor, check, gave, priceOf, ladder, share, framesOf };

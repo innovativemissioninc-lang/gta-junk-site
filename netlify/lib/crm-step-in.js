@@ -38,7 +38,7 @@ async function hold(store, lead) {
 async function one(store, settings, id, w) {
   const key = `lead/${id}`, l = await store.get(key, { type: 'json' });
   if (!l || !l.wa || (l.checks || {}).optOut || !waLib.windowOpen(l) || answered(l)) return 'not needed';
-  const ai = await smsAi.aiReply(l, require('./crm-photo-price').promptFor(l, false) + smsAi.STEP_IN + (noPrice.on(settings, l) ? '' : noPrice.RULES), true, l.photoQuote ? [] : await smsAi.newPhotos(store, l), true);
+  const ai = await smsAi.aiReply(l, require('./crm-photo-price').promptFor(l, false) + smsAi.STEP_IN + (noPrice.on(settings, l) ? '' : noPrice.RULES) + await require('./crm-learn').forCustomers(store, l).catch(() => ''), true, l.photoQuote ? [] : await smsAi.newPhotos(store, l), true);
   if (ai.reply && !ai.failed) ai.reply = await require('./crm-double-check').check(l, ai.reply);
   const last = (l.notes || []).find((n) => n.in) || {};
   // AI down: still tell them he is busy, but only if they said something that needs an answer.

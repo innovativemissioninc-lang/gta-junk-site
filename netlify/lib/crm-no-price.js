@@ -46,6 +46,6 @@ function readyText(lead, toPrice) {
   if (last.key === key && Date.now() - Date.parse(last.at) < 3 * 864e5) return '';
   lead.toPrice = { key, at: new Date().toISOString() };
   if (!q) return `wants a price. ${lead.job || ''} No photos yet.`;
-  return `is ready for your price. ${q.seen}${q.hold !== false ? ' Not everything is confirmed yet.' : ''} About ${q.yards} cubic yards, ${q.share}. ${q.price ? `My suggestion: $${q.price} + HST (dump about $${q.dump}).` : `Look closely: ${q.why}.${q.hint ? ` We usually charge: ${q.hint}, before HST.` : ''}`} The customer has NOT been given a price.`;
+  return `is ready for your price. ${q.seen}${q.hold !== false ? ' Not everything is confirmed yet.' : ''} About ${q.yards} cubic yards, ${q.share}. ${q.suggest ? `My suggestion: $${q.suggest} + HST. ${q.suggestWhy || ''}` : q.price ? `My suggestion: $${q.price} + HST (dump about $${q.dump}).` : `Look closely: ${q.why}.${q.hint ? ` We usually charge: ${q.hint}, before HST.` : ''}`} The customer has NOT been given a price.`;
 }
 module.exports = { on, RULES, strip, hasPrice, readyText };

@@ -11,6 +11,7 @@ const { getSettings, saveDoc, docUrl, num } = require('./crm-docs');
 const gcal = require('./crm-gcal');
 const materials = require('./crm-materials');
 const crew = require('./crm-crew');
+const learn = require('./crm-learn');
 
 const MODEL = 'claude-opus-5-6';
 const MAX_TURNS = 8;
@@ -43,6 +44,9 @@ const TOOLS = [
     input_schema: { type: 'object', properties: { materials: { type: 'array', items: { type: 'object', properties: { type: { type: 'string', enum: Object.keys(materials.MATERIALS) }, yards: { type: 'number' } }, required: ['type', 'yards'] } } }, required: ['materials'] } },
   { name: 'draft_text', description: 'Prepare a message to a customer or partner. It goes on WhatsApp if the customer wrote on WhatsApp, otherwise as a text. It is NOT sent: the user sees it and taps Send. Write it in a calm, professional, friendly voice from GTA Junk and Property Cleanout; first name only; no emojis unless asked. Include any quote/invoice link you created.',
     input_schema: { type: 'object', properties: { leadId: { type: 'string' }, partnerId: { type: 'string' }, to: { type: 'string', description: 'Phone number if no lead/partner.' }, body: { type: 'string' }, purpose: { type: 'string', enum: ['reply', 'quote', 'invoice', 'booking', 'reminder', 'review', 'followup', 'other'] } }, required: ['body'] } },
+  { name: 'remember', description: 'Save something to remember for good: a rule, a correction, how he prices, how he wants customers spoken to, a fact about the business. Use it whenever he corrects you, says "remember", or explains how he does things. Say in a few words that you saved it. Never save a customer\'s private details or a password.',
+    input_schema: { type: 'object', properties: { text: { type: 'string', description: 'One plain sentence that will still make sense in a month.' }, kind: { type: 'string', enum: ['pricing', 'talking', 'business'] } }, required: ['text', 'kind'] } },
+  { name: 'lessons', description: 'What you have learned: list it (with new suggestions from the daily chat review), keep or drop one by id.', input_schema: { type: 'object', properties: { action: { type: 'string', enum: ['list', 'keep', 'drop'] }, id: { type: 'string' } }, required: ['action'] } },
   { name: 'find_partners', description: 'Search referral partners (realtors, estate lawyers, property managers...).', input_schema: { type: 'object', properties: { query: { type: 'string' } } } },
   { name: 'log_partner_visit', description: 'Log a card drop / visit / call with a partner and set the next touch date.', input_schema: { type: 'object', properties: { id: { type: 'string' }, text: { type: 'string' }, nextTouch: { type: 'string' }, stage: { type: 'string' } }, required: ['id', 'text'] } },
   { name: 'add_partner', description: 'Add a referral partner.', input_schema: { type: 'object', properties: { type: { type: 'string' }, name: { type: 'string' }, company: { type: 'string' }, phone: { type: 'string' }, email: { type: 'string' }, address: { type: 'string' }, area: { type: 'string' }, nextTouch: { type: 'string' } } } }
@@ -171,6 +175,11 @@ async function runTool(name, input, ctx) {
       pending.push({ kind: 'sms', to: digits.length === 10 ? '+1' + digits : '', who, leadId: input.leadId || '', partnerId: input.partnerId || '', purpose: input.purpose || 'other', body: clean(input.body, 1200) });
       return { drafted: true, note: `Shown to the user with a Send button. Not sent yet. It will go ${ch.via !== 'whatsapp' ? 'as a text message' : ch.open ? 'on WhatsApp, where the customer wrote' : 'nowhere on WhatsApp: over 24 hours since they wrote there, so the user must send it as a text or call. Tell them.'}` };
     }
+    case 'remember': { const l = await learn.add(store, { text: input.text, kind: input.kind, by: me.name }); return l ? { saved: l.text } : { error: 'Nothing to save' }; }
+    case 'lessons': {
+      if (input.action !== 'list') return (await learn.set(store, clean(input.id, 60), { status: input.action === 'keep' ? 'on' : 'off' })) ? { ok: true } : { error: 'No lesson with that id' };
+      const m = await learn.load(store); return { newSuggestions: m.lessons.filter((l) => l.status === 'new'), kept: m.lessons.filter((l) => l.status === 'on').slice(0, 40), lastReview: m.lastReview, pricingScore: learn.score(leads) };
+    }
     case 'find_partners': {
       const q = clean(input.query, 100).toLowerCase();
       const ps = (await listRecords(store, 'partner/')).filter((p) => !q || [p.name, p.company, p.area, p.type].join(' ').toLowerCase().includes(q));
@@ -288,11 +297,12 @@ function snapshot(leads) {
 }
 
 // onText: live voice call. The answer is passed on word by word while it is written.
-async function runAssistant({ store, me, history, page, onText, onPause, model }) {
+async function runAssistant({ store, me, history, page, onText, onPause, model, ahead }) {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) return { reply: 'The assistant is not set up yet: the Anthropic API key is missing on Netlify.', pending: [], docs: [] };
   const live = !!onText;
-  const [settings, allLeads] = await Promise.all([getSettings(store), live && me.role === 'owner' ? listRecords(store, 'lead/') : null]);
+  const [settings, allLeads] = await Promise.all([getSettings(store), me.role === 'owner' ? (ahead && ahead.then((x) => x || listRecords(store, 'lead/'))) || listRecords(store, 'lead/') : null]);
+  const memory = allLeads ? learn.forFabian(await learn.load(store), allLeads) : '';
   const now = torontoNow();
   const onLead = (/^#\/lead\/([\w-]{3,60})$/.exec(String(page || '')) || [])[1];
   const isCrew = me.role !== 'owner'; // crews get their own small set of tools, never these
@@ -306,7 +316,7 @@ async function runAssistant({ store, me, history, page, onText, onPause, model }
     const res = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-      body: JSON.stringify({ model: model || MODEL, max_tokens: 6000, ...(live ? { stream: true } : {}), output_config: { effort: 'low' }, system: [{ type: 'text', text: isCrew ? crew.prompt(me) : systemPrompt(me, settings, now), cache_control: { type: 'ephemeral' } }, { type: 'text', text: `Now: ${now.human} (Toronto). Today = ${now.date}.${onLead ? ` The user has lead ${onLead} open on screen (or just had), so "this job" or "this customer" means that one.` : ''}${live ? VOICE + (allLeads ? snapshot(allLeads) : '') : ''}` }], tools: isCrew ? crew.TOOLS : TOOLS, messages })
+      body: JSON.stringify({ model: model || MODEL, max_tokens: 6000, ...(live ? { stream: true } : {}), output_config: { effort: 'low' }, system: [{ type: 'text', text: isCrew ? crew.prompt(me) : systemPrompt(me, settings, now), cache_control: { type: 'ephemeral' } }, { type: 'text', text: `Now: ${now.human} (Toronto). Today = ${now.date}.${onLead ? ` The user has lead ${onLead} open on screen (or just had), so "this job" or "this customer" means that one.` : ''}${live ? VOICE + (allLeads ? snapshot(allLeads) : '') : ''}${memory}` }], tools: isCrew ? crew.TOOLS : TOOLS, messages })
     });
     if (!res.ok) { const t = await res.text(); console.error('assistant api', res.status, t.slice(0, 300)); return { reply: 'Sorry, the assistant had a problem. Try again in a moment.', pending: ctx.pending, docs: ctx.docs, changed: ctx.changed }; }
     let first = true;

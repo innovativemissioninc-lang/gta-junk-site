@@ -1496,6 +1496,30 @@
     $app.querySelectorAll('[data-spendsave]').forEach((b) => { b.onclick = async () => { try { const el = [...$app.querySelectorAll('[data-spend]')].find((x) => x.dataset.spend === b.dataset.spendsave); const r = await api('saveSpend', { month: m, key: b.dataset.spendsave, amount: el.value }); S.settings.spend = r.spend; toast('Saved'); viewResults(); } catch (e) { toast(e.message); } }; });
   }
 
+  // ---------- what the AI has learned: he keeps or drops each lesson ----------
+  async function viewLearn(d) {
+    if (S.me.role !== 'owner') return go('#/more', true);
+    if (!d) { shell('What the AI has learned', '<div class="card muted">Loading…</div>', { tab: 'more', back: true }); try { d = await api('learnGet'); } catch (e) { return toast(e.message); } }
+    if (!(location.hash || '').startsWith('#/learn')) return;
+    const K = { pricing: 'Pricing', talking: 'Talking to customers', business: 'The business' }, fresh = d.lessons.filter((l) => l.status === 'new'), kept = d.lessons.filter((l) => l.status === 'on'), sc = d.score, r = d.lastReview;
+    shell('What the AI has learned', `
+      <div class="card"><div class="title">${sc.compared ? `Its price was close to yours on ${sc.close} of ${sc.compared} jobs` : 'Learning how you price'}</div><p class="muted" style="margin:4px 0 0">${sc.ready ? 'It is ready to try pricing small jobs by itself. Tell Claude when you want that on.' : 'It suggests a price only you see, then compares it with what you charge. When it is close on 8 out of 10 over at least 20 jobs, it is ready to price by itself.'}</p></div>
+      ${fresh.length ? `<h2>New: keep or drop <b>${fresh.length}</b></h2>${fresh.map((l) => `<div class="card"><div>${esc(l.text)}</div><div class="muted small" style="margin-top:4px">${K[l.kind]} · ${esc(l.by)}</div><div class="btns" style="margin-top:8px"><button class="btn dark small-btn" data-keep="${l.id}">Keep</button><button class="btn ghost small-btn" data-drop="${l.id}">Drop</button></div></div>`).join('')}` : ''}
+      <h2>It remembers</h2>${kept.length ? kept.map((l) => `<div class="card" style="display:flex;gap:10px;align-items:center"><div style="flex:1">${esc(l.text)}<div class="muted small">${K[l.kind]}</div></div><button class="btn ghost small-btn" data-drop="${l.id}">Drop</button></div>`).join('') : '<div class="card muted">Nothing yet. Tell the assistant "remember that…" or type it below.</div>'}
+      <div class="card"><label class="f">Teach it something</label><textarea class="in" id="ltext" placeholder="Offer a second option before lowering a price"></textarea><div class="btns" style="margin-top:8px"><select class="in" id="lkind" style="width:auto">${Object.entries(K).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select><button class="btn dark" id="ladd">Remember</button></div></div>
+      <h2>Daily review</h2><div class="card"><p class="muted" style="margin:0">${r ? `${fmtDay(r.at.slice(0, 10))}: read ${r.chats} chat${r.chats === 1 ? '' : 's'}. ${esc(r.summary || '')}` : 'Every evening it reads the day’s chats and suggests what to do better.'}</p><div class="btns" style="margin-top:8px"><button class="btn ghost small-btn" id="lrev">Review now</button></div></div>
+      ${d.prices.length ? `<h2>How you priced lately</h2>${d.prices.map((p) => `<div class="card" data-go="#/lead/${p.id}"><div>${esc(p.job || p.seen || 'Job')}</div><div class="muted small" style="margin-top:4px">You said ${p.prices.map((x) => '$' + x).join(', then ')}${p.suggested ? ` · AI thought $${p.suggested}` : ''} · ${esc(p.outcome)}</div></div>`).join('')}` : ''}`, { tab: 'more', back: true });
+    const act = async (a, x) => { try { viewLearn(await api(a, x)); } catch (e) { toast(e.message); } };
+    $app.querySelectorAll('[data-keep]').forEach((b) => { b.onclick = () => act('learnSet', { id: b.dataset.keep, status: 'on' }); });
+    $app.querySelectorAll('[data-drop]').forEach((b) => { b.onclick = () => act('learnSet', { id: b.dataset.drop, status: 'off' }); });
+    document.getElementById('ladd').onclick = () => act('learnAdd', { text: document.getElementById('ltext').value, kind: document.getElementById('lkind').value });
+    document.getElementById('lrev').onclick = async (e) => {
+      const b = e.target, was = (d.lastReview || {}).at; b.disabled = true; b.textContent = 'Reading the chats… about a minute';
+      try { await api('learnReview'); for (let i = 0; i < 24; i++) { await new Promise((ok) => setTimeout(ok, 5000)); const n = await api('learnGet'); if ((n.lastReview || {}).at !== was) return viewLearn(n); } toast('Still reading, look again in a minute'); } catch (err) { toast(err.message); }
+      b.disabled = false; b.textContent = 'Review now';
+    };
+  }
+
   function viewMore() {
     const owner = S.me.role === 'owner';
     const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
@@ -1504,6 +1528,7 @@
         <div class="btns"><button class="btn ghost" id="refresh">↻ Refresh</button><button class="btn ghost" id="logout">Log out</button></div></div>
       ${standalone ? '' : `<div class="card"><div class="title">📲 Install on your phone</div><p class="muted">iPhone: tap Share → <b>Add to Home Screen</b>. Android: tap ⋮ → <b>Install app</b> (or Add to Home screen). It then opens like a normal app.</p>${S.installEvt ? '<button class="btn" id="install">Install now</button>' : ''}</div>`}
       ${owner ? '<div class="card" data-go="#/results"><div class="title">📊 Results</div><p class="muted">Which ads and sources turn into paid jobs.</p></div>' : ''}
+      ${owner ? '<div class="card" data-go="#/learn"><div class="title">🧠 What the AI has learned</div><p class="muted">Its lessons, how close its prices are to yours, and the daily review.</p></div>' : ''}
       ${owner ? `<h2>Credits and billing</h2><div class="card"><p class="muted" style="margin:0 0 6px">The CRM runs on these accounts. Tap one to see what is left or add money.</p>${[
         ['https://platform.claude.com/settings/billing', '🤖 Claude AI', 'WhatsApp, text and email replies, photo prices, estimates, Rocky'],
         ['https://console.twilio.com/us1/billing/manage-billing/billing-overview', '💬 Twilio', 'Text messages and the two (365) numbers'],
@@ -1623,6 +1648,7 @@
     if (view === 'shot') return viewShot();
     if (view === 'more') return viewMore();
     if (view === 'results') return viewResults();
+    if (view === 'learn') return viewLearn();
     return viewToday();
   }
   // The assistant may change the lead that is open on screen. Boxes he has not touched take the new value,

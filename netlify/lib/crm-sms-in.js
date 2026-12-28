@@ -19,6 +19,7 @@ const stepIn = require('./crm-step-in');
 const photoPrice = require('./crm-photo-price');
 const noPrice = require('./crm-no-price');
 const doubleCheck = require('./crm-double-check');
+const learn = require('./crm-learn');
 const CRM = 'https://gtajunkandpropertycleanout.ca/crm/#/lead/';
 
 function validSignature(url, params, sig) {
@@ -134,6 +135,7 @@ async function converse(store, settings, { from, text, media = [], line = '', bi
   const dealRead = !optedOut && dealWatch.watching(settings, lead) ? dealWatch.detect(JSON.parse(JSON.stringify(lead))) : null;
   const ownerMsgs = (l) => (l.notes || []).filter((n) => /^Texted from /.test(String(n.text || ''))).length;
   const ownerBefore = ownerMsgs(lead);
+  const learned = seenNote ? photoPrice.learned(store, lead).catch(() => '') : '';
   let aiRan = false, ready = null, superseded = false, priceYes = false, pricePush = false, toPrice = '';
   let reply = '', aiDone = false, aiFallback = false, aiExtra = {};
   if (!optedOut && (d.length >= 10 || (wa && wa.uid)) && !alreadyBooked && (withFabian || (!handedOver && !smsAi.ownerActive(lead)))) {
@@ -142,7 +144,7 @@ async function converse(store, settings, { from, text, media = [], line = '', bi
     const looks = line === 'WhatsApp' && !lead.photoQuote ? await smsAi.newPhotos(store, lead) : [];
     const mode = taking ? smsAi.STEP_IN : withFabian ? smsAi.WITH_FABIAN : booksJobs ? booking.promptFor() : '';
     // Wait for both before reading the lead again, so nothing Fabian types meanwhile is overwritten.
-    const [ai] = await Promise.all([smsAi.aiReply(lead, (line === 'WhatsApp' ? photoPrice.promptFor(lead, canPrice, aiPrices) : '') + mode + (aiPrices ? '' : noPrice.RULES), withFabian, looks, line === 'WhatsApp'), dealRead]);
+    const [ai] = await Promise.all([smsAi.aiReply(lead, (line === 'WhatsApp' ? photoPrice.promptFor(lead, canPrice, aiPrices) : '') + mode + (aiPrices ? '' : noPrice.RULES) + await learn.forCustomers(store, lead).catch(() => ''), withFabian, looks, line === 'WhatsApp'), dealRead]);
     // Before it goes out, the AI checks that it is not asking for something they already told or showed us (Fabian, Dec 28).
     if (ai.reply && !ai.fallback && !held) ai.reply = await doubleCheck.check(lead, ai.reply);
     // Fabian may have written while the AI was thinking: keep his message, and let his answer stand alone.
@@ -153,7 +155,7 @@ async function converse(store, settings, { from, text, media = [], line = '', bi
     superseded = !!moreComing && await moreComing();
     reply = superseded || wroteNow || held ? '' : taking ? stepIn.safe(lead, ai.reply) : ai.reply; confirmed = !superseded && withFabian && ai.confirmed === true; aiDone = !withFabian && !told && ai.done === true; aiFallback = !!ai.fallback;
     aiExtra = { special: clean(ai.special || '', 120), access: clean(ai.access || '', 120) };
-    if (seenNote) lead.notes = [{ at: new Date().toISOString(), by: 'Photo check (only you see this)', text: seenNote, auto: true }, ...(lead.notes || [])];
+    if (seenNote) lead.notes = [{ at: new Date().toISOString(), by: 'Photo check (only you see this)', text: seenNote + (await learned), auto: true }, ...(lead.notes || [])];
     if (canPrice && lead.photoQuote && !ai.fallback) {
       if (reply && aiPrices) reply = photoPrice.check(lead, reply, booking.pricesOk, smsAi.GTJ_SYSTEM);
       const q = lead.photoQuote;
