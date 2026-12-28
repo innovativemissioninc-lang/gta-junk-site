@@ -49,7 +49,7 @@ async function notifyReady(settings, l, aiDown) {
     const named = !blankName(l);
     const photos = (l.photos || []).filter((p) => p.kind === 'customer' || p.kind === 'video').length;
     const body = [`${bizOf(l) === 'cps' ? 'CPS' : 'GTJ'}: ${aiDown ? 'AI IS DOWN, reply yourself' : 'READY TO REVIEW AND PRICE'}`,
-      [named ? l.name : '', l.phone].filter(Boolean).join(', '), l.job && `Job: ${l.job}`, l.town && `Town: ${l.town}`, l.timing && `When: ${l.timing}`,
+      [named ? l.name : '', l.phone].filter(Boolean).join(', '), l.job && `Job: ${l.job}`, l.town && `Town: ${l.town}`, l.photoQuote && l.photoQuote.sentAt && `Price given: $${l.photoQuote.sentPrice} + HST`, l.timing && `When: ${l.timing}`,
       `Photos: ${photos || 'none yet'}`, `Open: ${CRM}${l.id}`].filter(Boolean).join('\n').slice(0, 700);
     return await sendSms(settings.ownerMobile, body, settings.smsFrom);
   } catch (e) { console.error('notifyReady', e && e.message); return { ok: false }; }

@@ -34,13 +34,15 @@ const LIGHT = 0.15; // tonnes per yard already covered by the light junk price
 const n = (v) => { const x = parseFloat(String(v == null ? '' : v).replace(/[^0-9.]/g, '')); return isFinite(x) ? x : 0; };
 const r1 = (v) => Math.round(v * 10) / 10;
 
-/** Space price for light junk: 2, 4 and 6 yards are 10, 20 and 30 bags; then up to a full trailer. */
+/** Space price for light junk (Fabian, Dec 27): small load 195, quarter trailer 250, third 350, half 500, full 895. */
 function spacePrice(yards, est) {
   const T = n(est.trailerYards) || 16.5, full = n(est.fullLoad) || DEFAULTS.fullLoad;
   if (yards <= 0) return 0;
   if (yards > T + 0.01) return Math.floor(yards / T) * full + (yards % T > 0.3 ? spacePrice(yards % T, est) : 0);
-  if (yards <= 2) return 195; if (yards <= 4) return 295; if (yards <= 6) return 395;
-  return Math.min(full, Math.max(495, Math.round(395 + (yards - 6) * (full - 395) / (T - 6))));
+  const steps = [[2, 195], [T / 4, 250], [T / 3, 350], [T / 2, 500], [T, full]];
+  if (yards <= 2) return 195;
+  for (let i = 1; i < steps.length; i++) { const [y0, p0] = steps[i - 1], [y1, p1] = steps[i]; if (yards <= y1 + 0.01) return Math.round((p0 + (p1 - p0) * (yards - y0) / (y1 - y0)) / 5) * 5; }
+  return full;
 }
 
 /** list: [{type, yards, tonnes?, where, how}]. Returns the price of loading, hauling and dumping it. */

@@ -14,6 +14,10 @@
 [functions."tts"]
   included_files = []
 
+# Reads still pictures out of the videos customers send on WhatsApp.
+[functions."wa-answer"]
+  included_files = ["node_modules/@ffmpeg-installer/linux-x64/ffmpeg"]
+
 [functions."rocky"]
   included_files = []
 

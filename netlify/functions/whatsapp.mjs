@@ -100,7 +100,7 @@ export default async (req, context) => {
   // Meta gets its answer right away; the reply is written after a short pause. If that ever fails,
   // the message is still in the queue and wa-step-in picks it up within a few minutes.
   if (queued.length) {
-    const work = Promise.all(queued.map((x) => batch.settle(store, x).then((r) => r && console.log('whatsapp', r), (e) => console.error('whatsapp', e && e.message))));
+    const work = Promise.all(queued.map(async (x) => (await batch.handOn(x) ? '' : batch.settle(store, x))).map((p) => p.then((r) => r && console.log('whatsapp', r), (e) => console.error('whatsapp', e && e.message))));
     if (context && typeof context.waitUntil === 'function') context.waitUntil(work); else await work;
   }
   return failed ? new Response('retry', { status: 500 }) : new Response('ok');

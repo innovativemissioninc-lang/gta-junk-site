@@ -6,6 +6,7 @@
  * it never talks over him. If the AI is unreachable a fixed reply is sent.
  */
 const MODEL = 'claude-sonnet-5-6'; // Haiku sounded robotic (Fabian, Dec 24)
+const SMART = 'claude-opus-5-6'; // WhatsApp chats: "as intelligent as you are" (Fabian, Dec 27)
 const PAUSE_MS = 6 * 3600 * 1000;
 
 const GTJ_FALLBACK = "Thanks for texting GTA Junk and Property Cleanout! We got your message. For a firm price fast, text a few photos of what needs to go, plus your town. Fabian will text you back shortly. Reply STOP to opt out.";
@@ -234,7 +235,7 @@ The customer sent something you cannot open here (a photo, video or voice note).
 
 // extra: more instructions for the prompt (booking mode). Empty = exactly the normal assistant.
 // quiet: an empty reply is allowed, and if the AI fails nothing is sent (Fabian is alerted instead of a canned opener mid-chat).
-async function aiReply(lead, extra = '', quiet = false, images = []) {
+async function aiReply(lead, extra = '', quiet = false, images = [], smart = false) {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   const messages = history(lead);
   const cps = lead && lead.biz === 'cps';
@@ -245,12 +246,14 @@ async function aiReply(lead, extra = '', quiet = false, images = []) {
   const last = messages[messages.length - 1];
   const media = images.length ? SEES : /\[[^\]]*(photo|image|video|voice note)[^\]]*sent on WhatsApp\]/.test(String(last.content)) ? UNSEEN : '';
   if (images.length) last.content = [...images, { type: 'text', text: last.content }];
-  const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), images.length ? 20000 : 9000);
-  try {
+  const system = SYSTEM + cameFrom(lead) + media + extra;
+  const call = async (model, ms) => {
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), ms);
+    try {
     const res = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST', signal: ctl.signal,
       headers: { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model: MODEL, max_tokens: 3000, output_config: { effort: 'low' }, system: SYSTEM + cameFrom(lead) + media + extra, messages })
+      body: JSON.stringify({ model, max_tokens: 3000, output_config: { effort: 'low' }, system, messages })
     });
     if (!res.ok) throw new Error('anthropic ' + res.status + ' ' + (await res.text()).slice(0, 200));
     const data = await res.json();
@@ -262,10 +265,15 @@ async function aiReply(lead, extra = '', quiet = false, images = []) {
     const reply = String(out.reply || '').trim().slice(0, 480);
     if (!reply && !quiet) throw new Error('empty reply');
     return { ...out, reply };
+    } finally { clearTimeout(timer); }
+  };
+  try {
+    if (smart) { try { return await call(SMART, 25000); } catch (e) { console.error('sms-ai smart', e && e.message); } }
+    return await call(MODEL, images.length || smart ? 20000 : 9000);
   } catch (e) {
     console.error('sms-ai', e && e.message);
     return quiet || started ? { reply: '', failed: true } : { reply: FALLBACK, fallback: true };
-  } finally { clearTimeout(timer); }
+  }
 }
 
 module.exports = { newPhotos, cameFrom, aiReply, ownerActive, ownerWrote, ownerLive, WITH_FABIAN, STEP_IN, FALLBACK: GTJ_FALLBACK, CPS_FALLBACK, CPS_SYSTEM, GTJ_SYSTEM };

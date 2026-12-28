@@ -16,6 +16,7 @@ const dealWatch = require('./crm-deal-watch');
 const notify = require('./crm-notify');
 const { blankName } = require('./crm-label');
 const stepIn = require('./crm-step-in');
+const photoPrice = require('./crm-photo-price');
 const CRM = 'https://gtajunkandpropertycleanout.ca/crm/#/lead/';
 
 function validSignature(url, params, sig) {
@@ -107,7 +108,12 @@ async function converse(store, settings, { from, text, media = [], line = '', bi
   const tag = biz === 'cps' ? 'CPS' : 'GTJ';
   const optedOut = lead.checks && lead.checks.optOut;
   // The AI hands over once it has sent Fabian the summary (3 days), or while he is texting the customer from the CRM.
-  const handedOver = lead.summarySent && Date.now() - Date.parse(lead.summarySent) < 3 * 864e5;
+  const told = !!lead.summarySent && Date.now() - Date.parse(lead.summarySent) < 3 * 864e5;
+  // Photos and videos are looked at first: what is there, how much, and a price made to win the job (Fabian, Dec 27).
+  const seenNote = line === 'WhatsApp' && !optedOut ? await photoPrice.look(store, lead) : '';
+  const canPrice = line === 'WhatsApp' && biz === 'gtj' && settings.aiBooking !== 'on' && !stepIn.knownCustomer(lead);
+  const priced = canPrice && !!(lead.photoQuote && lead.photoQuote.price);
+  const handedOver = told && !priced;
   // On WhatsApp the AI does not go silent (Fabian, Dec 24): it reads what he wrote and keeps helping around it.
   const aiBooks = biz === 'gtj' && settings.aiBooking === 'on';
   const withFabian = line === 'WhatsApp' && !(aiBooks && lead.status === 'Booked') && !!(handedOver || stepIn.knownCustomer(lead));
@@ -123,21 +129,30 @@ async function converse(store, settings, { from, text, media = [], line = '', bi
   const dealRead = !optedOut && dealWatch.watching(settings, lead) ? dealWatch.detect(JSON.parse(JSON.stringify(lead))) : null;
   const ownerMsgs = (l) => (l.notes || []).filter((n) => /^Texted from /.test(String(n.text || ''))).length;
   const ownerBefore = ownerMsgs(lead);
-  let aiRan = false, ready = null, superseded = false;
+  let aiRan = false, ready = null, superseded = false, priceYes = false, pricePush = false;
   let reply = '', aiDone = false, aiFallback = false, aiExtra = {};
   if (!optedOut && (d.length >= 10 || (wa && wa.uid)) && !alreadyBooked && (withFabian || (!handedOver && !smsAi.ownerActive(lead)))) {
     aiRan = true;
-    const looks = line === 'WhatsApp' ? await smsAi.newPhotos(store, lead) : [];
+    // Only when that look failed does the chat AI get the pictures themselves.
+    const looks = line === 'WhatsApp' && !lead.photoQuote ? await smsAi.newPhotos(store, lead) : [];
+    const mode = taking ? smsAi.STEP_IN : withFabian ? smsAi.WITH_FABIAN : booksJobs ? booking.promptFor() : '';
     // Wait for both before reading the lead again, so nothing Fabian types meanwhile is overwritten.
-    const [ai] = await Promise.all([smsAi.aiReply(lead, taking ? smsAi.STEP_IN : withFabian ? smsAi.WITH_FABIAN : booksJobs ? booking.promptFor() : '', withFabian, looks), dealRead]);
+    const [ai] = await Promise.all([smsAi.aiReply(lead, (line === 'WhatsApp' ? photoPrice.promptFor(lead, canPrice) : '') + mode, withFabian, looks, line === 'WhatsApp'), dealRead]);
     // Fabian may have written while the AI was thinking: keep his message, and let his answer stand alone.
     const fresh = await store.get(`lead/${lead.id}`, { type: 'json' });
     const wroteNow = !!fresh && (fresh.notes || []).filter((n) => /^Texted from /.test(String(n.text || ''))).length > (lead.notes || []).filter((n) => /^Texted from /.test(String(n.text || ''))).length;
     if (fresh) { lead.notes = fresh.notes; lead.photos = fresh.photos; lead.status = fresh.status; lead.checks = fresh.checks; }
     // They sent more while the AI was thinking: say nothing now, the next round answers all of it once.
     superseded = !!moreComing && await moreComing();
-    reply = superseded || wroteNow || held ? '' : taking ? stepIn.safe(lead, ai.reply) : ai.reply; confirmed = !superseded && withFabian && ai.confirmed === true; aiDone = !withFabian && ai.done === true; aiFallback = !!ai.fallback;
+    reply = superseded || wroteNow || held ? '' : taking ? stepIn.safe(lead, ai.reply) : ai.reply; confirmed = !superseded && withFabian && ai.confirmed === true; aiDone = !withFabian && !told && ai.done === true; aiFallback = !!ai.fallback;
     aiExtra = { special: clean(ai.special || '', 120), access: clean(ai.access || '', 120) };
+    if (seenNote) lead.notes = [{ at: new Date().toISOString(), by: 'Photo check (only you see this)', text: seenNote, auto: true }, ...(lead.notes || [])];
+    if (priced && !ai.fallback) {
+      if (reply) reply = photoPrice.check(lead, reply, booking.pricesOk, smsAi.GTJ_SYSTEM);
+      const q = lead.photoQuote;
+      if (!superseded && !wroteNow && q.sentAt) { priceYes = ai.price_yes === true; pricePush = ai.price_push === true; }
+      if (photoPrice.gave(lead, reply)) { q.sentAt = new Date().toISOString(); q.sentPrice = q.price; lead.aiPrice = `$${q.price}`; lead.quote = String(q.price); }
+    }
     if (ai.optout === true) lead.checks = { ...(lead.checks || {}), optOut: new Date().toISOString().slice(0, 10) };
     const now = new Date().toISOString();
     if (ai.name && blankName(lead)) lead.name = clean(ai.name, 60);
@@ -182,6 +197,7 @@ async function converse(store, settings, { from, text, media = [], line = '', bi
       lead.job ? `Job: ${lead.job}` : (aiFallback ? `Said: "${text}"` : ''),
       aiExtra.special ? `Special: ${aiExtra.special}` : '',
       aiExtra.access ? `Access: ${aiExtra.access}` : '',
+      priced && lead.photoQuote.sentAt ? `Price given: $${lead.photoQuote.sentPrice} + HST` : '',
       lead.timing ? `When: ${lead.timing}` : '',
       `Photos: ${photos || 'none yet'}`,
       `Open: ${CRM}${lead.id}`].filter(Boolean).join('\n').slice(0, 1500);
@@ -195,6 +211,8 @@ async function converse(store, settings, { from, text, media = [], line = '', bi
   if (summary && line === 'WhatsApp' && !(booked && booked.booked)) await notify.notifyReady(settings, lead, aiFallback);
   if (booked && booked.booked) await booking.tellFabian(settings, lead, booked.onCal);
   if (alreadyBooked && !optedOut) await notify.notifyMessage(store, lead.id, text, line || 'text');
+  if (priceYes) await notify.notifyMessage(store, lead.id, `said yes to $${lead.photoQuote.sentPrice} + HST. "${text.slice(0, 200)}" Confirm the time with them.`, line, true);
+  else if (pricePush) await notify.notifyMessage(store, lead.id, `wants a lower price than $${lead.photoQuote.sentPrice}. "${text.slice(0, 200)}"`, line, false, { urgent: true });
   // He is in this chat, so he hears about every answer. A confirmation always gets through at once.
   if (deal) await dealWatch.tellFabian(settings, lead, deal);
   else if (withFabian && !optedOut && !superseded) await notify.notifyMessage(store, lead.id, text, line, confirmed, { urgent: !reply && /\?/.test(text), missing: confirmed ? missing : [] });

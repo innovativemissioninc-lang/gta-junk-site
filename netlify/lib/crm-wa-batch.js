@@ -4,6 +4,7 @@
  * a small queue, wa-in/<business>-<chat>/<time>-<id>. After a short quiet moment the newest message's
  * handler takes everything in the queue, logs it as one note, and the AI answers once.
  */
+const crypto = require('crypto');
 const docs = require('./crm-docs');
 const smsIn = require('./crm-sms-in');
 const labels = require('./crm-label');
@@ -13,7 +14,7 @@ const origins = require('./crm-origin');
 
 const FABIAN = '6472040632';
 const TEXT_MS = 4000, MEDIA_MS = 8000; // photos trickle in, so they get longer
-const LOCK_MS = 58e3, LEFT_MS = 90e3, MAX_TRIES = 3;
+const LOCK_MS = 240e3, LEFT_MS = 300e3, MAX_TRIES = 3; // looking at videos takes a while
 const scale = () => (process.env.WA_BATCH_SCALE === undefined ? 1 : Number(process.env.WA_BATCH_SCALE));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const safeId = (v) => String(v || '').replace(/[^\w.=-]/g, '_');
@@ -48,6 +49,14 @@ function joinText(ms) {
 
 const list = async (store, chat) => (await store.list({ prefix: `wa-in/${chat}/` })).blobs.map((b) => b.key).sort();
 
+// The writing happens in wa-answer, a background function: looking at videos can take longer than a normal one may run.
+const sign = (raw) => crypto.createHmac('sha256', 'wa-answer:' + (process.env.META_APP_SECRET || '')).update(raw).digest('hex');
+const signed = (raw, sig) => { const a = Buffer.from(sign(raw)), b = Buffer.from(String(sig || '')); return !!process.env.META_APP_SECRET && a.length === b.length && crypto.timingSafeEqual(a, b); };
+async function handOn(q) {
+  const body = JSON.stringify({ ...q, at: Date.now() });
+  try { return (await fetch('https://gtajunkandpropertycleanout.ca/api/wa-answer', { method: 'POST', headers: { 'content-type': 'application/json', 'x-wa-sign': sign(body) }, body })).status === 202; } catch (e) { return false; }
+}
+
 /** Put one message in the queue. Returns { chat, key, media }, or null when Meta did not say who sent it. */
 async function add(store, { m, c = {}, phoneId, biz }) {
   // The phone number is missing when the customer uses a WhatsApp username: then Meta's ID identifies them.
@@ -71,10 +80,10 @@ async function settle(store, { chat, key, media }) {
 async function take(store, chat) {
   const lock = `wa-lock/${chat}`;
   // Another answer for this chat is still being written: let it finish, so two never overwrite each other.
-  for (let i = 0; i < 22; i++) {
+  for (let i = 0; i < 200; i++) {
     const l = await store.get(lock, { type: 'json' });
     if (!l || Date.now() - l.at > LOCK_MS) break;
-    if (i === 21) return 'busy, left for later';
+    if (i === 199) return 'busy, left for later';
     await wait(1000 * scale());
   }
   await store.setJSON(lock, { at: Date.now() });
@@ -141,7 +150,7 @@ async function answer(store, items, moreComing) {
 }
 
 /** Every few minutes: one chat whose messages were left behind because a try failed. */
-async function sweep(store, now = Date.now()) {
+async function sweep(store, now = Date.now(), hand = null) {
   const newest = {};
   for (const b of (await store.list({ prefix: 'wa-in/' })).blobs) {
     const [, chat, name] = b.key.split('/');
@@ -149,7 +158,8 @@ async function sweep(store, now = Date.now()) {
   }
   const chat = Object.keys(newest).find((k) => now - newest[k] > LEFT_MS);
   if (!chat) return [];
+  if (hand && await hand({ chat, now: true })) return ['handed on'];
   try { return [`left behind: ${await take(store, chat)}`]; } catch (e) { console.error('wa-queue', e && e.message); return ['error']; }
 }
 
-module.exports = { add, settle, take, sweep, phoneOf, textOf, joinText };
+module.exports = { handOn, signed, add, settle, take, sweep, phoneOf, textOf, joinText };

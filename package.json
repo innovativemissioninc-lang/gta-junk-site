@@ -4,6 +4,7 @@
   "private": true,
   "description": "GTA Junk and Property Cleanout — website and video estimate function",
   "dependencies": {
+    "@ffmpeg-installer/linux-x64": "4.1.0",
     "@netlify/blobs": "^8.1.0"
   },
   "optionalDependencies": {
