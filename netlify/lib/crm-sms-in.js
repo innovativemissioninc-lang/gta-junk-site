@@ -155,6 +155,7 @@ async function converse(store, settings, { from, text, media = [], line = '', bi
       if (!superseded && !wroteNow && q.sentAt) { priceYes = ai.price_yes === true; pricePush = ai.price_push === true; }
       if (photoPrice.gave(lead, reply)) { q.sentAt = new Date().toISOString(); q.sentPrice = q.price; lead.aiPrice = `$${q.price}`; lead.quote = String(q.price); }
     }
+    if (biz === 'gtj' && !withFabian && !booksJobs && !ai.fallback) reply = photoPrice.early(lead, reply);
     if (ai.optout === true) lead.checks = { ...(lead.checks || {}), optOut: new Date().toISOString().slice(0, 10) };
     const now = new Date().toISOString();
     if (ai.name && blankName(lead)) lead.name = clean(ai.name, 60);
