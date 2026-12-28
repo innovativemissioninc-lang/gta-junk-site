@@ -1,0 +1,36 @@
+{
+ "name": "GTA Junk and Heavy Item Helper",
+ "short_name": "GTA Junk",
+ "id": "/catalog/",
+ "start_url": "/catalog/",
+ "scope": "/",
+ "display": "standalone",
+ "background_color": "#0755AA",
+ "theme_color": "#0755AA",
+ "icons": [
+  {
+   "src": "/assets/duo-icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "/assets/duo-icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "/assets/duo-icon-mask-192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "maskable"
+  },
+  {
+   "src": "/assets/duo-icon-mask-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}
