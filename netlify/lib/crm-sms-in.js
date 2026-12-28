@@ -18,6 +18,7 @@ const { blankName } = require('./crm-label');
 const stepIn = require('./crm-step-in');
 const photoPrice = require('./crm-photo-price');
 const noPrice = require('./crm-no-price');
+const doubleCheck = require('./crm-double-check');
 const CRM = 'https://gtajunkandpropertycleanout.ca/crm/#/lead/';
 
 function validSignature(url, params, sig) {
@@ -142,6 +143,8 @@ async function converse(store, settings, { from, text, media = [], line = '', bi
     const mode = taking ? smsAi.STEP_IN : withFabian ? smsAi.WITH_FABIAN : booksJobs ? booking.promptFor() : '';
     // Wait for both before reading the lead again, so nothing Fabian types meanwhile is overwritten.
     const [ai] = await Promise.all([smsAi.aiReply(lead, (line === 'WhatsApp' ? photoPrice.promptFor(lead, canPrice, aiPrices) : '') + mode + (aiPrices ? '' : noPrice.RULES), withFabian, looks, line === 'WhatsApp'), dealRead]);
+    // Before it goes out, the AI checks that it is not asking for something they already told or showed us (Fabian, Dec 28).
+    if (ai.reply && !ai.fallback && !held) ai.reply = await doubleCheck.check(lead, ai.reply);
     // Fabian may have written while the AI was thinking: keep his message, and let his answer stand alone.
     const fresh = await store.get(`lead/${lead.id}`, { type: 'json' });
     const wroteNow = !!fresh && (fresh.notes || []).filter((n) => /^Texted from /.test(String(n.text || ''))).length > (lead.notes || []).filter((n) => /^Texted from /.test(String(n.text || ''))).length;
