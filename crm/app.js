@@ -365,28 +365,35 @@
         return;
       }
       m.buf.push(f);
-      if (rms > Math.max(0.008, m.floor * 2.2)) { m.voiced++; m.quiet = 0; } else m.quiet += ms;
-      if (m.quiet > 850 || m.buf.length * ms > 50e3) { const b = m.buf, v = m.voiced; m.buf = null; m.recent = []; onSpeech(v >= 5 ? wavOf(b, ac.sampleRate) : null); }
+      if (rms > Math.max(0.008, m.floor * 2.2)) { m.voiced++; m.quiet = 0; m.early = null; } else m.quiet += ms;
+      if (m.quiet > 350 && !m.early && m.voiced >= 5) m.early = hearNow(wavOf(m.buf, ac.sampleRate)); // start reading his words while making sure he is done
+      if (m.quiet > 700 || m.buf.length * ms > 50e3) { const b = m.buf, v = m.voiced, e = m.early; m.buf = null; m.early = null; m.recent = []; onSpeech(v >= 5 ? e || hearNow(wavOf(b, ac.sampleRate)) : null); }
     };
     src.connect(proc); proc.connect(mute); mute.connect(ac.destination);
     return m;
   }
+  const hearNow = (w) => api('hear', { audio: w.audio, seconds: w.seconds, hints: S.leads.slice(0, 60).map((l) => l.name).filter((n) => n && !/\d/.test(n)) }).catch((e) => ({ missed: true }));
   // He started talking: go quiet right away. If it turns out to be a cough or a truck, carry on where it stopped.
   function heardStart() {
+    S.userOn = true; // nothing is said over him, even if an answer is ready
     if (S.talking) { S.held = true; player.pause(); if (window.speechSynthesis && speechSynthesis.speaking) hush(); }
     if (!S.busy) liveState('hear');
   }
-  function resumeTalk() { if (S.held) { S.held = false; if (S.talking) { liveState(S.busy ? 'think' : 'speak'); player.play().catch(() => hush()); return; } } if (!S.busy) liveState('listen'); }
+  function resumeTalk() { S.userOn = false; if (S.held) { S.held = false; if (S.talking) { liveState(S.busy ? 'think' : 'speak'); player.play().catch(() => hush()); return; } } if (!S.busy) liveState('listen'); }
   let hearing = Promise.resolve();
+  // Little words while it is talking ("yeah", "okay") mean go on: it picks up where it stopped.
+  const GO_ON = /^((mm+[- ]?hmm*|m+h+m+|uh[- ]?huh|yeah|yep|yes|okay|ok|right|sure|i see|got it|gotcha|exactly|true|cool|nice)[,.! ]*){1,3}$/i;
   function heardSpeech(w) {
     if (!w) return resumeTalk();
     if (!S.busy && !S.held) liveState('think');
     hearing = hearing.then(async () => {
-      let t = ''; const names = S.leads.slice(0, 60).map((l) => l.name).filter((n) => n && !/\d/.test(n));
-      try { const r = await api('hear', { audio: w.audio, seconds: w.seconds, hints: names }); if (r.off) { S.hearOff = Date.now() + 10 * 60e3; closeMic(); hush(); if (S.live) { toast('Switched to your phone’s own listening'); liveListen(); } return; } t = (r.text || '').trim(); } catch (e) { toast('I missed that, say it again'); }
+      let t = ''; const r = await w;
+      if (r.off) { S.userOn = false; S.hearOff = Date.now() + 10 * 60e3; closeMic(); hush(); if (S.live) { toast('Switched to your phone’s own listening'); liveListen(); } return; }
+      if (r.missed) toast('I missed that, say it again'); else t = (r.text || '').trim();
       if (!S.live) return;
-      if (!t || (S.held && /^(mm+[- ]?hmm*|uh[- ]?huh)[.!]?$/i.test(t))) return resumeTalk();
-      if (S.held || S.talking) { S.held = false; hush(); }
+      if (!t || (S.held && GO_ON.test(t))) return resumeTalk();
+      S.userOn = false;
+      if (S.held || S.talking || S.busy) { S.held = false; hush(); }
       if (GOODBYE.test(t)) { if (S.panel) closePanel(); return stopLive('Okay, stopped listening'); }
       t = ((S.carry || '') + ' ' + t).trim(); S.carry = '';
       if (UNFINISHED.test(t)) { S.carry = t; const box = document.getElementById('say'); if (box) box.value = t; if (!S.busy) liveState('listen'); return; }
@@ -394,32 +401,54 @@
       setTimeout(() => ask(t, true), 0);
     });
   }
-  function closeMic() { if (M) { M.close(); M = null; } S.held = false; S.carry = ''; }
+  function closeMic() { if (M) { M.close(); M = null; } S.held = false; S.userOn = false; S.carry = ''; }
   // Reads a reply aloud. Resolves when it has finished, or was cut off by hush().
-  async function say(text, first) {
-    if (!S.speak) return;
-    hush(); S.talking = true; S.held = false;
-    let cut = false, stopPart = null, wake; const cutWait = new Promise((r) => { wake = r; });
-    const cutAll = () => { cut = true; wake(''); if (stopPart) stopPart(); };
+  function say(text, first) {
+    const parts = speechParts(text), srcs = [];
+    const get = (i) => { if (i < parts.length && !srcs[i]) srcs[i] = i === 0 && first && first.text === parts[0] ? Promise.resolve(first.src) : voiceSrc(parts[i]); return srcs[i]; };
+    return sayFrom(async (i) => { if (i >= parts.length) return null; const src = await get(i); get(i + 1); return { say: parts[i], src }; });
+  }
+  // Plays pieces one after the other; the next one may still be on its way. Gives back what he really heard.
+  async function sayFrom(piece) {
+    if (!S.speak) return { heard: '', cut: false };
+    hush(); S.held = false;
+    let cut = false, stopPart = null, wake, heard = ''; const cutWait = new Promise((r) => { wake = r; });
+    const cutAll = () => { cut = true; wake(null); if (stopPart) stopPart(); };
     endSpeech = cutAll;
-    const parts = speechParts(text); let next = first && first.text === parts[0] ? Promise.resolve(first.src) : voiceSrc(parts[0]);
-    for (let i = 0; i < parts.length && !cut; i++) {
-      const src = await Promise.race([next, cutWait]); if (cut) break;
-      next = parts[i + 1] ? voiceSrc(parts[i + 1]) : null;
+    for (let i = 0; !cut; i++) {
+      const p = await Promise.race([piece(i), cutWait]); if (cut || !p) break;
+      while (S.userOn && !cut) await Promise.race([new Promise((r) => setTimeout(r, 60)), cutWait]); // he is talking: wait
+      if (cut) break;
+      if (!S.talking) { S.talking = true; if (S.live) liveState('speak'); }
       await new Promise((done) => {
         let guard = 0;
         const end = () => { clearTimeout(guard); stopPart = null; player.onended = player.onerror = null; done(); };
         stopPart = end; guard = setTimeout(end, 90e3);
         const phone = () => {
           if (!window.speechSynthesis) return end();
-          const u = new SpeechSynthesisUtterance(parts[i].replace(/https?:\/\/\S+/g, 'the link').replace(/[*_#`]/g, '')); const v = phoneVoice();
+          const u = new SpeechSynthesisUtterance(p.say.replace(/https?:\/\/\S+/g, 'the link').replace(/[*_#`]/g, '')); const v = phoneVoice();
           if (v) u.voice = v; u.lang = v ? v.lang : 'en-CA'; u.onend = u.onerror = end; speechSynthesis.speak(u);
         };
-        if (!src) return phone();
-        player.onended = end; player.onerror = phone; player.src = src; if (S.held) return; player.play().catch(() => { if (stopPart === end && !S.held) phone(); });
+        if (!p.src) return phone();
+        player.onended = end; player.onerror = phone; player.src = p.src; if (S.held) return; player.play().catch(() => { if (stopPart === end && !S.held) phone(); });
       });
+      if (!p.filler) heard += ' ' + p.say;
     }
     if (endSpeech === cutAll) { endSpeech = null; S.talking = false; }
+    return { heard: heard.trim(), cut };
+  }
+  // On a call the answer arrives in pieces, already spoken, while the rest is still being written.
+  async function talkStream(payload, onPiece) {
+    const res = await fetch('/api/crm-talk', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + S.token }, body: JSON.stringify(payload) });
+    if (!res.ok || !res.body) throw new Error('talk ' + res.status);
+    const rd = res.body.getReader(), dec = new TextDecoder(); let buf = '', out = null;
+    for (;;) {
+      const { done, value } = await rd.read(); if (value) buf += dec.decode(value, { stream: true });
+      let i; while ((i = buf.indexOf('\n')) >= 0) { const o = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1); if (o.say) onPiece(o); else if (o.end) out = o.end; else if (o.error) throw new Error(o.error); }
+      if (done) break;
+    }
+    if (!out) throw new Error('The answer stopped halfway');
+    return out;
   }
 
   // ---------- hands-free conversation: it listens, answers out loud, then listens again ----------
@@ -464,6 +493,9 @@
     player.src = SILENCE; player.play().catch(() => {});
     try { S.wake = await navigator.wakeLock.request('screen'); } catch (e) {}
     refreshAsk();
+    // Wake everything up while he takes a breath, so the first answer is quick too.
+    fetch('/api/crm-talk', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + S.token }, body: '{"warm":true}' }).catch(() => {});
+    if (!S.fill) voiceSrc('One second.').then((src) => { if (src) S.fill = { say: 'One second.', src }; });
     if (S.ac && navigator.mediaDevices && !(S.hearOff > Date.now())) {
       try {
         const [m, ok] = await Promise.all([openMic(heardStart, heardSpeech), S.hearOk || api('hear', { check: true }).then((r) => !r.off).catch(() => false)]);
@@ -576,26 +608,30 @@
     catch (err) { toast('That photo did not go through: ' + err.message); if (S.live) liveListen(); return; }
     ask(String(text || '').trim() || (keys.length > 1 ? 'Here are some photos.' : 'Here is a photo.'), true, keys);
   }
-  const FILLERS = ['Let me check.', 'One sec.', 'Give me a second.'];
   async function ask(text, spoken, photos) {
     text = String(text || '').trim(); if (!text || S.busy) return;
     hush();
     S.chat.push({ role: 'user', text, ...(photos && photos.length ? { photos } : {}) }); S.busy = true; if (S.live) S.liveState = 'think'; S.needTap = false; saveChat(); refreshAsk();
     if (S.rec) { const r = S.rec; S.rec = null; try { r.abort(); } catch (e) {} }
-    let reply = '', filler = null, firstPart = null;
+    const live = S.live, note = (m) => (m.unheard ? '\n[The user did not hear this reply. Include what matters from it in your next one.]' : m.cutAt ? `\n[He cut in after hearing: "${m.cutAt}"]` : '');
+    const payload = { history: S.chat.map((m) => ({ role: m.role, text: m.text + note(m), photos: m.photos })), page: onAsk() && S.jobPage && Date.now() - S.jobPage.at < 20 * 60e3 ? S.jobPage.hash : location.hash };
+    const q = []; let ended = false, ring = () => {}, speaking = null, r = null, msg;
+    const push = (p) => { q.push(p); ring(); };
+    if (live) speaking = sayFrom(async (i) => { while (q.length <= i && !ended) await new Promise((ok) => { ring = ok; }); return q[i] || null; });
     // A long look-up gets a quick word, like a person would, instead of dead air.
-    const wait = setTimeout(() => { if (S.live && S.busy) filler = say(FILLERS[S.chat.length % FILLERS.length]); }, 3000);
+    const wait = setTimeout(() => { if (live && S.busy && !q.length && S.fill) push({ ...S.fill, filler: true }); }, 2500);
     try {
-      const r = await api('assistant', { history: S.chat.map((m) => ({ role: m.role, text: m.unheard ? m.text + '\n[The user did not hear this reply. Include what matters from it in your next one.]' : m.text, photos: m.photos })), page: onAsk() && S.jobPage && Date.now() - S.jobPage.at < 20 * 60e3 ? S.jobPage.hash : location.hash, voice: !!(S.live && !(S.voiceOff > Date.now())) });
-      S.chat.push({ role: 'assistant', text: r.reply, pending: r.pending || [], docs: r.docs || [] });
-      reply = r.reply; firstPart = r.first; S.needTap = !!(r.pending || []).length && !onAsk();
+      if (live) { try { r = await talkStream(payload, push); } catch (e) { if (q.some((p) => !p.filler)) throw e; } }
+      if (!r) { r = await api('assistant', { ...payload, voice: !!(live && !(S.voiceOff > Date.now())) }); if (live) speechParts(r.reply).forEach((t, i) => push({ say: t, src: i === 0 && r.first && r.first.text === t ? r.first.src : '' })); }
+      msg = { role: 'assistant', text: r.reply, pending: r.pending || [], docs: r.docs || [] }; S.needTap = !!(r.pending || []).length && !onAsk();
       if (r.changed && (r.changed.leads || r.changed.partners) || (r.docs || []).length) load(true).catch(() => {});
-    } catch (err) { S.chat.push({ role: 'assistant', text: 'Sorry: ' + err.message }); reply = 'Sorry, that did not work. Try again.'; }
-    clearTimeout(wait); if (filler) await filler;
-    S.busy = false; if (S.live) S.liveState = 'speak'; saveChat(); refreshAsk();
-    // He said more before hearing this one: the next answer has to carry it.
-    if (S.live && S.next) { S.chat[S.chat.length - 1].unheard = true; const more = S.next; S.next = ''; return ask(more, true); }
-    if (reply && (S.live || onAsk())) await say(reply, firstPart);
+    } catch (err) { msg = { role: 'assistant', text: 'Sorry: ' + err.message }; if (live) push({ say: 'Sorry, that did not work. Try again.', src: '' }); }
+    S.chat.push(msg); clearTimeout(wait); ended = true; ring();
+    S.busy = false; if (S.live && !S.talking && !S.userOn) S.liveState = 'speak'; saveChat(); refreshAsk();
+    const spokeEnd = (o) => { if (o && o.cut && S.live) { if (o.heard) msg.cutAt = o.heard.slice(-300); else msg.unheard = true; saveChat(); } };
+    // He said more before the answer was finished: that goes next, and the thread is kept.
+    if (S.live && S.next) { hush(); spokeEnd(await speaking); const more = S.next; S.next = ''; return ask(more, true); }
+    if (live) spokeEnd(await speaking); else if (msg.text && (S.live || onAsk())) await say(msg.text);
     if (S.live) liveListen();
   }
 

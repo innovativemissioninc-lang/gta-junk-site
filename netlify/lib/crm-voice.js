@@ -17,9 +17,9 @@ async function speak(store, text) {
   if (!t) return { off: 'nothing to say' };
   const key = 'voice-use/' + new Date().toISOString().slice(0, 7);
   try {
-    const used = ((await store.get(key, { type: 'json' })) || {}).chars || 0;
+    const [rec, token] = await Promise.all([store.get(key, { type: 'json' }), gcal.tokenFor('https://www.googleapis.com/auth/cloud-platform')]);
+    const used = (rec || {}).chars || 0;
     if (used + t.length > MONTHLY_CAP) return { off: 'monthly free limit reached' };
-    const token = await gcal.tokenFor('https://www.googleapis.com/auth/cloud-platform');
     if (!token) return { off: 'not set up' };
     // Counted before the call, so a failure can only make the limit safer.
     await store.setJSON(key, { chars: used + t.length });
@@ -41,6 +41,18 @@ function firstPart(raw) {
   return cur.trim();
 }
 
+// The next piece that can be spoken from an answer still being written: one sentence to start, longer ones after.
+// Returns { text, used } or null when there is not enough yet. all: nothing more is coming.
+function nextPiece(buf, n, all) {
+  const min = n ? 40 : 8, re = /[.!?]+["')]*(?=\s)|\n+/g; let m;
+  while ((m = re.exec(buf))) {
+    const end = m.index + m[0].length, head = buf.slice(0, end);
+    if (/\b(St|Rd|Ave|Dr|Mr|Mrs|Ms|Blvd|approx|vs|No|[ap]\.m|[ap])\.$/i.test(head) || head.trim().length < min) continue;
+    return { text: head.trim(), used: end };
+  }
+  return all && buf.trim() ? { text: buf.trim(), used: buf.length } : null;
+}
+
 /**
  * Listening: Google Speech-to-Text v1. The first 60 minutes a month are free; this stops at 55
  * and the app goes back to the phone's own listening. Only the words said are sent, never silence.
@@ -53,9 +65,9 @@ async function hear(store, body) {
   const secs = Math.ceil(audio.length * 0.75 / 32000);
   const key = 'voice-use/hear-' + new Date().toISOString().slice(0, 7);
   try {
-    const used = ((await store.get(key, { type: 'json' })) || {}).secs || 0;
+    const [rec, token] = await Promise.all([store.get(key, { type: 'json' }), gcal.tokenFor('https://www.googleapis.com/auth/cloud-platform')]);
+    const used = (rec || {}).secs || 0;
     if (used + secs > HEAR_CAP) return { off: 'monthly free limit reached' };
-    const token = await gcal.tokenFor('https://www.googleapis.com/auth/cloud-platform');
     if (!token) return { off: 'not set up' };
     await store.setJSON(key, { secs: used + secs });
     const hints = ['GTA Junk', 'CPS Hot Tub Movers', 'cleanout', 'site visit', 'hot tub', 'Davenport', 'Etobicoke', 'Scarborough', 'Markham', 'Vaughan', 'Mississauga', ...(Array.isArray(body.hints) ? body.hints.slice(0, 60).map((h) => String(h).slice(0, 60)) : [])];
@@ -68,4 +80,4 @@ async function hear(store, body) {
     return { text: (j.results || []).map((r) => ((r.alternatives || [])[0] || {}).transcript || '').join(' ').replace(/\s+/g, ' ').trim() };
   } catch (e) { console.error('hear', e && e.message); return { off: 'listening service problem' }; }
 }
-module.exports = { speak, spoken, firstPart, hear, MONTHLY_CAP, HEAR_CAP };
+module.exports = { nextPiece, speak, spoken, firstPart, hear, MONTHLY_CAP, HEAR_CAP };

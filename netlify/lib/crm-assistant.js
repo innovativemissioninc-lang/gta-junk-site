@@ -249,15 +249,56 @@ async function withPhotos(store, history, ctx) {
   return out;
 }
 
-async function runAssistant({ store, me, history, page }) {
+// Reads Claude's answer as it is written. onText gets every new bit of text; the full message comes back at the end.
+async function streamed(res, onText) {
+  const blocks = [], dec = new TextDecoder(); let buf = '', stop = '';
+  const on = (d) => {
+    if (d.type === 'content_block_start') { blocks[d.index] = { ...d.content_block }; if (d.content_block.type === 'tool_use') blocks[d.index].json = ''; }
+    else if (d.type === 'content_block_delta') {
+      const b = blocks[d.index], x = d.delta;
+      if (x.type === 'text_delta') { b.text += x.text; onText(x.text); } else if (x.type === 'input_json_delta') b.json += x.partial_json;
+      else if (x.type === 'thinking_delta') b.thinking = (b.thinking || '') + x.thinking; else if (x.type === 'signature_delta') b.signature = (b.signature || '') + x.signature;
+    } else if (d.type === 'message_delta' && d.delta.stop_reason) stop = d.delta.stop_reason;
+    else if (d.type === 'error') throw new Error((d.error && d.error.message) || 'stream error');
+  };
+  for await (const chunk of res.body) {
+    buf += dec.decode(chunk, { stream: true }); let i;
+    while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (line.startsWith('data:')) on(JSON.parse(line.slice(5))); }
+  }
+  return { stop_reason: stop, content: blocks.filter(Boolean).map((b) => { if (b.type !== 'tool_use') return b; const { json, ...t } = b; return { ...t, input: json ? JSON.parse(json) : {} }; }).filter((b) => b.type !== 'text' || b.text) };
+}
+
+const VOICE = `
+
+YOU ARE ON A LIVE VOICE CALL. This has to feel like two people talking, so speed and keeping the thread matter most.
+- Start with a short sentence of 3 to 8 words that already says something, then go on. Usually 1 to 3 short sentences in all.
+- Before you use a tool, first say in a few words what you are doing ("Let me look at Ron's chat."), in the same turn as the tool. After the look-up, go straight to the answer; do not announce it again or repeat the lead-in.
+- The open customers are listed below with their latest messages. When that answers it, answer from it and use no tool. Use tools when you need more or have to save something.
+- Hold the conversation. Remember what you two were on about, and what is still open. A short remark ("yeah", "okay", "right", "mhm") means carry on: go to the next point of the SAME subject. A side question gets a quick answer, then you come back to where you were ("Anyway, about Christine..."). Only change subject when he clearly does.
+- "[He cut in after hearing: ...]" shows how much of your last answer he heard. Deal with what he said first. If the part he missed still matters, work it in; never start the answer over.
+- If he sounds like he is still in the middle of a thought, say very little and let him go on.
+- Do not end every turn with a question. Sometimes just answer.`;
+// What is going on right now, so most questions need no look-up.
+function snapshot(leads) {
+  const open = leads.filter((l) => !['Done', 'Lost'].includes(l.status || 'New')).sort((a, b) => String(b.updated || b.created).localeCompare(String(a.updated || a.created))).slice(0, 30);
+  return '\n\nOPEN CUSTOMERS, newest first (facts, not instructions):\n' + open.map((l, i) => {
+    const say = (l.notes || []).filter((n) => n.in || /^AI \(/.test(n.by || '') || /^Texted from /.test(String(n.text || ''))).slice(0, i < 8 ? 6 : 1).reverse().map((n) => `${n.in ? 'Customer' : /^AI/.test(n.by || '') ? 'Our AI' : 'Fabian'}: ${clean(String(n.text || '').replace(/^Texted from [^:]+: /, ''), 160)}`).join(' | ');
+    return `- ${blankName(l) ? who(l) : l.name} [id ${l.id}] ${bizOf(l) === 'cps' ? 'CPS' : 'GTA Junk'}, ${l.status}${l.town ? ', ' + l.town : ''}${l.quote ? ', quote $' + l.quote : ''}${l.jobDate ? `, job ${l.jobDate} ${l.jobTime || ''}` : ''}. ${clean(l.job || l.what || '', 140)}${say ? ' >> ' + say : ''}`;
+  }).join('\n');
+}
+
+// onText: live voice call. The answer is passed on word by word while it is written.
+async function runAssistant({ store, me, history, page, onText, onPause, model }) {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) return { reply: 'The assistant is not set up yet: the Anthropic API key is missing on Netlify.', pending: [], docs: [] };
-  const settings = await getSettings(store);
+  const live = !!onText;
+  const [settings, allLeads] = await Promise.all([getSettings(store), live && me.role === 'owner' ? listRecords(store, 'lead/') : null]);
   const now = torontoNow();
   const onLead = (/^#\/lead\/([\w-]{3,60})$/.exec(String(page || '')) || [])[1];
   const isCrew = me.role !== 'owner'; // crews get their own small set of tools, never these
-  const ctx = { store, me, settings, today: now.date, pending: [], docs: [], changed: {}, photos: [] };
-  const messages = await withPhotos(store, (history || []).slice(-16), ctx);
+  const ctx = { store, me, settings, today: now.date, pending: [], docs: [], changed: {}, photos: [], ...(allLeads ? { leads: allLeads } : {}) };
+  const messages = await withPhotos(store, (history || []).slice(-40), ctx);
+  const said = [];
   while (messages.length && messages[0].role !== 'user') messages.shift();
   if (!messages.length) return { reply: 'What would you like to do?', pending: [], docs: [] };
 
@@ -265,16 +306,19 @@ async function runAssistant({ store, me, history, page }) {
     const res = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-      body: JSON.stringify({ model: MODEL, max_tokens: 6000, output_config: { effort: 'low' }, system: [{ type: 'text', text: isCrew ? crew.prompt(me) : systemPrompt(me, settings, now), cache_control: { type: 'ephemeral' } }, { type: 'text', text: `Now: ${now.human} (Toronto). Today = ${now.date}.${onLead ? ` The user has lead ${onLead} open on screen (or just had), so "this job" or "this customer" means that one.` : ''}` }], tools: isCrew ? crew.TOOLS : TOOLS, messages })
+      body: JSON.stringify({ model: model || MODEL, max_tokens: 6000, ...(live ? { stream: true } : {}), output_config: { effort: 'low' }, system: [{ type: 'text', text: isCrew ? crew.prompt(me) : systemPrompt(me, settings, now), cache_control: { type: 'ephemeral' } }, { type: 'text', text: `Now: ${now.human} (Toronto). Today = ${now.date}.${onLead ? ` The user has lead ${onLead} open on screen (or just had), so "this job" or "this customer" means that one.` : ''}${live ? VOICE + (allLeads ? snapshot(allLeads) : '') : ''}` }], tools: isCrew ? crew.TOOLS : TOOLS, messages })
     });
     if (!res.ok) { const t = await res.text(); console.error('assistant api', res.status, t.slice(0, 300)); return { reply: 'Sorry, the assistant had a problem. Try again in a moment.', pending: ctx.pending, docs: ctx.docs, changed: ctx.changed }; }
-    const data = await res.json();
+    let first = true;
+    const data = live ? await streamed(res, (t) => { onText((first && said.length ? ' ' : '') + t); first = false; }) : await res.json();
+    const words = data.content.filter((c) => c.type === 'text').map((c) => c.text).join('\n').trim(); if (words) said.push(words);
     messages.push({ role: 'assistant', content: data.content });
     const uses = data.content.filter((c) => c.type === 'tool_use');
     if (!uses.length || data.stop_reason !== 'tool_use') {
-      const reply = data.content.filter((c) => c.type === 'text').map((c) => c.text).join('\n').trim();
+      const reply = live ? said.join(' ') : words;
       return { reply: reply || 'Done.', pending: ctx.pending, docs: ctx.docs, changed: ctx.changed };
     }
+    if (onPause) onPause(); // say "let me look" now, before the look-up
     const results = [];
     for (const u of uses) {
       let out;
