@@ -18,6 +18,9 @@
 [functions."wa-answer"]
   included_files = ["node_modules/@ffmpeg-installer/linux-x64/ffmpeg"]
 
+[functions."crm-look"]
+  included_files = ["node_modules/@ffmpeg-installer/linux-x64/ffmpeg"]
+
 [functions."rocky"]
   included_files = []
 

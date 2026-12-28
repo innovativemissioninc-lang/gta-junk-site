@@ -25,7 +25,7 @@
   function toast(msg) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 2200); }
 
   async function api(action, data = {}) {
-    const res = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(S.token ? { Authorization: 'Bearer ' + S.token } : {}) }, body: JSON.stringify({ action, ...data }) });
+    const res = await fetch(action === 'photoLook' ? '/api/crm-look' : API, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(S.token ? { Authorization: 'Bearer ' + S.token } : {}) }, body: JSON.stringify({ action, ...data }) });
     const out = await res.json().catch(() => ({ error: 'Network problem' }));
     if (res.status === 401 && !['login', 'setup'].includes(action)) { logout(); throw new Error(out.error || 'Please log in'); }
     if (!res.ok) throw new Error(out.error || 'Something went wrong');
