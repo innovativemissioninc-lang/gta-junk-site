@@ -112,6 +112,8 @@ async function converse(store, settings, { from, text, media = [], line = '', bi
   // Photos and videos are looked at first: what is there, how much, and a price made to win the job (Fabian, Dec 27).
   const seenNote = line === 'WhatsApp' && !optedOut ? await photoPrice.look(store, lead) : '';
   const canPrice = line === 'WhatsApp' && biz === 'gtj' && settings.aiBooking !== 'on' && !stepIn.knownCustomer(lead);
+  // One price for the whole job: it waits until everything they want gone has been seen (Fabian, Dec 28).
+  if (canPrice && lead.photoQuote) await photoPrice.scope(lead);
   const priced = canPrice && !!(lead.photoQuote && lead.photoQuote.price);
   const handedOver = told && !priced;
   // On WhatsApp the AI does not go silent (Fabian, Dec 24): it reads what he wrote and keeps helping around it.
@@ -147,7 +149,7 @@ async function converse(store, settings, { from, text, media = [], line = '', bi
     reply = superseded || wroteNow || held ? '' : taking ? stepIn.safe(lead, ai.reply) : ai.reply; confirmed = !superseded && withFabian && ai.confirmed === true; aiDone = !withFabian && !told && ai.done === true; aiFallback = !!ai.fallback;
     aiExtra = { special: clean(ai.special || '', 120), access: clean(ai.access || '', 120) };
     if (seenNote) lead.notes = [{ at: new Date().toISOString(), by: 'Photo check (only you see this)', text: seenNote, auto: true }, ...(lead.notes || [])];
-    if (priced && !ai.fallback) {
+    if (canPrice && lead.photoQuote && !ai.fallback) {
       if (reply) reply = photoPrice.check(lead, reply, booking.pricesOk, smsAi.GTJ_SYSTEM);
       const q = lead.photoQuote;
       if (!superseded && !wroteNow && q.sentAt) { priceYes = ai.price_yes === true; pricePush = ai.price_push === true; }
