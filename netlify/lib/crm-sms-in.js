@@ -101,7 +101,7 @@ async function emailSummary(fields) {
 
 // Core conversation step for one incoming customer text, on either line.
 // Returns { reply, summary, lead }; the caller sends the reply. The summary is emailed here.
-async function converse(store, settings, { from, text, media = [], line = '', biz = 'gtj', photos: waPhotos = [], wa = null }) {
+async function converse(store, settings, { from, text, media = [], line = '', biz = 'gtj', photos: waPhotos = [], wa = null, moreComing = null }) {
   const d = digits(from);
   const lead = await logText(store, { from, text, media, line, biz, photos: waPhotos, wa });
   const tag = biz === 'cps' ? 'CPS' : 'GTJ';
@@ -123,17 +123,20 @@ async function converse(store, settings, { from, text, media = [], line = '', bi
   const dealRead = !optedOut && dealWatch.watching(settings, lead) ? dealWatch.detect(JSON.parse(JSON.stringify(lead))) : null;
   const ownerMsgs = (l) => (l.notes || []).filter((n) => /^Texted from /.test(String(n.text || ''))).length;
   const ownerBefore = ownerMsgs(lead);
-  let aiRan = false, ready = null;
+  let aiRan = false, ready = null, superseded = false;
   let reply = '', aiDone = false, aiFallback = false, aiExtra = {};
   if (!optedOut && (d.length >= 10 || (wa && wa.uid)) && !alreadyBooked && (withFabian || (!handedOver && !smsAi.ownerActive(lead)))) {
     aiRan = true;
+    const looks = line === 'WhatsApp' ? await smsAi.newPhotos(store, lead) : [];
     // Wait for both before reading the lead again, so nothing Fabian types meanwhile is overwritten.
-    const [ai] = await Promise.all([smsAi.aiReply(lead, taking ? smsAi.STEP_IN : withFabian ? smsAi.WITH_FABIAN : booksJobs ? booking.promptFor() : '', withFabian), dealRead]);
+    const [ai] = await Promise.all([smsAi.aiReply(lead, taking ? smsAi.STEP_IN : withFabian ? smsAi.WITH_FABIAN : booksJobs ? booking.promptFor() : '', withFabian, looks), dealRead]);
     // Fabian may have written while the AI was thinking: keep his message, and let his answer stand alone.
     const fresh = await store.get(`lead/${lead.id}`, { type: 'json' });
     const wroteNow = !!fresh && (fresh.notes || []).filter((n) => /^Texted from /.test(String(n.text || ''))).length > (lead.notes || []).filter((n) => /^Texted from /.test(String(n.text || ''))).length;
     if (fresh) { lead.notes = fresh.notes; lead.photos = fresh.photos; lead.status = fresh.status; lead.checks = fresh.checks; }
-    reply = wroteNow || held ? '' : taking ? stepIn.safe(lead, ai.reply) : ai.reply; confirmed = withFabian && ai.confirmed === true; aiDone = !withFabian && ai.done === true; aiFallback = !!ai.fallback;
+    // They sent more while the AI was thinking: say nothing now, the next round answers all of it once.
+    superseded = !!moreComing && await moreComing();
+    reply = superseded || wroteNow || held ? '' : taking ? stepIn.safe(lead, ai.reply) : ai.reply; confirmed = !superseded && withFabian && ai.confirmed === true; aiDone = !withFabian && ai.done === true; aiFallback = !!ai.fallback;
     aiExtra = { special: clean(ai.special || '', 120), access: clean(ai.access || '', 120) };
     if (ai.optout === true) lead.checks = { ...(lead.checks || {}), optOut: new Date().toISOString().slice(0, 10) };
     const now = new Date().toISOString();
@@ -142,11 +145,11 @@ async function converse(store, settings, { from, text, media = [], line = '', bi
     if (ai.town && !lead.town) lead.town = clean(ai.town, 60);
     if (ai.job) lead.job = clean(ai.job, 200);
     if (ai.timing) lead.timing = clean(ai.timing, 100);
-    if (booksJobs && !ai.fallback && !wroteNow) {
+    if (booksJobs && !ai.fallback && !ai.failed && !wroteNow && !superseded) {
       booked = await booking.step(store, settings, lead, ai, smsAi.GTJ_SYSTEM);
       reply = booked.reply; aiDone = !!(booked.booked || booked.handoff);
     }
-    if (!withFabian && !booksJobs && !ai.fallback && !wroteNow) ready = await agree.prepare(store, settings, lead, ai, smsAi.GTJ_SYSTEM);
+    if (!withFabian && !booksJobs && !ai.fallback && !ai.failed && !wroteNow && !superseded) ready = await agree.prepare(store, settings, lead, ai, smsAi.GTJ_SYSTEM);
     if (reply && line === 'WhatsApp') reply = reply.replace(/(?<!\*)\b30% deposit\b(?!\*)/i, '*$&*'); // WhatsApp shows *this* in bold
     if (reply) lead.notes = [{ at: now, by: ai.fallback ? 'Auto-reply (text)' : 'AI (text)', text: reply }, ...(lead.notes || [])];
     lead.updated = now;
@@ -194,9 +197,9 @@ async function converse(store, settings, { from, text, media = [], line = '', bi
   if (alreadyBooked && !optedOut) await notify.notifyMessage(store, lead.id, text, line || 'text');
   // He is in this chat, so he hears about every answer. A confirmation always gets through at once.
   if (deal) await dealWatch.tellFabian(settings, lead, deal);
-  else if (withFabian && !optedOut) await notify.notifyMessage(store, lead.id, text, line, confirmed, { urgent: !reply && /\?/.test(text), missing: confirmed ? missing : [] });
+  else if (withFabian && !optedOut && !superseded) await notify.notifyMessage(store, lead.id, text, line, confirmed, { urgent: !reply && /\?/.test(text), missing: confirmed ? missing : [] });
   if (held && !deal && !optedOut) await stepIn.hold(store, lead);
-  return { reply, summary, lead, alerted: withFabian };
+  return { reply, summary, lead, alerted: withFabian, superseded: superseded && !reply };
 }
 
 async function handle({ url, params, signature, store }) {

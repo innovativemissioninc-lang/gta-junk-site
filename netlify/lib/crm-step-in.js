@@ -37,7 +37,7 @@ async function hold(store, lead) {
 async function one(store, settings, id, w) {
   const key = `lead/${id}`, l = await store.get(key, { type: 'json' });
   if (!l || !l.wa || (l.checks || {}).optOut || !waLib.windowOpen(l) || answered(l)) return 'not needed';
-  const ai = await smsAi.aiReply(l, smsAi.STEP_IN, true);
+  const ai = await smsAi.aiReply(l, smsAi.STEP_IN, true, await smsAi.newPhotos(store, l));
   const last = (l.notes || []).find((n) => n.in) || {};
   // AI down: still tell them he is busy, but only if they said something that needs an answer.
   const reply = ai.failed ? (/\?/.test(last.text || '') || String(last.text || '').length > 25 ? BUSY : '') : safe(l, ai.reply);
