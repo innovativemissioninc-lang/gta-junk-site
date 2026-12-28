@@ -495,7 +495,7 @@
     refreshAsk();
     // Wake everything up while he takes a breath, so the first answer is quick too.
     fetch('/api/crm-talk', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + S.token }, body: '{"warm":true}' }).catch(() => {});
-    if (!S.fill) voiceSrc('One second.').then((src) => { if (src) S.fill = { say: 'One second.', src }; });
+    if (!S.fill) { S.fill = { quick: [], long: [] }; (async () => { for (const [k, t] of [['quick', 'Okay.'], ['long', 'One second.'], ['quick', 'Right.'], ['quick', 'Alright.'], ['quick', 'Hmm.'], ['quick', 'Got you.'], ['long', 'Almost there.']]) { const src = await voiceSrc(t); if (!src) { if (!S.fill.quick.length) S.fill = null; return; } S.fill[k].push({ say: t, src }); } })(); }
     if (S.ac && navigator.mediaDevices && !(S.hearOff > Date.now())) {
       try {
         const [m, ok] = await Promise.all([openMic(heardStart, heardSpeech), S.hearOk || api('hear', { check: true }).then((r) => !r.off).catch(() => false)]);
@@ -618,15 +618,16 @@
     const q = []; let ended = false, ring = () => {}, speaking = null, r = null, msg;
     const push = (p) => { q.push(p); ring(); };
     if (live) speaking = sayFrom(async (i) => { while (q.length <= i && !ended) await new Promise((ok) => { ring = ok; }); return q[i] || null; });
-    // A long look-up gets a quick word, like a person would, instead of dead air.
-    const wait = setTimeout(() => { if (live && S.busy && !q.length && S.fill) push({ ...S.fill, filler: true }); }, 2500);
+    // A quick word right away, like a person would, instead of dead air. A long look-up gets a second one.
+    const fill = (list) => { const l = (S.fill || {})[list] || []; if (live && S.busy && !S.next && !S.userOn && l.length && !q.some((p) => !p.filler)) push({ ...l[(S.fillN = (S.fillN || 0) + 1) % l.length], filler: true }); };
+    const wait = setTimeout(() => fill('quick'), 600), wait2 = setTimeout(() => fill('long'), 5000);
     try {
       if (live) { try { r = await talkStream(payload, push); } catch (e) { if (q.some((p) => !p.filler)) throw e; } }
       if (!r) { r = await api('assistant', { ...payload, voice: !!(live && !(S.voiceOff > Date.now())) }); if (live) speechParts(r.reply).forEach((t, i) => push({ say: t, src: i === 0 && r.first && r.first.text === t ? r.first.src : '' })); }
       msg = { role: 'assistant', text: r.reply, pending: r.pending || [], docs: r.docs || [] }; S.needTap = !!(r.pending || []).length && !onAsk();
       if (r.changed && (r.changed.leads || r.changed.partners) || (r.docs || []).length) load(true).catch(() => {});
     } catch (err) { msg = { role: 'assistant', text: 'Sorry: ' + err.message }; if (live) push({ say: 'Sorry, that did not work. Try again.', src: '' }); }
-    S.chat.push(msg); clearTimeout(wait); ended = true; ring();
+    S.chat.push(msg); clearTimeout(wait); clearTimeout(wait2); ended = true; ring();
     S.busy = false; if (S.live && !S.talking && !S.userOn) S.liveState = 'speak'; saveChat(); refreshAsk();
     const spokeEnd = (o) => { if (o && o.cut && S.live) { if (o.heard) msg.cutAt = o.heard.slice(-300); else msg.unheard = true; saveChat(); } };
     // He said more before the answer was finished: that goes next, and the thread is kept.
