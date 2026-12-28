@@ -1002,7 +1002,7 @@
         <a class="act ${addr ? '' : 'dis'}" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(addr)}" target="_blank" rel="noopener"><span class="ic">🧭</span>Directions</a>
       </div>
       ${(() => { const mine = (S.tasks || allTasks()).filter((t) => t.leadId === l.id); return mine.length ? `<div class="list next"><div class="nlabel">Next step</div>${taskCard(mine[0])}</div>${mine.length > 1 ? `<details class="fold tight"><summary>${mine.length - 1} more to do</summary><div class="list">${mine.slice(1).map(taskCard).join('')}</div></details>` : ''}` : ''; })()}
-      <div class="ptabs" role="tablist">${[['job', 'Job', nPh ? '' : ''], ['msg', 'Messages', ''], ...(cps ? [] : [['money', 'Quotes', nDocs || '']]), ['info', 'Details', '']].map(([k, n, c]) => `<button type="button" role="tab" data-ptab="${k}" class="${tabNow === k ? 'on' : ''}">${n}${c ? ` <i>${c}</i>` : ''}</button>`).join('')}</div>
+      <div class="ptabs" role="tablist">${[['job', 'Job', ''], ['photos', 'Photos', nPh || ''], ['msg', 'Messages', ''], ...(cps ? [] : [['money', 'Quotes', nDocs || '']]), ['info', 'Details', '']].map(([k, n, c]) => `<button type="button" role="tab" data-ptab="${k}" class="${tabNow === k ? 'on' : ''}">${n}${c ? ` <i>${c}</i>` : ''}</button>`).join('')}</div>
       ${pane('job', `
       <h2>Job notes</h2>
       <div class="card" id="jobfile">${l.details ? `<p style="white-space:pre-wrap;margin:0 0 10px">${esc(l.details)}</p>` : ''}
@@ -1010,16 +1010,21 @@
         <div class="btns"><button class="btn" type="button" id="jnadd">Add job note</button><button class="btn ghost" type="button" id="jtalk">🎙️ Talk about this job</button></div>
         <div class="muted small">The crew on this job sees these notes. They don’t see prices.</div>
         <div id="jnlist">${jobLog(l)}</div></div>
-      <h2>Photos${nPh ? ' <b>' + nPh + '</b>' : ''}</h2>
-      <div class="btns"><label class="btn ghost">📷 Before<input type="file" accept="image/*" capture="environment" multiple data-photo="before" hidden></label><label class="btn ghost">📷 After<input type="file" accept="image/*" capture="environment" multiple data-photo="after" hidden></label><label class="btn ghost">📎 Other<input type="file" accept="image/*" multiple data-photo="other" hidden></label></div>
-      <div class="thumbs" id="pthumbs">${(l.photos || []).slice(-16).map((p) => `<div class="pth" data-key="${esc(p.key)}"><span>${esc(p.kind)}</span></div>`).join('')}</div>
-      ${cps ? '' : shareCard(l)}
       ${cps ? `<div class="card cps-note"><b>CPS lead.</b> For now, call or text from your own phone (647-204-0632), then set the status here. CPS texts, checklist, quotes and invoices come in the next steps.</div>` : `
       <details class="fold"><summary>Job checklist</summary>
       <div class="card checklist">${(() => { const st = PB.stateOf(l, S.docs); let stage = ''; return PB.STEPS.map(([k, sg, label]) => { const done = st.c[k]; const h = sg !== stage ? `<div class="stage">${sg}</div>` : ''; stage = sg; return `${h}<div class="ck ${done ? 'done' : ''}" data-ck="${k}"><span class="box">${done ? '✓' : ''}</span><span class="grow">${label}${k === 'deposit' && l.depositPaid ? ' ($' + l.depositPaid + ')' : ''}</span><span class="muted small">${done ? fmtDay(done) : ''}</span></div>`; }).join(''); })()}</div>
       <div class="muted small">Tap a step to tick it off (or untick it). Texts, quotes and invoices tick themselves.</div></details>`}
       `)}
+      ${pane('photos', `
+      <h2>Photos and videos${nPh ? ' <b>' + nPh + '</b>' : ''}</h2>
+      ${nPh ? '' : '<div class="card muted">No photos yet. Anything the customer sends on WhatsApp or by text shows up here by itself.</div>'}
+      <div class="thumbs" id="pthumbs">${(l.photos || []).slice(-60).reverse().map((p) => `<div class="pth" data-key="${esc(p.key)}"><span>${esc(p.kind)}</span></div>`).join('')}</div>
+      <h2>Add photos</h2>
+      <div class="btns"><label class="btn ghost">📷 Before<input type="file" accept="image/*" capture="environment" multiple data-photo="before" hidden></label><label class="btn ghost">📷 After<input type="file" accept="image/*" capture="environment" multiple data-photo="after" hidden></label><label class="btn ghost">📎 Other<input type="file" accept="image/*" multiple data-photo="other" hidden></label></div>
+      ${cps ? '' : shareCard(l)}
+      `)}
       ${pane('msg', `
+      ${(() => { const c = (l.photos || []).filter((p) => ['customer', 'video'].includes(p.kind)).slice(-12).reverse(); return c.length ? `<h2>Photos they sent <b>${(l.photos || []).filter((p) => ['customer', 'video'].includes(p.kind)).length}</b></h2><div class="thumbs strip" style="padding-bottom:4px">${c.map((p) => `<div class="pth" data-key="${esc(p.key)}" style="width:104px;height:104px;flex:none"></div>`).join('')}</div><div class="btns" style="margin-bottom:6px"><button class="btn ghost small-btn" type="button" id="allph">See all photos</button></div>` : ''; })()}
       ${l.status === 'Booked' && l.jobDate && !cps && ph ? '<div class="btns" style="margin:0 0 10px"><button class="btn ghost" type="button" id="remind">💬 Text a reminder</button></div>' : ''}
       ${(l.wa || l.waOld) ? (() => { const left = l.wa ? Date.parse(l.wa.last) + 864e5 - Date.now() : 0; return `<h2 id="wabox">WhatsApp</h2>
       <div class="card">${(l.notes || []).filter((n) => n.in || n.out || /^(AI|Auto-reply) \(text\)$/.test(n.by)).slice(0, 12).reverse().map((n) => `<div class="note ${n.in ? 'msg-in' : 'msg-out'}"><div class="meta">${esc(n.by)} · ${new Date(n.at).toLocaleString('en-CA', { dateStyle: 'medium', timeStyle: 'short' })}</div><p>${esc(n.text)}</p></div>`).join('')}
@@ -1044,7 +1049,7 @@
     `, { tab: 'leads', back: true });
     if (!isNew) {
       const show = (k) => { S.leadTab = { id: l.id, tab: k }; $app.querySelectorAll('[data-pane]').forEach((x) => { x.hidden = x.dataset.pane !== k; }); $app.querySelectorAll('[data-ptab]').forEach((x) => x.classList.toggle('on', x.dataset.ptab === k)); };
-      S.showLeadTab = show;
+      S.showLeadTab = show; const ap = document.getElementById('allph'); if (ap) ap.onclick = () => { show('photos'); document.querySelector('.ptabs').scrollIntoView({ block: 'center' }); };
       $app.querySelectorAll('[data-ptab]').forEach((b) => { b.onclick = () => show(b.dataset.ptab); });
       // Status at the top saves on its own. Booked needs a date and Lost can take a reason, so those open Details.
       document.getElementById('stsel').onchange = (e) => {
@@ -1151,7 +1156,7 @@
       if (k === 'undo') return run(b, 'undo', {}, 'Back to draft');
       run(b, k, { posts: posts() }, k === 'approve' ? 'Approved ✓' : 'Saved ✓');
     });
-    if (S.wantShare) { S.wantShare = false; S.showLeadTab('job'); const h = document.getElementById('share'); if (h) setTimeout(() => h.scrollIntoView({ block: 'start' }), 50); }
+    if (S.wantShare) { S.wantShare = false; S.showLeadTab('photos'); const h = document.getElementById('share'); if (h) setTimeout(() => h.scrollIntoView({ block: 'start' }), 50); }
   }
 
   // ---------- partner outreach: thank-you emails, referral link, card scan ----------
@@ -1457,6 +1462,13 @@
         <div class="btns"><button class="btn ghost" id="refresh">↻ Refresh</button><button class="btn ghost" id="logout">Log out</button></div></div>
       ${standalone ? '' : `<div class="card"><div class="title">📲 Install on your phone</div><p class="muted">iPhone: tap Share → <b>Add to Home Screen</b>. Android: tap ⋮ → <b>Install app</b> (or Add to Home screen). It then opens like a normal app.</p>${S.installEvt ? '<button class="btn" id="install">Install now</button>' : ''}</div>`}
       ${owner ? '<div class="card" data-go="#/results"><div class="title">📊 Results</div><p class="muted">Which ads and sources turn into paid jobs.</p></div>' : ''}
+      ${owner ? `<h2>Credits and billing</h2><div class="card"><p class="muted" style="margin:0 0 6px">The CRM runs on these accounts. Tap one to see what is left or add money.</p>${[
+        ['https://platform.claude.com/settings/billing', '🤖 Claude AI', 'WhatsApp, text and email replies, photo prices, estimates, Rocky'],
+        ['https://console.twilio.com/us1/billing/manage-billing/billing-overview', '💬 Twilio', 'Text messages and the two (365) numbers'],
+        ['https://elevenlabs.io/app/subscription', '📞 ElevenLabs', 'The AI that answers the phone'],
+        ['https://app.netlify.com/teams', '🌐 Netlify', 'Hosts the website and this CRM'],
+        ['https://business.facebook.com/billing_hub/payment_settings?asset_id=844229148318911', '📣 Meta ads', 'Facebook and Instagram ads']
+      ].map(([u, n, d]) => `<a href="${u}" target="_blank" rel="noopener" style="display:block;padding:10px 0;border-top:1px solid var(--line);color:inherit;text-decoration:none"><b>${n}</b> <span class="muted">›</span><div class="muted small">${d}</div></a>`).join('')}</div>` : ''}
       <h2>Export</h2>
       <div class="btns"><button class="btn ghost" data-csv="leads">Leads (CSV)</button><button class="btn ghost" data-csv="partners">Partners (CSV)</button></div>
       ${owner ? `<h2>Team</h2>
