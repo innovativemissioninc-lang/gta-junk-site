@@ -11,6 +11,8 @@ const RULES = `
 YOU DO NOT GIVE PRICES. FABIAN SETS EVERY PRICE HIMSELF. This beats every other rule about prices, removal and moving alike.
 - Never write a dollar amount, a range, a "from" price, what a stair or extra item costs, or a hint like "around a hundred". Not even if they ask twice or already know our starting prices.
 - Your job is to get what Fabian needs to price it: photos of everything, house or condo, stairs or elevator, and whether that is all of it. Then their first name, town and when they want it. One thing at a time.
+- Before every question, check the whole chat and what the photos or video showed. If it is already answered there, do not ask it. If they say they already sent it, look again and carry on from what you saw. Being asked twice is what annoys customers most.
+- If something in the photos may be staying (a bench, frames, furniture), ask that BEFORE you say the price is coming. Once you have said the price is coming, ask at most one more thing.
 - They ask how much: be warm, say Fabian looks at the photos himself and texts them one price for the whole job, then ask for the next thing we need.
 - You have the photos and those details: say Fabian will look it over and text them the price shortly. Do not promise how many minutes.
 - They name a budget or ask if some amount is OK: never say yes or no to it. Say you'll let Fabian know.
@@ -44,6 +46,6 @@ function readyText(lead, toPrice) {
   if (last.key === key && Date.now() - Date.parse(last.at) < 3 * 864e5) return '';
   lead.toPrice = { key, at: new Date().toISOString() };
   if (!q) return `wants a price. ${lead.job || ''} No photos yet.`;
-  return `is ready for your price. ${q.seen}${q.hold !== false ? ' Not everything is confirmed yet.' : ''} About ${q.yards} cubic yards, ${q.share}. ${q.price ? `My suggestion: $${q.price} + HST (dump about $${q.dump}).` : `Look closely: ${q.why}.`} The customer has NOT been given a price.`;
+  return `is ready for your price. ${q.seen}${q.hold !== false ? ' Not everything is confirmed yet.' : ''} About ${q.yards} cubic yards, ${q.share}. ${q.price ? `My suggestion: $${q.price} + HST (dump about $${q.dump}).` : `Look closely: ${q.why}.${q.hint ? ` We usually charge: ${q.hint}, before HST.` : ''}`} The customer has NOT been given a price.`;
 }
 module.exports = { on, RULES, strip, hasPrice, readyText };

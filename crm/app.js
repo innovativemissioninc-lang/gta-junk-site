@@ -1019,6 +1019,7 @@
       <h2>Photos and videos${nPh ? ' <b>' + nPh + '</b>' : ''}</h2>
       ${nPh ? '' : '<div class="card muted">No photos yet. Anything the customer sends on WhatsApp or by text shows up here by itself.</div>'}
       <div class="thumbs" id="pthumbs">${(l.photos || []).slice(-60).reverse().map((p) => `<div class="pth" data-key="${esc(p.key)}"><span>${esc(p.kind)}</span></div>`).join('')}</div>
+      ${S.me.role === 'owner' && (l.photos || []).some((p) => ['customer', 'video'].includes(p.kind)) ? (() => { const n = (l.notes || []).find((x) => /^Photo check/.test(x.by || '')); return `<h2>What the AI sees</h2><div class="card">${n ? `<div>${esc(n.text)}</div>` : '<div class="muted">Not looked at yet.</div>'}<div class="muted small" style="margin-top:8px">Only you see this. The customer never does.</div><div class="btns" style="margin-top:8px"><button class="btn ghost small-btn" type="button" id="relook">${n ? 'Look again' : 'Look at the photos'}</button></div></div>`; })() : ''}
       <h2>Add photos</h2>
       <div class="btns"><label class="btn ghost">📷 Before<input type="file" accept="image/*" capture="environment" multiple data-photo="before" hidden></label><label class="btn ghost">📷 After<input type="file" accept="image/*" capture="environment" multiple data-photo="after" hidden></label><label class="btn ghost">📎 Other<input type="file" accept="image/*" multiple data-photo="other" hidden></label></div>
       ${cps ? '' : shareCard(l)}
@@ -1050,6 +1051,11 @@
     if (!isNew) {
       const show = (k) => { S.leadTab = { id: l.id, tab: k }; $app.querySelectorAll('[data-pane]').forEach((x) => { x.hidden = x.dataset.pane !== k; }); $app.querySelectorAll('[data-ptab]').forEach((x) => x.classList.toggle('on', x.dataset.ptab === k)); };
       S.showLeadTab = show; const ap = document.getElementById('allph'); if (ap) ap.onclick = () => { show('photos'); document.querySelector('.ptabs').scrollIntoView({ block: 'center' }); };
+      const rl = document.getElementById('relook'); if (rl) rl.onclick = async () => {
+        rl.disabled = true; rl.textContent = 'Looking… about 20 seconds';
+        try { const r = await api('photoLook', { leadId: l.id }); rl.closest('.card').firstElementChild.textContent = r.note; l.notes = [{ at: new Date().toISOString(), by: 'Photo check (only you see this)', text: r.note, auto: true }, ...(l.notes || [])]; } catch (e) { toast(e.message); }
+        rl.disabled = false; rl.textContent = 'Look again';
+      };
       $app.querySelectorAll('[data-ptab]').forEach((b) => { b.onclick = () => show(b.dataset.ptab); });
       // Status at the top saves on its own. Booked needs a date and Lost can take a reason, so those open Details.
       document.getElementById('stsel').onchange = (e) => {
