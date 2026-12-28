@@ -354,8 +354,9 @@
       const f = new Float32Array(e.inputBuffer.getChannelData(0)); let p = 0; for (const v of f) p += v * v; const rms = Math.sqrt(p / f.length);
       if (S.picking) return;
       if (!S.talking) { m.echo = 0; m.echoN = 0; }
-      if (S.talking && m.echoN < 10 && !m.buf) { m.echoN++; m.echo = Math.max(m.echo, rms); m.pre.push(f); if (m.pre.length > 12) m.pre.shift(); return; } // learns how loud its own voice comes back
-      const need = S.talking ? Math.max(0.03, m.floor * 3, m.echo * 2) : Math.max(0.01, m.floor * 3);
+      if (S.talking && !S.filling && m.echoN < 10 && !m.buf) { m.echoN++; m.echo = Math.max(m.echo, rms); m.known = m.echo; m.pre.push(f); if (m.pre.length > 12) m.pre.shift(); return; } // learns how loud its own voice comes back
+      // During a quick "okay" he may just be going on with his sentence, so it listens as closely as ever.
+      const need = S.filling ? Math.max(0.015, m.floor * 3, Math.min(0.06, (m.known || 0) * 1.5)) : S.talking ? Math.max(0.03, m.floor * 3, m.echo * 2) : Math.max(0.01, m.floor * 3);
       if (!m.buf) {
         m.pre.push(f); if (m.pre.length > 12) m.pre.shift(); // half a second kept, so the first word is never lost
         const loud = rms > need; m.recent.push(loud); if (m.recent.length > 6) m.recent.shift();
@@ -391,7 +392,7 @@
       if (r.off) { S.userOn = false; S.hearOff = Date.now() + 10 * 60e3; closeMic(); hush(); if (S.live) { toast('Switched to your phone’s own listening'); liveListen(); } return; }
       if (r.missed) toast('I missed that, say it again'); else t = (r.text || '').trim();
       if (!S.live) return;
-      if (!t || (S.held && GO_ON.test(t))) return resumeTalk();
+      if (!t || ((S.held || S.busy) && GO_ON.test(t))) return resumeTalk();
       S.userOn = false;
       if (S.held || S.talking || S.busy) { S.held = false; hush(); }
       if (GOODBYE.test(t)) { if (S.panel) closePanel(); return stopLive('Okay, stopped listening'); }
@@ -419,6 +420,7 @@
       const p = await Promise.race([piece(i), cutWait]); if (cut || !p) break;
       while (S.userOn && !cut) await Promise.race([new Promise((r) => setTimeout(r, 60)), cutWait]); // he is talking: wait
       if (cut) break;
+      S.filling = !!p.filler;
       if (!S.talking) { S.talking = true; if (S.live) liveState('speak'); }
       await new Promise((done) => {
         let guard = 0;
@@ -432,9 +434,9 @@
         if (!p.src) return phone();
         player.onended = end; player.onerror = phone; player.src = p.src; if (S.held) return; player.play().catch(() => { if (stopPart === end && !S.held) phone(); });
       });
-      if (!p.filler) heard += ' ' + p.say;
+      S.filling = false; if (!p.filler) heard += ' ' + p.say;
     }
-    if (endSpeech === cutAll) { endSpeech = null; S.talking = false; }
+    if (endSpeech === cutAll) { endSpeech = null; S.talking = false; S.filling = false; }
     return { heard: heard.trim(), cut };
   }
   // On a call the answer arrives in pieces, already spoken, while the rest is still being written.
