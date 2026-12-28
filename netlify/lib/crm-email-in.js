@@ -15,6 +15,7 @@ const { getSettings } = require('./crm-docs');
 const smsAi = require('./crm-sms-ai');
 const booking = require('./crm-ai-booking');
 const agree = require('./crm-agree');
+const noPrice = require('./crm-no-price');
 
 const SECRET_HASH = 'cf0334bdf98509d5e1d38241db67695007cf32ab5a885457412582fc14e83c25';
 
@@ -42,14 +43,16 @@ async function handle({ secret, body, store }) {
   const settings = await getSettings(store), mode = settings.emailAi || 'draft';
   const known = await findRecentByPhone(store, '', email, 'gtj');
   let ai = { reply: '' };
-  if (mode !== 'off') ai = await smsAi.aiReply({ ...(known || {}), notes: [{ at: new Date().toISOString(), by: 'Email to info@', text, in: true }, ...((known && known.notes) || [])] }, EMAIL, true);
+  if (mode !== 'off') ai = await smsAi.aiReply({ ...(known || {}), notes: [{ at: new Date().toISOString(), by: 'Email to info@', text, in: true }, ...((known && known.notes) || [])] }, EMAIL + (noPrice.on(settings, known || {}) ? '' : noPrice.RULES), true);
   if (ai.customer === false && !known) { if (key) await store.setJSON(key, { at: new Date().toISOString() }); return { status: 200, body: { skipped: 'not a customer' } }; }
 
   const res = await addInboundLead(store, { source: 'Email to info@', name: clean(body.name, 120) || clean(ai.name, 60), email, phone: clean(body.phone, 40), town: clean(ai.town, 60), job: clean(ai.job, 200), timing: clean(ai.timing, 100), details: text, note: text, links: [body.link].filter((x) => /^https:\/\/mail\.google\.com\//.test(String(x || ''))) });
   // Fabian already wrote in this email thread, or this customer opted out: he answers himself.
   const optedOut = known && known.checks && known.checks.optOut;
   const reply = ai.customer === false || body.ownerWrote || optedOut ? '' : ai.reply || '';
-  const send = !!reply && mode === 'on' && booking.pricesOk(reply, smsAi.GTJ_SYSTEM) && !(known && smsAi.ownerWrote(known));
+  // Fabian sets every price: an answer with one in it stays a draft, never sent.
+  const priceIn = !noPrice.on(settings, known || {}) && noPrice.hasPrice({ notes: [{ in: true, text }], photoQuote: (known || {}).photoQuote }, reply);
+  const send = !!reply && !priceIn && mode === 'on' && booking.pricesOk(reply, smsAi.GTJ_SYSTEM) && !(known && smsAi.ownerWrote(known));
   const lead = await store.get(`lead/${res.id}`, { type: 'json' });
   let ready = null;
   if (lead) {

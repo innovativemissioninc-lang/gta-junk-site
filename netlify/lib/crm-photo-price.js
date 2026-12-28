@@ -99,7 +99,7 @@ async function look(store, lead) {
     const p = priceOf(read), old = lead.photoQuote || {};
     lead.photoQuote = { keys, at: new Date().toISOString(), seen: clean(read.seen, 400), items: (read.items || []).map((x) => clean(x, 80)).slice(0, 25), unsure: (read.unsure || []).map((x) => clean(x, 80)).slice(0, 6), tires: Math.round(num(read.tires)), confidence: read.confidence, videosSeen: filmed, videos: videos.length, ...p, share: share(p.yards), ...(old.sentAt ? { sentAt: old.sentAt, sentPrice: old.sentPrice } : {}) };
     const q = lead.photoQuote;
-    return `Looked at ${pics.length} photo${pics.length === 1 ? '' : 's'}${videos.length ? ` and ${filmed} video${filmed === 1 ? '' : 's'}` : ''}: ${q.seen} About ${q.yards} cubic yards, ${q.share}. ${q.price ? `Price $${q.price} + HST. The dump takes about $${q.dump} of that, before gas and your helper.` : `No price given, it is yours to price: ${q.why}.`}${q.unsure.length ? ` Not sure about: ${q.unsure.join(', ')}.` : ''}`;
+    return `Looked at ${pics.length} photo${pics.length === 1 ? '' : 's'}${videos.length ? ` and ${filmed} video${filmed === 1 ? '' : 's'}` : ''}: ${q.seen} About ${q.yards} cubic yards, ${q.share}. ${q.price ? `Suggested price $${q.price} + HST. The dump takes about $${q.dump} of that, before gas and your helper.` : `No price given, it is yours to price: ${q.why}.`}${q.unsure.length ? ` Not sure about: ${q.unsure.join(', ')}.` : ''}`;
   } catch (e) { console.error('photo-price look', e && e.message); return ''; }
 }
 
@@ -138,16 +138,20 @@ async function scope(lead) {
   q.missing = missing; q.noAccess = !access; q.hold = missing.length > 0 || !access || !(all || q.sentAt); q.scopeKeys = q.keys;
 }
 const list = (a) => (a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] : a[0]);
-const holdText = (q) => (q.missing && q.missing.length ? `Thanks, I can see those. Can you send a photo of ${list(q.missing)} too? Then we'll give you one price for everything.` : q.noAccess ? `Thanks, I had a good look. Is it a house or a condo, and are there any stairs or an elevator? Then I'll send you one price for all of it.` : `Thanks, I had a good look. Is that everything you want gone, or is there more? Then I'll send you one price for all of it.`);
+const holdText = (q) => (q.missing && q.missing.length ? `Thanks, I can see those. Can you send a photo of ${list(q.missing)} too? Then we'll give you one price for everything.` : q.noAccess ? `Thanks, I had a good look. Is it a house or a condo, and are there any stairs or an elevator? Then we'll send you one price for all of it.` : `Thanks, I had a good look. Is that everything you want gone, or is there more? Then we'll send you one price for all of it.`);
 
 /** Extra instructions for the chat AI. canPrice: Fabian has not stepped into this chat, so the AI may give the price. */
-function promptFor(lead, canPrice) {
+// aiPrices false: Fabian sets the price, the AI only collects what he needs.
+function promptFor(lead, canPrice, aiPrices = true) {
   const q = lead.photoQuote; if (!q) return '';
   const seen = `
 
 THE CUSTOMER'S PHOTOS${q.videos ? ' AND VIDEOS' : ''}: you have looked at them. They show: ${q.seen} Items: ${q.items.join('; ')}.${q.unsure.length ? ` Not clear if these go: ${q.unsure.join('; ')}.` : ''}
 - Talk like someone who has seen them, in a few everyday words. Never say you can't see or open pictures, and never ask what they already show. Fill in "job" with the main items.`;
   if (!canPrice || bizOf(lead) !== 'gtj') return seen;
+  if (!aiPrices && q.hold === false) return seen + `
+- We have seen everything and know how to get to it. ${q.sentAt ? `They were already told $${q.sentPrice}: do not repeat, change or drop it.` : 'Say Fabian will look it over himself and text them one price shortly.'} Then ask for the ONE next thing still missing: first name, town, or when they want it done.${q.sentAt ? `
+Add to the JSON object: "price_yes":<true only when their newest message clearly accepts that price>,"price_push":<true only when it pushes back on it>` : ''}`;
   if (q.hold !== false) return seen + `
 
 NO PRICE YET. We price only once we have seen everything, so the customer gets one price for the whole job. This replaces every other rule about prices: write no dollar amount at all, not even a "from" price or a part of the job, even if they ask.

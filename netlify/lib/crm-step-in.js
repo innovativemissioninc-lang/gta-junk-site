@@ -8,6 +8,7 @@ const { clean, bizOf, prettyPhone } = require('./crm-lib');
 const smsAi = require('./crm-sms-ai');
 const waLib = require('./crm-whatsapp');
 const { pricesOk } = require('./crm-ai-booking');
+const noPrice = require('./crm-no-price');
 const { sendSms } = require('./crm-docs');
 const { title, blankName } = require('../../crm/playbook.js');
 
@@ -37,10 +38,10 @@ async function hold(store, lead) {
 async function one(store, settings, id, w) {
   const key = `lead/${id}`, l = await store.get(key, { type: 'json' });
   if (!l || !l.wa || (l.checks || {}).optOut || !waLib.windowOpen(l) || answered(l)) return 'not needed';
-  const ai = await smsAi.aiReply(l, require('./crm-photo-price').promptFor(l, false) + smsAi.STEP_IN, true, l.photoQuote ? [] : await smsAi.newPhotos(store, l), true);
+  const ai = await smsAi.aiReply(l, require('./crm-photo-price').promptFor(l, false) + smsAi.STEP_IN + (noPrice.on(settings, l) ? '' : noPrice.RULES), true, l.photoQuote ? [] : await smsAi.newPhotos(store, l), true);
   const last = (l.notes || []).find((n) => n.in) || {};
   // AI down: still tell them he is busy, but only if they said something that needs an answer.
-  const reply = ai.failed ? (/\?/.test(last.text || '') || String(last.text || '').length > 25 ? BUSY : '') : safe(l, ai.reply);
+  const reply = ai.failed ? (/\?/.test(last.text || '') || String(last.text || '').length > 25 ? BUSY : '') : !noPrice.on(settings, l) && noPrice.hasPrice(l, ai.reply) ? BUSY : safe(l, ai.reply);
   const fresh = await store.get(key, { type: 'json' });
   if (!fresh || answered(fresh)) return 'Fabian answered';
   if (inCount(fresh) !== inCount(l)) { await store.setJSON(`wait/${id}`, w); return 'they are still writing'; }

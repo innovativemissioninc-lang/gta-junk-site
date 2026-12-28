@@ -27,6 +27,7 @@ const DEFAULT_SETTINGS = {
   cpsAiText: 'test',        // CPS AI texting: off | test (answers only Fabian's own phone) | on (every customer)
   waAiText: 'test',         // WhatsApp AI (both businesses): off | test | on
   emailAi: 'draft',         // answers to emails sent to info@: off | draft (saved in Gmail for Fabian to send) | on (sent)
+  aiPrices: 'off',          // off: the AI never gives a price, Fabian does (Dec 28 2026) | on: the AI prices from photos
   aiBooking: 'agreed'       // off | agreed (books what Fabian and the customer agreed in the chat) | on (the AI also gives rough prices and books by itself, GTA Junk)
 };
 
