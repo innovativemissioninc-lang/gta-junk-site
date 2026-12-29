@@ -210,6 +210,25 @@
     return Object.values(rows).map((r) => ({ ...r, perBooked: r.spend && r.booked ? r.spend / r.booked : 0 })).sort((a, b) => b.paid - a.paid || b.booked - a.booked || b.leads - a.leads);
   }
 
+  /** Quotes still waiting for a yes, oldest first, and why jobs were lost. Money = the quote before HST. */
+  const LOST_WHY = ['Price too high', 'Went with someone else', 'Stopped answering', 'Changed their mind', 'Not a job we do'];
+  function pipeline(leads, docs, month, today) {
+    const cash = (v) => Number(String(v == null ? '' : v).replace(/[^0-9.]/g, '')) || 0, waiting = [], lost = {}; let quoted = 0, booked = 0, jobs = 0, earned = 0, lostN = 0, lostAsked = 0;
+    for (const l of leads || []) {
+      const st = stateOf(l, docs), sent = !!st.c.quoteSent || (st.quote && st.quote.status !== 'Draft'), won = ['Booked', 'Done'].includes(l.status);
+      if (l.status === 'Quoted') {
+        const day = st.c.quoteSent || String((st.quote && (st.quote.sentAt || st.quote.created)) || l.updated || l.created || '').slice(0, 10);
+        waiting.push({ id: l.id, l, amount: cash(st.quote ? st.quote.subtotal : 0) || cash(l.quote), days: day ? Math.max(0, Math.round((Date.parse(today) - Date.parse(day)) / 864e5)) : 0 });
+      }
+      if (!l.created || (month && monthOf(l.created) !== month)) continue;
+      if (won || l.status === 'Quoted' || (l.status === 'Lost' && (sent || cash(l.quote)))) { quoted++; if (won) booked++; }
+      if (l.status === 'Done' && cash(l.price)) { jobs++; earned += cash(l.price); }
+      if (l.status === 'Lost') { lostN++; if (l.lostReason) { lostAsked++; lost[l.lostReason] = (lost[l.lostReason] || 0) + 1; } }
+    }
+    waiting.sort((a, b) => b.days - a.days || b.amount - a.amount);
+    return { waiting, total: waiting.reduce((s, w) => s + w.amount, 0), noPrice: waiting.filter((w) => !w.amount).length, quoted, booked, rate: quoted ? Math.round(booked / quoted * 100) : null, avgJob: jobs ? earned / jobs : 0, jobs, lostN, lostAsked, lost: Object.entries(lost).sort((a, b) => b[1] - a[1]) };
+  }
+
   /** Where a reply should go: the channel the customer last wrote on. open = WhatsApp still allows a reply (24 hours). */
   function channel(l) {
     if (!l || !l.wa) return { via: 'sms', open: false };
@@ -217,5 +236,5 @@
     return { via: last && !/whatsapp/i.test(last.by) ? 'sms' : 'whatsapp', open: Date.now() - Date.parse(l.wa.last) < 864e5 };
   }
 
-  return { channel, sourceOf, results, who, title, blankName, shortJob, shortTown, STEPS, stateOf, docKind, message, tasks, PURPOSE_CHECK, addDays };
+  return { channel, sourceOf, results, pipeline, LOST_WHY, who, title, blankName, shortJob, shortTown, STEPS, stateOf, docKind, message, tasks, PURPOSE_CHECK, addDays };
 });

@@ -1100,6 +1100,13 @@
       document.getElementById('stsel').onchange = (e) => {
         const st = e.target.value, fm = document.getElementById('lf');
         fm.querySelector(`[data-status="${st}"]`).click();
+        if (st === 'Lost') {
+          document.getElementById('whylost')?.remove();
+          e.target.closest('.lhead').insertAdjacentHTML('afterend', `<div class="card" id="whylost"><div class="title">Why did we lose it?</div><div class="btns" style="margin-top:8px">${PB.LOST_WHY.map((w) => `<button type="button" class="btn ghost small-btn" data-why="${esc(w)}">${esc(w)}</button>`).join('')}<button type="button" class="btn ghost small-btn" data-why="">Skip</button></div></div>`);
+          document.querySelectorAll('[data-why]').forEach((b) => { b.onclick = () => { let i = fm.querySelector('[name=lostReason]'); if (!i) { i = document.createElement('input'); i.type = 'hidden'; i.name = 'lostReason'; fm.append(i); } if (b.dataset.why) i.value = b.dataset.why; fm.requestSubmit(); }; });
+          return;
+        }
+        document.getElementById('whylost')?.remove();
         if (st === 'Booked' && !fm.jobDate.value) { show('info'); fm.jobDate.scrollIntoView({ block: 'center' }); return toast('Pick the job date, then tap Save'); }
         fm.requestSubmit();
       };
@@ -1493,6 +1500,13 @@
     const rows = PB.results(S.leads, S.docs, m, S.settings.spend), sum = (k) => rows.reduce((s, r) => s + r[k], 0), tag = (v, l) => `<button class="chip ${m === v ? 'on' : ''}" data-rm-month="${v}">${l}</button>`;
     shell('Results', `<div class="chips">${tag(t.slice(0, 7), 'This month')}${tag(prev, 'Last month')}${tag('', 'All time')}</div>
       <div class="card"><div class="title">${sum('leads')} leads · ${sum('booked')} booked · ${money(sum('paid'))} paid</div><p class="muted small">Leads count in the month they came in. Paid is what you marked as paid on invoices. With no invoice, it is the price on a finished job, or the deposit.</p></div>
+      ${(() => { const p = PB.pipeline(S.leads, S.docs, m, t); return `<h2>Quotes waiting for a yes</h2>
+      <div class="card"><div class="title">${p.waiting.length ? `${money(p.total) || '$0'} in ${p.waiting.length} quote${p.waiting.length === 1 ? '' : 's'}` : 'No quotes waiting'}</div>${p.noPrice ? `<p class="muted small" style="margin:4px 0 0">${p.noPrice} of them ha${p.noPrice === 1 ? 's' : 've'} no price saved.</p>` : ''}</div>
+      ${p.waiting.length ? `<div class="list">${p.waiting.slice(0, 8).map((w) => `<div class="card" data-go="#/lead/${w.id}"><div class="row"><div class="grow"><div class="title">${esc(w.l.name || 'No name yet')}</div><div class="muted small">${esc(PB.shortJob(w.l) || '')}</div></div><div style="text-align:right"><b>${w.amount ? money(w.amount) : 'No price'}</b><div class="small ${w.days > 4 ? 'overdue' : 'muted'}">${w.days ? w.days + (w.days === 1 ? ' day' : ' days') : 'Today'}</div></div></div></div>`).join('')}</div>${p.waiting.length > 8 ? `<button class="btn ghost full" data-filter="Open" style="margin-bottom:10px">See the other ${p.waiting.length - 8}</button>` : ''}` : ''}
+      <h2>How we are closing</h2>
+      <div class="card"><dl class="kv"><dt>Quotes that became jobs</dt><dd><b>${p.rate == null ? 'None yet' : `${p.booked} of ${p.quoted} (${p.rate}%)`}</b></dd><dt>Average finished job</dt><dd>${p.jobs ? money(p.avgJob) : 'None yet'}</dd><dt>Lost</dt><dd>${p.lostN}</dd></dl>
+        ${p.lostN ? (p.lost.length ? `<div class="muted small" style="margin-top:8px">Why we lost them</div>${p.lost.map(([k, n]) => `<div class="row" style="padding:3px 0"><div class="grow">${esc(k)}</div><b>${n}</b></div>`).join('')}` : '') + (p.lostN > p.lostAsked ? `<div class="muted small" style="margin-top:6px">${p.lostN - p.lostAsked} with no reason saved.</div>` : '') : ''}</div>
+      <h2>Where leads come from</h2>`; })()}
       <div class="list">${rows.map((r) => `<div class="card"><div class="title" style="white-space:normal">${esc(r.key)}</div><dl class="kv"><dt>Leads</dt><dd>${r.leads}</dd><dt>Quoted</dt><dd>${r.quoted}</dd><dt>Booked</dt><dd>${r.booked}</dd><dt>Paid</dt><dd>${money(r.paid)}</dd>${r.spend ? `<dt>Ad spend</dt><dd>${money(r.spend)}</dd><dt>Cost per booked job</dt><dd><b>${r.perBooked ? money(r.perBooked) : 'No booked job yet'}</b></dd>` : ''}</dl>
         ${m && / ad(:|$)|lead form/i.test(r.key) ? `<label class="f">Spent on this ad this month ($)</label><div class="btns"><input class="in" inputmode="decimal" data-spend="${esc(r.key)}" value="${r.spend || ''}"><button class="btn ghost" data-spendsave="${esc(r.key)}">Save</button></div>` : ''}</div>`).join('') || '<div class="empty">No leads in this time.</div>'}</div>`, { tab: 'more', back: true });
     $app.querySelectorAll('[data-rm-month]').forEach((b) => { b.onclick = () => { S.rmonth = b.dataset.rmMonth; viewResults(); }; });
@@ -1530,7 +1544,7 @@
       <div class="card"><div class="title">${esc(S.me.name)}</div><div class="muted">${owner ? 'Owner' : 'Crew'} · ${S.leads.length} leads · ${S.partners.length} partners</div>
         <div class="btns"><button class="btn ghost" id="refresh">↻ Refresh</button><button class="btn ghost" id="logout">Log out</button></div></div>
       ${standalone ? '' : `<div class="card"><div class="title">📲 Install on your phone</div><p class="muted">iPhone: tap Share → <b>Add to Home Screen</b>. Android: tap ⋮ → <b>Install app</b> (or Add to Home screen). It then opens like a normal app.</p>${S.installEvt ? '<button class="btn" id="install">Install now</button>' : ''}</div>`}
-      ${owner ? '<div class="card" data-go="#/results"><div class="title">📊 Results</div><p class="muted">Which ads and sources turn into paid jobs.</p></div>' : ''}
+      ${owner ? '<div class="card" data-go="#/results"><div class="title">📊 Results</div><p class="muted">Quotes waiting, how often they become jobs, and which ads pay.</p></div>' : ''}
       ${owner ? '<div class="card" data-go="#/learn"><div class="title">🧠 What the AI has learned</div><p class="muted">Its lessons, how close its prices are to yours, and the daily review.</p></div>' : ''}
       ${owner ? `<h2>Credits and billing</h2><div class="card"><p class="muted" style="margin:0 0 6px">The CRM runs on these accounts. Tap one to see what is left or add money.</p>${[
         ['https://platform.claude.com/settings/billing', '🤖 Claude AI', 'WhatsApp, text and email replies, photo prices, estimates, Rocky'],
