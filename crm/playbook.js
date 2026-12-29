@@ -217,10 +217,15 @@
     const N = l.notes || [];
     for (let i = 0; i < N.length; i++) {
       const n = N[i]; if (n.in || !(n.out || /^AI \(/.test(n.by || '') || /^Texted from /.test(String(n.text || '')))) continue;
-      const got = (String(n.text || '').replace(/^Texted from [^:]+: /, '').match(/(?:\b(?:from|starts? at|starting at)\s+)?\$\s?\d[\d,]*/gi) || []).filter((x) => /^\$/.test(x)).map((x) => Number(x.replace(/[^\d]/g, ''))).filter((x) => x >= 40 && x <= 20000);
+      const txt = String(n.text || '').replace(/^Texted from [^:]+: /, ''), num = (x) => Number(x.replace(/[^\d]/g, '')), fair = (x) => x >= 40 && x <= 20000;
+      const all = txt.match(/(?:\b(?:from|starts? at|starting at)\s+)?\$\s?\d[\d,]*/gi) || [], from = all.filter((x) => !/^\$/.test(x)).map(num).filter(fair);
+      // The AI's "from $99" is the price list, not a quote. It only counts when the customer turned it down.
+      const soft = /^AI \(/.test(n.by || '') && from.length > 0, got = soft ? from.slice(0, 1) : all.filter((x) => /^\$/.test(x)).map(num).filter(fair);
       if (!got.length) continue;
       const after = N.slice(0, i).filter((x) => x.in).map((x) => String(x.text || '')).join(' ');
-      return { amount: got[got.length - 1], day: String(n.at || '').slice(0, 10), no: /too (much|hig|expensive)|way hig|price too|hight|no (sorry|thank)|cancel (the )?job|other options|found (someone|somebody)|already (got|have) (it|someone)/i.test(after) };
+      const no = /too (much|hig|expensive)|way hig|price too|hight|no (sorry|thank)|cancel (the )?job|other options|found (someone|somebody)|already (got|have) (it|someone)/i.test(after);
+      if (soft && !no) return null;
+      return { amount: got[got.length - 1], day: String(n.at || '').slice(0, 10), no };
     }
     return null;
   }
@@ -235,7 +240,7 @@
       if (chat && cp.no) saidNo.push({ id: l.id, l, amount: cp.amount });
       else if (l.status === 'Quoted' || chat) {
         const day = (chat && cp.day) || st.c.quoteSent || String((st.quote && (st.quote.sentAt || st.quote.created)) || l.updated || l.created || '').slice(0, 10);
-        waiting.push({ id: l.id, l, amount: cash(st.quote ? st.quote.subtotal : 0) || cash(l.quote) || (cp ? cp.amount : 0), days: day ? Math.max(0, Math.round((Date.parse(today) - Date.parse(day)) / 864e5)) : 0 });
+        waiting.push({ id: l.id, l, amount: cash(st.quote ? st.quote.subtotal : 0) || (chat ? cp.amount : 0) || cash(l.quote) || (cp ? cp.amount : 0), days: day ? Math.max(0, Math.round((Date.parse(today) - Date.parse(day)) / 864e5)) : 0 });
       }
       if (!l.created || (month && monthOf(l.created) !== month)) continue;
       if (won || l.status === 'Quoted' || chat || (l.status === 'Lost' && (sent || cp || cash(l.quote)))) { quoted++; if (won) booked++; }
