@@ -42,6 +42,17 @@ async function notifyMessage(store, leadId, text, line = 'WhatsApp', confirmed =
   } catch (e) { console.error('notifyMessage', e && e.message); return { ok: false }; }
 }
 
+// The customer opened the quote for the first time: the best minute to call.
+async function notifyViewed(store, d) {
+  try {
+    const settings = await getSettings(store);
+    if (settings.leadAlerts === 'off' || !settings.ownerMobile || !settings.smsFrom) return { skipped: true };
+    const l = await store.get('lead/' + d.leadId, { type: 'json' });
+    if (!l) return { skipped: true };
+    return await sendSms(settings.ownerMobile, `${bizOf(l) === 'cps' ? 'CPS' : 'GTJ'}: ${title(l)} just opened your quote ($${d.total}). Good time to call${l.phone ? ': ' + l.phone : '.'}\nOpen: ${CRM}${l.id}`, settings.smsFrom);
+  } catch (e) { console.error('notifyViewed', e && e.message); return { ok: false }; }
+}
+
 // The AI has collected the job details: time for Fabian to review and price it.
 async function notifyReady(settings, l, aiDown) {
   try {
@@ -55,4 +66,4 @@ async function notifyReady(settings, l, aiDown) {
   } catch (e) { console.error('notifyReady', e && e.message); return { ok: false }; }
 }
 
-module.exports = { notifyOwner, notifyMessage, notifyReady };
+module.exports = { notifyViewed, notifyOwner, notifyMessage, notifyReady };

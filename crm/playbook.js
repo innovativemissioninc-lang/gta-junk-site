@@ -121,6 +121,7 @@
       const ageMin = (now - Date.parse(l.created || now)) / 6e4;
       const days = (d) => d ? Math.round((Date.parse(today) - Date.parse(d)) / 864e5) : 0;
       if (l.unreadReply) add(l, 'replyIn', `${nm1(l)} texted back`, today, -1, { kind: 'go', href: `#/lead/${l.id}`, label: 'Read & reply' });
+      if (needsPrice(l, st)) { add(l, 'priceIt', `Give ${nm1(l)} a price`, today, -1, { kind: 'go', href: `#/lead/${l.id}`, label: 'See photos' }, 'Sent photos and is waiting for your price'); continue; }
       if (l.status === 'New' && !c.replied) { add(l, 'replied', `Reply to ${nm1(l)}`, today, ageMin > 15 ? 0 : 1, { kind: 'sms', purpose: 'reply' }, ageMin > 15 ? `Waiting ${ageMin > 90 ? Math.round(ageMin / 60) + ' h' : Math.round(ageMin) + ' min'} — reply within 15 minutes wins jobs` : 'New lead'); continue; }
       if (['New', 'Contacted'].includes(l.status) && !c.walkthrough && !c.quoteSent && !st.quote) {
         const due = addDays(c.replied || today, 1);
@@ -201,7 +202,7 @@
       const r = row(sourceOf(l)), mine = (docs || []).filter((d) => d.leadId === l.id && d.status !== 'Void');
       const inv = mine.filter((d) => d.type === 'invoice'), booked = ['Booked', 'Done'].includes(l.status);
       r.leads++;
-      if (booked || l.status === 'Quoted' || mine.some((d) => d.type === 'quote' && d.status !== 'Draft')) r.quoted++;
+      if (booked || l.status === 'Quoted' || chatPrice(l) || mine.some((d) => d.type === 'quote' && d.status !== 'Draft')) r.quoted++;
       if (booked) r.booked++;
       if (l.status === 'Done') r.done++;
       r.paid += inv.length ? inv.reduce((s, d) => s + cash(d.paid), 0) : l.status === 'Done' ? Math.max(cash(l.price), cash(l.depositPaid)) : cash(l.depositPaid);
@@ -211,22 +212,38 @@
   }
 
   /** Quotes still waiting for a yes, oldest first, and why jobs were lost. Money = the quote before HST. */
+  /** The last price a customer was given in a chat (by Fabian or the AI), not a "from $" price, and what they said after. */
+  function chatPrice(l) {
+    const N = l.notes || [];
+    for (let i = 0; i < N.length; i++) {
+      const n = N[i]; if (n.in || !(n.out || /^AI \(/.test(n.by || '') || /^Texted from /.test(String(n.text || '')))) continue;
+      const got = (String(n.text || '').replace(/^Texted from [^:]+: /, '').match(/(?:\b(?:from|starts? at|starting at)\s+)?\$\s?\d[\d,]*/gi) || []).filter((x) => /^\$/.test(x)).map((x) => Number(x.replace(/[^\d]/g, ''))).filter((x) => x >= 40 && x <= 20000);
+      if (!got.length) continue;
+      const after = N.slice(0, i).filter((x) => x.in).map((x) => String(x.text || '')).join(' ');
+      return { amount: got[got.length - 1], day: String(n.at || '').slice(0, 10), no: /too (much|hig|expensive)|way hig|price too|hight|no (sorry|thank)|cancel (the )?job|other options|found (someone|somebody)|already (got|have) (it|someone)/i.test(after) };
+    }
+    return null;
+  }
+  /** Sent photos and nobody has given a price yet. */
+  const needsPrice = (l, st) => ['New', 'Contacted'].includes(l.status) && (l.biz || 'gtj') === 'gtj' && (l.photos || []).some((p) => ['customer', 'video'].includes(p.kind)) && !st.quote && !st.c.quoteSent && !Number(String(l.quote || '').replace(/[^0-9.]/g, '')) && !chatPrice(l);
   const LOST_WHY = ['Price too high', 'Went with someone else', 'Stopped answering', 'Changed their mind', 'Not a job we do'];
   function pipeline(leads, docs, month, today) {
-    const cash = (v) => Number(String(v == null ? '' : v).replace(/[^0-9.]/g, '')) || 0, waiting = [], lost = {}; let quoted = 0, booked = 0, jobs = 0, earned = 0, lostN = 0, lostAsked = 0;
+    const cash = (v) => Number(String(v == null ? '' : v).replace(/[^0-9.]/g, '')) || 0, waiting = [], saidNo = [], noPriceYet = [], lost = {}; let quoted = 0, booked = 0, jobs = 0, earned = 0, lostN = 0, lostAsked = 0;
     for (const l of leads || []) {
-      const st = stateOf(l, docs), sent = !!st.c.quoteSent || (st.quote && st.quote.status !== 'Draft'), won = ['Booked', 'Done'].includes(l.status);
-      if (l.status === 'Quoted') {
-        const day = st.c.quoteSent || String((st.quote && (st.quote.sentAt || st.quote.created)) || l.updated || l.created || '').slice(0, 10);
-        waiting.push({ id: l.id, l, amount: cash(st.quote ? st.quote.subtotal : 0) || cash(l.quote), days: day ? Math.max(0, Math.round((Date.parse(today) - Date.parse(day)) / 864e5)) : 0 });
+      const st = stateOf(l, docs), sent = !!st.c.quoteSent || (st.quote && st.quote.status !== 'Draft'), won = ['Booked', 'Done'].includes(l.status), cp = chatPrice(l), chat = cp && ['New', 'Contacted'].includes(l.status);
+      if (needsPrice(l, st)) noPriceYet.push(l);
+      if (chat && cp.no) saidNo.push({ id: l.id, l, amount: cp.amount });
+      else if (l.status === 'Quoted' || chat) {
+        const day = (chat && cp.day) || st.c.quoteSent || String((st.quote && (st.quote.sentAt || st.quote.created)) || l.updated || l.created || '').slice(0, 10);
+        waiting.push({ id: l.id, l, amount: cash(st.quote ? st.quote.subtotal : 0) || cash(l.quote) || (cp ? cp.amount : 0), days: day ? Math.max(0, Math.round((Date.parse(today) - Date.parse(day)) / 864e5)) : 0 });
       }
       if (!l.created || (month && monthOf(l.created) !== month)) continue;
-      if (won || l.status === 'Quoted' || (l.status === 'Lost' && (sent || cash(l.quote)))) { quoted++; if (won) booked++; }
+      if (won || l.status === 'Quoted' || chat || (l.status === 'Lost' && (sent || cp || cash(l.quote)))) { quoted++; if (won) booked++; }
       if (l.status === 'Done' && cash(l.price)) { jobs++; earned += cash(l.price); }
       if (l.status === 'Lost') { lostN++; if (l.lostReason) { lostAsked++; lost[l.lostReason] = (lost[l.lostReason] || 0) + 1; } }
     }
     waiting.sort((a, b) => b.days - a.days || b.amount - a.amount);
-    return { waiting, total: waiting.reduce((s, w) => s + w.amount, 0), noPrice: waiting.filter((w) => !w.amount).length, quoted, booked, rate: quoted ? Math.round(booked / quoted * 100) : null, avgJob: jobs ? earned / jobs : 0, jobs, lostN, lostAsked, lost: Object.entries(lost).sort((a, b) => b[1] - a[1]) };
+    return { waiting, saidNo, noPriceYet, total: waiting.reduce((s, w) => s + w.amount, 0), noPrice: waiting.filter((w) => !w.amount).length, quoted, booked, rate: quoted ? Math.round(booked / quoted * 100) : null, avgJob: jobs ? earned / jobs : 0, jobs, lostN, lostAsked, lost: Object.entries(lost).sort((a, b) => b[1] - a[1]) };
   }
 
   /** Where a reply should go: the channel the customer last wrote on. open = WhatsApp still allows a reply (24 hours). */
@@ -236,5 +253,5 @@
     return { via: last && !/whatsapp/i.test(last.by) ? 'sms' : 'whatsapp', open: Date.now() - Date.parse(l.wa.last) < 864e5 };
   }
 
-  return { channel, sourceOf, results, pipeline, LOST_WHY, who, title, blankName, shortJob, shortTown, STEPS, stateOf, docKind, message, tasks, PURPOSE_CHECK, addDays };
+  return { channel, sourceOf, results, pipeline, chatPrice, LOST_WHY, who, title, blankName, shortJob, shortTown, STEPS, stateOf, docKind, message, tasks, PURPOSE_CHECK, addDays };
 });

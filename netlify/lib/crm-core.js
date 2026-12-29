@@ -92,10 +92,24 @@ exports.handle = async (event, store) => {
       await store.setJSON(userKey(name), user, { onlyIfNew: true });
       return json(200, { token: await sign(store, user), user: publicUser(user) });
     }
-    if (a === 'publicDoc' || a === 'acceptQuote') {
+    if (a === 'publicDoc' || a === 'acceptQuote' || a === 'askQuote') {
       const d = await store.get(`doc/${clean(body.id, 60)}`, { type: 'json' });
       if (!d || !body.t || d.token !== String(body.t) || d.status === 'Void') return json(404, { error: 'This link is not valid.' });
       const settings = await docs.getSettings(store);
+      // "Ask a question" on the quote page: it lands on the lead and texts Fabian, so a doubt is not a silent no.
+      if (a === 'askQuote') {
+        const text = clean(body.text, 600);
+        if (d.type !== 'quote' || text.length < 3) return json(400, { error: 'Please type your question.' });
+        if ((d.asks || 0) >= 5) return json(429, { error: 'Please call or text us and we will sort it out.' });
+        const l = d.leadId && await store.get(`lead/${d.leadId}`, { type: 'json' });
+        if (!l) return json(404, { error: 'Please call or text us and we will sort it out.' });
+        d.asks = (d.asks || 0) + 1; await store.setJSON(`doc/${d.id}`, d);
+        const at = new Date().toISOString();
+        l.notes = [{ at, by: 'Customer', text: `Asked on quote ${d.id}: "${text}"` }, ...(l.notes || [])]; l.unread = true; l.unreadReply = true; l.updated = at;
+        await store.setJSON(`lead/${l.id}`, l);
+        await require('./crm-notify').notifyMessage(store, l.id, text, 'Quote question', false, { urgent: true });
+        return json(200, { doc: docs.publicDoc(d, settings) });
+      }
       if (a === 'acceptQuote') {
         if (d.type !== 'quote') return json(400, { error: 'Not a quote' });
         if (d.status !== 'Accepted') {
@@ -118,6 +132,7 @@ exports.handle = async (event, store) => {
         }
       } else if (d.status === 'Sent' && !d.viewedAt) {
         d.viewedAt = new Date().toISOString(); await store.setJSON(`doc/${d.id}`, d);
+        if (d.type === 'quote' && d.leadId) await require('./crm-notify').notifyViewed(store, d);
       }
       return json(200, { doc: docs.publicDoc(d, settings) });
     }
