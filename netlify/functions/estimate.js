@@ -486,7 +486,7 @@ function buildClientResponse(estimateId, a, d) {
 async function saveLead(contact, r) {
   if (!contact.phone && !contact.email) return;
   try {
-    const store = getStore({ name: 'crm', consistency: 'strong' });
+    const store = getStore('crm'); // no "strong" reads in classic functions: they throw
     const seen = (r.detected_items || []).map(function (i) { return (i.quantity > 1 ? i.quantity + ' x ' : '') + i.label; }).join(', ');
     const text = [
       'Sent a video on the See Your Price page.',
