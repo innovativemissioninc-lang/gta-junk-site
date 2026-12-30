@@ -278,7 +278,7 @@ exports.handle = async (event, store) => {
     if (a === 'addPhoto') {
       const l = await store.get(`lead/${clean(body.leadId, 60)}`, { type: 'json' });
       if (!l) return json(404, { error: 'Lead not found' });
-      const kind = ['before', 'after', 'problem', 'other'].includes(body.kind) ? body.kind : 'other';
+      const kind = ['before', 'after', 'problem', 'other', ...(isCrew ? [] : ['customer'])].includes(body.kind) ? body.kind : 'other';
       const data = String(body.data || '');
       if (!data.startsWith('data:image/jpeg;base64,') || data.length > 1500000) return json(400, { error: 'Photo too large or not a JPEG' });
       const key = `media/lead/${l.id}/${kind}-${Date.now()}.jpg`;
@@ -462,9 +462,10 @@ exports.handle = async (event, store) => {
     }
 
     if (a === 'scanLead') {
-      const r = await shots.readShots(body.images);
+      const r = await shots.readShots(body.images, body.text);
       return json(r.error ? 400 : 200, r);
     }
+    if (a === 'roughPrice') { const r = await require('./crm-rough-price').rough(store, body); return json(r.error ? 400 : 200, r); } // private to Fabian, sends nothing
     if (a === 'scanCard') {
       const r = await cards.readCard(body.images);
       if (r.error) return json(400, { error: r.error });

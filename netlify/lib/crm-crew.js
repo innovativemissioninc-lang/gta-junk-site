@@ -14,7 +14,7 @@ const canSee = (me, l) => !!l && !!l.crew && same(l.crew, me.name) && ['Booked',
 // Money is taken out of the free text as well: details often repeat the quote.
 const noMoney = (s) => String(s || '').replace(/(?:CA|CAD|C)?\s?\$\s?\d[\d,]*(?:\.\d+)?(?:\s?(?:k|\+?\s?(?:hst|tax)))?/gi, '[hidden]').replace(/\b\d[\d,]*(?:\.\d+)?\s?(?:dollars?|bucks|cad)\b/gi, '[hidden]').replace(/\b(price|quoted?|cost|total|deposit|balance|paid|pay|charge[ds]?|fee)(\s*(?:is|was|of|at|:|=|-)?\s*)\d[\d,]*(?:\.\d+)?/gi, '$1$2[hidden]');
 // Only photos of the job: screenshots of chats can show prices, so they stay with the owner.
-const photosFor = (l) => (l.photos || []).filter((p) => /^media\/(wa|web)\//.test(p.key) || ['before', 'after', 'problem'].includes(p.kind)).map((p) => ({ key: p.key, kind: p.kind, at: p.at }));
+const photosFor = (l) => (l.photos || []).filter((p) => /^media\/(wa|web)\//.test(p.key) || ['before', 'after', 'problem', 'customer'].includes(p.kind)).map((p) => ({ key: p.key, kind: p.kind, at: p.at }));
 const view = (l) => ({
   id: l.id, name: l.name, waName: l.waName, what: noMoney(l.what), phone: l.phone, address: l.address, town: l.town, job: noMoney(l.job), details: noMoney(l.details), biz: l.biz, status: l.status,
   jobDate: l.jobDate, jobTime: l.jobTime, crew: l.crew, created: l.created, updated: l.updated, photos: photosFor(l), crewLog: (l.crewLog || []).slice(0, 40).map((x) => ({ ...x, text: noMoney(x.text) }))
