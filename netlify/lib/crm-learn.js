@@ -32,6 +32,9 @@ function hisPrices(leads) {
   const out = [];
   for (const l of leads) {
     const notes = l.notes || [], priced = notes.map((n, i) => ({ n, i, $: mine(n) ? money(words(n)) : [] })).filter((x) => x.$.length);
+    // Told on the phone or in a written quote: the price is on the lead, not in a text. Never one the AI gave.
+    const saved = Number(String(l.quote || '').replace(/[^\d.]/g, ''));
+    if (!priced.length && saved >= 40 && saved <= 20000 && !l.aiPrice) priced.push({ n: { at: l.updated || l.created || '' }, i: 0, $: [Math.round(saved)] });
     if (!priced.length) continue;
     const last = priced[0], after = notes.slice(0, last.i).filter((n) => n.in), q = l.photoQuote || {};
     const outcome = l.status === 'Booked' ? 'booked' : l.status === 'Done' ? 'done and paid' + (l.price ? ' $' + l.price : '') : l.status === 'Lost' ? 'lost' + (l.lostReason ? ': ' + l.lostReason : '') : after.length ? 'they answered: "' + clean(after[after.length - 1].text, 90) + '"' : 'no answer yet';

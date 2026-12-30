@@ -257,7 +257,7 @@ exports.handle = async (event, store) => {
     }
     if (a === 'photoLook') { // look at a customer's WhatsApp photos again and note the price; sends nothing
       const l = await store.get(`lead/${clean(body.leadId, 60)}`, { type: 'json' }); if (!l) return json(404, { error: 'Lead not found' });
-      const was = l.photoQuote || {}; delete l.photoQuote; const note = await require('./crm-photo-price').look(store, l); if (!note) return json(400, { error: 'No recent WhatsApp photos to look at.' });
+      const was = l.photoQuote || {}; delete l.photoQuote; const note = await require('./crm-photo-price').look(store, l); if (!note) return json(400, { error: 'No customer photos from the last 7 days to look at.' });
       const more = await require('./crm-photo-price').learned(store, l).catch(() => '');
       const rec = (await store.get(`lead/${l.id}`, { type: 'json' })) || l; rec.photoQuote = { ...l.photoQuote, ...(was.sentAt ? { sentAt: was.sentAt, sentPrice: was.sentPrice } : {}) };
       rec.notes = [{ at: now, by: 'Photo check (only you see this)', text: note + more, auto: true }, ...(rec.notes || [])]; rec.updated = now; await store.setJSON(`lead/${rec.id}`, rec);
