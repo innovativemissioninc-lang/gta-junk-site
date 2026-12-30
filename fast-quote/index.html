@@ -142,7 +142,7 @@
 <div class="fq-wrap">
 <div class="fq-card">
   <form name="fast-quote" method="POST" action="/thanks/" data-netlify="true" netlify-honeypot="bot-field" enctype="multipart/form-data">
-    <input type="hidden" name="form-name" value="fast-quote">
+    <input type="hidden" name="form-name" value="fast-quote"><input type="hidden" name="photo_set"><input type="hidden" name="photo_note">
     <p hidden aria-hidden="true" style="display:none"><input name="bot-field" tabindex="-1" autocomplete="off" aria-label="Leave empty"></p>
 
     <div class="form-row">
@@ -183,7 +183,7 @@
 
     <div><label for="fq-photos">Photos (optional, but it speeds this up a lot)</label>
       <input id="fq-photos" name="photos" type="file" accept="image/*,video/*" multiple>
-      <p class="fq-hint">Two or three wide shots of the fullest rooms gets you a far tighter number. Up to about 8 MB in total. Photos of a property are treated as confidential and are never published without your written permission — see our <a href="/privacy/">privacy policy</a>.</p>
+      <p class="fq-hint">Two or three wide shots of the fullest rooms gets you a far tighter number. Up to 12 photos. Photos of a property are treated as confidential and are never published without your written permission — see our <a href="/privacy/">privacy policy</a>.</p>
     </div>
 
     <div><label for="fq-details">Anything we should know?</label>
@@ -247,5 +247,6 @@
 </script>
 
   <script defer src="/assets/concierge.js?v=f9fef7b95b"></script>
+<script defer src="/assets/form-photos.js?v=1f10f11b74"></script>
 </body>
 </html>

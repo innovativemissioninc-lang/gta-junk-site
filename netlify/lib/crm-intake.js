@@ -12,6 +12,7 @@
 const { addInboundLead, newId, clean, prettyPhone, digits, listRecords } = require('./crm-lib');
 const { notifyOwner } = require('./crm-notify');
 const { label } = require('./crm-label');
+const webPhotos = require('./crm-web-photos');
 
 const SOURCES = {
   'quote-request': 'Website form',
@@ -25,8 +26,14 @@ const SOURCES = {
   'prelisting-cleanout-lead': 'Pre-listing page',
   'pool-deck-lead': 'Pool/deck page',
   'item-removal-lead': 'Single-item page',
+  'ad-quote': 'Ad landing page',
+  'demolition-lead': 'Demolition page',
+  'commercial-cleanout-lead': 'Commercial cleanout page',
   'partner-referral': 'Partner referral'
 };
+
+// Forms on this site that are deliberately not enquiries.
+const NOT_LEADS = new Set(['text-lead']);
 
 const ONTARIO = new Set(['416', '647', '437', '942', '905', '289', '365', '742', '519', '226', '548', '382', '705', '249', '683', '613', '343', '753', '807']);
 
@@ -84,7 +91,9 @@ exports.handle = async (body, store) => {
       return { statusCode: 200, body: JSON.stringify(res) };
     }
 
-    const source = SOURCES[form];
+    if (NOT_LEADS.has(form)) return { statusCode: 200, body: `ignored form ${form}` };
+    // A form nobody listed above still becomes a lead: a customer must never be dropped because a new page was added.
+    const source = SOURCES[form] || (form && (pick(d, 'phone') || pick(d, 'email')) ? `Website form (${clean(form, 40)})` : '');
     if (!source) return { statusCode: 200, body: `ignored form ${form}` };
 
     // Robocalls: someone outside Ontario who hung up on the AI without a word is not a lead.
@@ -107,7 +116,8 @@ exports.handle = async (body, store) => {
       pick(d, 'caller_id') && `Caller ID: ${pick(d, 'caller_id')}`,
       pick(d, 'call_length') && `Call length: ${pick(d, 'call_length')}`,
       pick(d, 'text_sent') && `Auto-text: ${pick(d, 'text_sent')}`,
-      pick(d, 'page') && `Page: ${pick(d, 'page')}`
+      pick(d, 'page') && `Page: ${pick(d, 'page')}`,
+      pick(d, 'photo_note') && `Photos: ${pick(d, 'photo_note')}`
     ].filter(Boolean).join('\n');
 
     const res = await addInboundLead(store, {
@@ -123,6 +133,7 @@ exports.handle = async (body, store) => {
       note: details,
       links
     });
+    try { await webPhotos.attach(store, res.id, pick(d, 'photo_set')); } catch (e) { console.error('web photos', e && e.message); }
     await label(store, res.id); // before the alert, so the text to Fabian says who and what
     await notifyOwner(store, res.id, { merged: res.merged, source });
     return { statusCode: 200, body: JSON.stringify(res) };

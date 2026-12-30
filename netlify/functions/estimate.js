@@ -16,7 +16,10 @@
  *   the day is the one thing we will not do.
  */
 
-const { getStore } = require('@netlify/blobs');
+const blobs = require('@netlify/blobs');
+const { getStore } = blobs;
+const { addInboundLead } = require('../lib/crm-lib');
+const { notifyOwner } = require('../lib/crm-notify');
 
 // ---------------------------------------------------------------------------
 // CALIBRATED CONSTANTS — server-side only, never serialised to the client
@@ -191,6 +194,7 @@ exports.handler = async (event) => {
     return { statusCode: 413, headers, body: JSON.stringify({ ok: false, error_code: 'payload_too_large' }) };
   }
 
+  try { if (blobs.connectLambda) blobs.connectLambda(event); } catch (e) { console.error('blobs_connect_failed', e && e.message); }
   const contact = sanitiseContact(body.contact || {});
   const estimateId = randomId();
   const clientIp = event.headers['x-nf-client-connection-ip'] || event.headers['client-ip'] || 'unknown';
@@ -249,6 +253,7 @@ exports.handler = async (event) => {
     // Logging must never block a customer from getting their answer.
     console.error('persist_failed', estimateId, err && err.message);
   }
+  await saveLead(contact, logRecord);
 
   return {
     statusCode: 200,
@@ -477,6 +482,24 @@ function buildClientResponse(estimateId, a, d) {
 // PERSISTENCE
 // Default: Netlify Blobs (zero-config). Optional: Postgres via DATABASE_URL.
 // ---------------------------------------------------------------------------
+// Someone who left a phone or email with a video is an enquiry, so it goes to the CRM like every form.
+async function saveLead(contact, r) {
+  if (!contact.phone && !contact.email) return;
+  try {
+    const store = getStore({ name: 'crm', consistency: 'strong' });
+    const seen = (r.detected_items || []).map(function (i) { return (i.quantity > 1 ? i.quantity + ' x ' : '') + i.label; }).join(', ');
+    const text = [
+      'Sent a video on the See Your Price page.',
+      seen && 'AI saw: ' + seen,
+      r.price_low_shown ? 'Range shown to the customer: $' + r.price_low_shown + ' to $' + r.price_high_shown : 'No price shown to the customer.',
+      (r.hazard_flags || []).length && 'Check on site: ' + r.hazard_flags.join(', '),
+      contact.notes
+    ].filter(Boolean).join('\n');
+    const res = await addInboundLead(store, { source: 'Video estimate page', name: contact.name, phone: contact.phone, email: contact.email, town: contact.city, job: 'Cleanout (video)', details: text, note: text });
+    await notifyOwner(store, res.id, { merged: res.merged, source: 'Video estimate page' });
+  } catch (e) { console.error('estimate_lead_failed', e && e.message); }
+}
+
 async function persistEstimate(record, frames) {
   // 1. Netlify Blobs — always on, no setup required.
   try {
