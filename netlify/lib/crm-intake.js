@@ -133,7 +133,14 @@ exports.handle = async (body, store) => {
       note: details,
       links
     });
-    try { await webPhotos.attach(store, res.id, pick(d, 'photo_set')); } catch (e) { console.error('web photos', e && e.message); }
+    if (pick(d, 'photo_set')) {
+      let got = 0;
+      try { got = await webPhotos.attach(store, res.id, pick(d, 'photo_set')); } catch (e) { console.error('web photos', e && e.message); }
+      if (!got) { // never silent: the office must know pictures are missing
+        const l = await store.get(`lead/${res.id}`, { type: 'json' });
+        if (l) { l.notes = [{ at: new Date().toISOString(), by: 'Website', text: 'The customer sent photos but they did not arrive. Ask them to text the photos.' }, ...(l.notes || [])]; await store.setJSON(`lead/${res.id}`, l); }
+      }
+    }
     await label(store, res.id); // before the alert, so the text to Fabian says who and what
     await notifyOwner(store, res.id, { merged: res.merged, source });
     return { statusCode: 200, body: JSON.stringify(res) };

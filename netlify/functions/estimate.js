@@ -205,6 +205,7 @@ exports.handler = async (event) => {
     analysis = await analyseFrames(frames, apiKey);
   } catch (err) {
     console.error('vision_call_failed', estimateId, err && err.message);
+    await saveLead(contact, { failed: true });
     return {
       statusCode: 502,
       headers,
@@ -490,6 +491,7 @@ async function saveLead(contact, r) {
     const seen = (r.detected_items || []).map(function (i) { return (i.quantity > 1 ? i.quantity + ' x ' : '') + i.label; }).join(', ');
     const text = [
       'Sent a video on the See Your Price page.',
+      r.failed && 'The video could not be read, so they saw no estimate. Ask them to text photos.',
       seen && 'AI saw: ' + seen,
       r.price_low_shown ? 'Range shown to the customer: $' + r.price_low_shown + ' to $' + r.price_high_shown : 'No price shown to the customer.',
       (r.hazard_flags || []).length && 'Check on site: ' + r.hazard_flags.join(', '),

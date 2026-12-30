@@ -1,7 +1,7 @@
 /* Sends form photos to the CRM: shrinks them on the phone, uploads one by one, then lets the form go.
    Whatever happens here, the form itself is always sent. Server side: netlify/lib/crm-web-photos.js */
 (function(){
-  var MAX_FILES = 12, STILLS = 5, SIDE = 1600, GIVE_UP = 90000;
+  var MAX_FILES = 12, STILLS = 5, SIDE = 1600, GIVE_UP = 40000, AT_ONCE = 3;
   function shrink(src, w, h){
     var s = Math.min(1, SIDE / Math.max(w, h)), c = document.createElement('canvas');
     c.width = Math.max(1, Math.round(w * s)); c.height = Math.max(1, Math.round(h * s));
@@ -37,34 +37,45 @@
   document.querySelectorAll('form[name]').forEach(function(f){
     var inp = f.querySelector('input[type=file]'), setBox = f.querySelector('input[name=photo_set]'), noteBox = f.querySelector('input[name=photo_note]');
     if (!inp || !setBox || !noteBox) return;
+    noteBox.value = ''; // this script is running, so the "may not have arrived" warning in the page is not needed
     var busy = false;
     f.addEventListener('submit', function(e){
       if (busy) { e.preventDefault(); return; }
       var files = Array.prototype.slice.call(inp.files || []);
       if (!files.length) return;
       e.preventDefault(); busy = true;
-      var btn = f.querySelector('button[type=submit]'), n = 0, bad = 0, done = false;
+      var btn = f.querySelector('button[type=submit]'), n = 0, sent = 0, okFiles = 0, done = false;
+      var list = files.slice(0, MAX_FILES), next = 0, finished = 0;
       var set = Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(14)), function(b){ return ('0' + b.toString(16)).slice(-2); }).join('');
       if (btn) { btn.disabled = true; btn.setAttribute('aria-live', 'polite'); }
-      function finish(){
-        if (done) return; done = true;
-        setBox.value = n ? set : '';
-        noteBox.value = (files.length > MAX_FILES ? 'Chose ' + files.length + ' files, first ' + MAX_FILES + ' sent. ' : '') + (bad ? bad + ' file(s) could not be sent. Ask the customer to text them.' : '');
+      function fill(){
+        var missing = list.length - okFiles;
+        setBox.value = sent ? set : '';
+        noteBox.value = (files.length > MAX_FILES ? 'Chose ' + files.length + ' files, first ' + MAX_FILES + ' sent. ' : '') + (missing > 0 ? missing + ' file(s) could not be sent. Ask the customer to text them.' : '');
         inp.disabled = true; // the pictures are already in; an empty file box keeps the form small
+      }
+      function finish(){
+        if (done) return; done = true; fill();
         if (btn) btn.textContent = 'Sending your details…';
         HTMLFormElement.prototype.submit.call(f);
       }
-      setTimeout(function(){ if (!done) { bad = bad || 1; finish(); } }, GIVE_UP);
-      files.slice(0, MAX_FILES).reduce(function(chain, file, i){
-        return chain.then(function(){
-          if (done) return;
-          if (btn) btn.textContent = 'Sending photo ' + (i + 1) + ' of ' + Math.min(files.length, MAX_FILES) + '…';
-          var isVideo = /^video\//.test(file.type) || /\.(mp4|mov|m4v|webm|3gp)$/i.test(file.name);
-          return (isVideo ? video(file) : photo(file)).then(function(list){
-            return list.reduce(function(c, d){ return c.then(function(){ if (done || n >= 24) return; return send(set, n, d).then(function(){ n++; }); }); }, Promise.resolve());
-          }).catch(function(){ bad++; });
-        });
-      }, Promise.resolve()).then(finish, finish);
+      // Leaving while photos are still going: send the details anyway, so the enquiry is never lost.
+      window.addEventListener('pagehide', function(){
+        if (done) return; done = true; fill();
+        try { navigator.sendBeacon('/', new Blob([new URLSearchParams(new FormData(f)).toString()], { type: 'application/x-www-form-urlencoded' })); } catch(e){}
+      });
+      setTimeout(finish, GIVE_UP);
+      function show(){ if (btn && !done) btn.textContent = 'Sending photos, ' + finished + ' of ' + list.length + ' done…'; }
+      function one(file){
+        var isVideo = /^video\//.test(file.type) || /\.(mp4|mov|m4v|webm|3gp)$/i.test(file.name);
+        return (isVideo ? video(file) : photo(file)).then(function(pics){
+          return pics.reduce(function(c, d){ return c.then(function(){ if (done || n >= 24) return; return send(set, n++, d).then(function(){ sent++; }); }); }, Promise.resolve());
+        }).then(function(){ okFiles++; }, function(){}).then(function(){ finished++; show(); });
+      }
+      function worker(){ return next < list.length && !done ? one(list[next++]).then(worker) : Promise.resolve(); }
+      show();
+      var lanes = []; for (var i = 0; i < AT_ONCE; i++) lanes.push(worker());
+      Promise.all(lanes).then(finish, finish);
     });
   });
   // Coming back with the Back button: make the form usable again.

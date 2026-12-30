@@ -13,4 +13,4 @@ export default async (req, context) => {
   return Response.json(res.body, { status: res.status });
 };
 
-export const config = { path: '/api/form-photo', method: 'POST' };
+export const config = { path: '/api/form-photo', method: 'POST', rateLimit: { windowLimit: 60, windowSize: 60, aggregateBy: ['ip', 'domain'] } };
