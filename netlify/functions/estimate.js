@@ -502,26 +502,21 @@ function buildClientResponse(estimateId, a, d) {
     };
   });
 
-  // --- Case 2: scope reads as Pristine. Never a number. ---
+  // --- Case 2: bigger than we quote from video. Never a number, and never a finish nobody asked for. ---
   if (!tier.showPrice) {
     return {
       ok: true,
       estimate_id: estimateId,
       outcome: 'valuation_required',
-      tier_name: tier.name,
-      tier_tagline: tier.tagline,
-      headline: 'This one deserves a proper look',
-      message: "From your walkthrough this reads as a Pristine Transformation — our most thorough finish. Jobs at this scope have too much riding on the details for us to quote from video, so we'll come out, walk it with you, and fix your price on the spot. Free, and no obligation.",
-      includes: tier.includes,
+      tier_name: 'A Big Load',
+      tier_tagline: 'We want to get this one right',
+      headline: 'This is a bigger load',
+      message: "We can see what you need gone, and it's a good-sized job. On bigger loads a real person sets the price, so you get one firm number. Text or call us, or book a free look. No obligation.",
+      includes: SMALL_INCLUDES,
       items: a.items,
       hazard_notes: hazardNotes,
       confidence_note: a.confidence_note || null,
-      actions: {
-        book_label: 'Book my free on-site valuation',
-        book_url: '/contact/',
-        phone_label: 'Or call (416) 659-5401',
-        phone_href: 'tel:+14166595401'
-      }
+      actions: { book_label: 'Get my price', book_url: '/contact/', phone_label: 'Or call (416) 659-5401', phone_href: 'tel:+14166595401' }
     };
   }
 
