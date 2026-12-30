@@ -33,7 +33,9 @@ function clean(v, max = 4000) {
 
 async function listRecords(store, prefix) {
   const { blobs } = await store.list({ prefix });
-  const out = await Promise.all(blobs.map((b) => store.get(b.key, { type: 'json', consistency: 'strong' }).catch(() => null)));
+  // Classic functions cannot do "strong" reads (they throw), so read again the normal way: otherwise every
+  // record looked missing there and a customer who called twice became two leads.
+  const out = await Promise.all(blobs.map((b) => store.get(b.key, { type: 'json', consistency: 'strong' }).catch(() => store.get(b.key, { type: 'json' }).catch(() => null))));
   return out.filter(Boolean);
 }
 
