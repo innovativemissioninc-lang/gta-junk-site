@@ -25,7 +25,7 @@ Add these to the same JSON object:
 "over250":<true when one thing likely weighs over 250 lb>,
 "specialty":"hot tub"|"piano"|"pool table"|"safe"|"vending machine"|"" (only for a move),
 "crane":<true only if they say a crane is needed>,
-"watch":["things that make this harder or cost more that the customer said or you can see, each in a few everyday words, such as '70 m walk to the truck' or 'tall, may not fit the elevator'"],
+"watch":["things that make this harder or cost more that the customer said or you can see, each in a few everyday words, such as '70 m walk to the truck' or 'tall, may not fit the elevator'. Leave out stairs, the drive and the date: those are counted already"],
 "ask":["at most 3 short questions whose answer would change the price"]`;
 
 function spread(list, label) {
