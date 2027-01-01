@@ -61,6 +61,9 @@ export async function handleChange(value, store, queued) {
     if (!lead) continue;
     const now = new Date().toISOString();
     lead.notes = [{ at: now, by: 'Fabian (WhatsApp app)', text: `Texted from WhatsApp app: ${textOf(e).slice(0, 500)}` }, ...(lead.notes || [])];
+    // He answered, so it is no longer New and has nothing unread (Fabian, Jan 1 2027).
+    if (lead.status === 'New') lead.status = 'Contacted';
+    lead.unread = false; lead.unreadReply = false;
     lead.updated = now;
     await store.setJSON(`lead/${lead.id}`, lead);
     out.push('echo ' + lead.id);

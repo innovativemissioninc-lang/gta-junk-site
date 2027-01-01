@@ -159,7 +159,7 @@
     const inTab = (l, f) => f === 'All' || (f === 'Open' ? isOpen(l) && l.status !== 'Booked' : f === 'Follow-up' ? isDue(l) : l.status === f);
     const mine = S.leads.filter((l) => !S.biz || (l.biz === 'cps' ? 'cps' : 'gtj') === S.biz);
     // A search looks through every lead, whatever tab is open.
-    const list = q ? mine.filter((l) => [l.name, l.phone, l.town, l.job, l.address, l.email, l.source].join(' ').toLowerCase().includes(q) || (qd.length > 2 && digits(l.phone).includes(qd))) : mine.filter((l) => inTab(l, S.filter));
+    const list = q ? mine.filter((l) => [l.name, l.waName, l.phone, l.town, l.job, l.address, l.email, l.source].join(' ').toLowerCase().includes(q) || (qd.length > 2 && digits(l.phone).includes(qd))) : mine.filter((l) => inTab(l, S.filter));
     const byJob = (a, b) => ((a.jobDate || '9999') + (a.jobTime || '99')).localeCompare((b.jobDate || '9999') + (b.jobTime || '99'));
     let groups;
     if (q) groups = [['Results', list]];
