@@ -1654,8 +1654,8 @@
     if (wl) wl.onclick = async () => {
       const o = document.getElementById('waLinkOut'); wl.disabled = true; o.textContent = 'Checking…';
       try {
-        const r = await api('waConnect'), p = r.phone || {}, bad = p.error || (r.subscribe || {}).error;
-        o.textContent = bad ? `Not linked. Meta says: ${bad}` : `${p.display_phone_number || 'Number'}: ${String(p.status || 'status unknown').toLowerCase()}. ${(r.subscribe || {}).success ? 'Messages are set to come to the CRM. Send a "hi" from another phone to be sure.' : 'Meta did not confirm that messages come to the CRM.'} (${p.platform_type || 'no type'})`;
+        const r = await api('waConnect'), p = r.phone || {}, sb = r.subscribe || {}, nums = r.numbers || {}, bad = [p.error && 'number: ' + p.error, sb.error && 'messages: ' + sb.error, nums.error && 'account: ' + nums.error].filter(Boolean).join(' | ');
+        o.textContent = bad ? `Not linked. Meta says: ${bad}` : `${p.display_phone_number || 'Number'}: ${String(p.status || 'status unknown').toLowerCase()}. ${sb.success ? 'Messages are set to come to the CRM. Send a "hi" from another phone to be sure.' : 'Meta did not confirm that messages come to the CRM.'} (${p.platform_type || p.detail || 'no type'})`;
       } catch (err) { o.textContent = err.message; }
       wl.disabled = false;
     };

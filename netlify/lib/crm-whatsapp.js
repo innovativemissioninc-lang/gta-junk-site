@@ -89,6 +89,8 @@ async function connect(phoneId, wabaId) {
     } catch (e) { return { error: 'could not reach Meta' }; }
   };
   const out = { phone: await call(`${phoneId}?fields=display_phone_number,verified_name,status,platform_type,is_on_biz_app`) };
+  // Meta hides some details on numbers linked from the phone app; the basics still show whether we can reach it.
+  if (out.phone.error) out.phone = { ...await call(`${phoneId}?fields=display_phone_number,verified_name`), detail: out.phone.error };
   if (wabaId) {
     out.subscribe = await call(`${wabaId}/subscribed_apps`, 'POST');
     out.apps = await call(`${wabaId}/subscribed_apps`);
