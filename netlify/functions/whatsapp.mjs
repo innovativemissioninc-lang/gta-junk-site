@@ -16,6 +16,7 @@ import crypto from 'crypto';
 import { getStore } from '@netlify/blobs';
 import smsIn from '../lib/crm-sms-in.js';
 import batch from '../lib/crm-wa-batch.js';
+import waLib from '../lib/crm-whatsapp.js';
 
 function validSig(raw, header) {
   const secret = process.env.META_APP_SECRET;
@@ -31,7 +32,7 @@ const GTJ_PHONE_ID = process.env.WA_PHONE_ID_GTJ || '1676882842164399';
 const GTJ_TEST_PHONE_ID = '1517185698150079';
 
 function bizFor(phoneId) {
-  if (phoneId && [GTJ_PHONE_ID, '1676882842164399', GTJ_TEST_PHONE_ID].includes(phoneId)) return 'gtj';
+  if (phoneId && [GTJ_PHONE_ID, '1676882842164399', waLib.GTJ_ID, GTJ_TEST_PHONE_ID].includes(phoneId)) return 'gtj';
   if (phoneId && phoneId === process.env.WA_PHONE_ID_CPS) return 'cps';
   return '';
 }

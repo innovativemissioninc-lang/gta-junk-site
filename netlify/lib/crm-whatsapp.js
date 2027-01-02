@@ -19,6 +19,7 @@ const address = (to) => (/^\d+$/.test(String(to)) ? { to } : { recipient_type: '
 
 // Retries twice when Meta itself is having a short outage.
 async function send(phoneId, to, text) {
+  phoneId = current(phoneId);
   let r;
   for (const pause of [0, 1200, 2500]) {
     if (pause) await wait(pause * (Number(process.env.WA_RETRY_SCALE) || 1));
@@ -70,6 +71,12 @@ async function saveMedia(store, m) {
   } catch (e) { console.error('whatsapp media', e && e.message); return null; }
 }
 
+// Meta gives a number a new ID when it is linked again (Jan 2 2027, after Fabian signed in again on
+// his phone). Older chats still hold the old ID, so replies to them go out through the new one.
+const GTJ_ID = '1600190639833597';
+const OLD_GTJ_IDS = ['1676882842164399'];
+const current = (id) => (OLD_GTJ_IDS.includes(String(id)) ? GTJ_ID : id);
+
 // Ask Meta to send a WhatsApp account's messages to this app, and report what the token can see.
 // Never returns the token.
 async function connect(phoneId, wabaId) {
@@ -89,4 +96,4 @@ async function connect(phoneId, wabaId) {
   return out;
 }
 
-module.exports = { connect, send, windowOpen, saveMedia, mimeOfKey };
+module.exports = { GTJ_ID, connect, send, windowOpen, saveMedia, mimeOfKey };
