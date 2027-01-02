@@ -3,6 +3,7 @@
   'use strict';
   const API = '/api/crm';
   const REVIEW_URL = 'https://g.page/r/CWUHyrYovKM_EAI/review';
+  const CPS_REVIEW_URL = 'https://search.google.com/local/writereview?placeid=ChIJBUJI4QI7K4gRq96IR6ALX9k';
   const BIZ = 'GTA Junk and Property Cleanout';
   const PARTNER_TYPES = ['Realtor', 'Estate lawyer', 'Property manager', 'Restoration company', 'Senior living / downsizing', 'Contractor / builder', 'Storage facility', 'Other'];
   const S = { token: null, me: null, leads: [], partners: [], users: [], docs: [], settings: {}, statuses: [], stages: [], filter: 'Open', pfilter: 'All', q: '', pq: '', loaded: 0, chat: [], speak: true, busy: false };
@@ -57,7 +58,8 @@
     quote: (l) => `Hi ${first(l.name)}, your price${l.job ? ' for ' + l.job.toLowerCase() : ''} is ${money(l.quote) || '$___'} all-in: labour, loading, hauling and disposal. Reply YES and we'll lock in a time that works for you.`,
     booked: (l) => `Hi ${first(l.name)}, you're booked with ${BIZ} for ${l.jobDate ? fmtDay(l.jobDate) : '___'}${l.jobTime ? ' at ' + l.jobTime : ''}. Our crew will text you when we're on the way. Thank you!`,
     followup: (l) => `Hi ${first(l.name)}, just checking in from ${BIZ}. Still need a hand${l.job ? ' with ' + l.job.toLowerCase() : ''}? Happy to answer any questions or find a time that suits you.`,
-    review: (l) => `Hi ${first(l.name)}, thank you for choosing ${BIZ}! If you were happy with the job, a quick Google review helps our small local team a lot: ${REVIEW_URL}`
+    review: (l) => `Hi ${first(l.name)}, thank you for choosing ${BIZ}! When you have a minute, an honest Google review helps our small local team a lot. This opens the review box: ${REVIEW_URL}`,
+    reviewCps: (l) => `Hi ${first(l.name)}, thank you for choosing CPS Hot Tub Movers! When you have a minute, an honest Google review helps our small local team a lot. This opens the review box: ${CPS_REVIEW_URL}`
   };
   const smsHref = (phone, body) => `sms:${e164(phone) || ''}?&body=${encodeURIComponent(body)}`;
 
@@ -1069,7 +1071,7 @@
       ${(l.wa || l.waOld) ? (() => { const left = l.wa ? Date.parse(l.wa.last) + 864e5 - Date.now() : 0; return `<h2 id="wabox">WhatsApp</h2>
       <div class="card">${(l.notes || []).filter((n) => n.in || n.out || /^(AI|Auto-reply) \(text\)$/.test(n.by)).slice(0, 12).reverse().map((n) => `<div class="note ${n.in ? 'msg-in' : 'msg-out'}"><div class="meta">${esc(n.by)} · ${new Date(n.at).toLocaleString('en-CA', { dateStyle: 'medium', timeStyle: 'short' })}</div><p>${esc(n.text)}</p></div>`).join('')}
         ${left > 0 ? `<textarea class="in" id="watext" rows="3" placeholder="Write your WhatsApp reply"></textarea><div class="btns"><button class="btn" id="wasend" type="button">Send on WhatsApp</button></div><div class="muted small">You can reply for another ${left > 36e5 ? Math.floor(left / 36e5) + ' h' : Math.ceil(left / 6e4) + ' min'}. The AI reads what you write and won’t repeat it.</div>` : !l.wa ? '<div class="muted small">Copied from your phone. The reply box opens here as soon as they message the business number again.</div>' : '<div class="muted small">More than 24 hours since their last message, so WhatsApp won\'t allow a reply here. Call or text them instead.</div>'}</div>`; })() : ''}
-      ${cps ? '' : `
+      ${cps ? (ph ? `<h2>When the job is done</h2><div class="btns">${tpl('reviewCps', '⭐ Text the CPS review link')}</div><div class="muted small">Opens your own texting app with the message ready. You press send.</div>` : '') : `
       <h2>Text ${esc(first(l.name))} from the business number</h2>
       <div class="btns">${[['reply', 'First reply'], ['quote', 'Quote'], ['deposit', 'Deposit'], ['booking', 'Booking'], ['reminder', 'Reminder'], ['onway', 'On the way'], ['invoice', 'Invoice'], ['payReminder', 'Payment reminder'], ['review', '⭐ Review'], ['thanks', 'Thanks + referral']].filter(([k]) => pbText(k, l)).map(([k, t]) => `<button class="btn ghost small-btn" data-pb="${k}">${t}</button>`).join('')}<button class="btn ghost small-btn" data-pb="">✏️ Write your own</button></div>
       ${(l.checks || {}).optOut ? '<div class="overdue small">This customer replied STOP. Don\'t text them again.</div>' : ''}
