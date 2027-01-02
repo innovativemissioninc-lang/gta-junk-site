@@ -24,6 +24,7 @@ const DEFAULT_SETTINGS = {
   smsFrom: '+13655365494',
   ownerMobile: '+16472040632', // customer replies are forwarded here; daily brief goes here
   dailyBrief: 'on',
+  filmReminder: 'on',
   cpsAiText: 'test',        // CPS AI texting: off | test (answers only Fabian's own phone) | on (every customer)
   waAiText: 'test',         // WhatsApp AI (both businesses): off | test | on
   emailAi: 'draft',         // answers to emails sent to info@: off | draft (saved in Gmail for Fabian to send) | on (sent)
