@@ -1605,7 +1605,7 @@
         <label class="f">Role</label><select class="in" name="role"><option value="crew">Crew</option><option value="owner">Owner (can manage team)</option></select>
         <div class="btns"><button class="btn dark" type="submit">Add / reset team member</button></div></form></div>` : ''}
       ${owner ? `<h2>WhatsApp link</h2>
-      <div class="card"><div class="muted small">If you sign in to WhatsApp again or change phones, customers' messages can stop reaching the CRM. Tap to check the link and switch it back on.</div>
+      <div class="card"><div class="muted small">If you sign in to WhatsApp again or change phones, customers' messages can stop reaching the CRM. Tap to check.</div>
         <div class="btns"><button class="btn dark" type="button" id="waLink">Check WhatsApp link</button></div><div id="waLinkOut" role="status"></div></div>
       <h2>Business settings (quotes & invoices)</h2>
       <form id="bs" class="card">
@@ -1654,8 +1654,10 @@
     if (wl) wl.onclick = async () => {
       const o = document.getElementById('waLinkOut'); wl.disabled = true; o.textContent = 'Checking…';
       try {
-        const r = await api('waConnect'), p = r.phone || {}, sb = r.subscribe || {}, nums = r.numbers || {}, bad = [p.error && 'number: ' + p.error, sb.error && 'messages: ' + sb.error, nums.error && 'account: ' + nums.error].filter(Boolean).join(' | ');
-        o.textContent = bad ? `Not linked. Meta says: ${bad}` : `${p.display_phone_number || 'Number'}: ${String(p.status || 'status unknown').toLowerCase()}. ${sb.success ? 'Messages are set to come to the CRM. Send a "hi" from another phone to be sure.' : 'Meta did not confirm that messages come to the CRM.'} (${p.platform_type || p.detail || 'no type'})`;
+        const r = await api('waConnect'), p = r.phone || {};
+        // Meta won't let the CRM read its on/off switch for messages, so the last real message is the proof.
+        const last = S.leads.map((l) => (l.wa || {}).last).filter(Boolean).sort().pop();
+        o.textContent = p.error ? `The CRM cannot reach your WhatsApp number. Meta says: ${p.error}` : `The CRM can reach ${p.display_phone_number || 'your number'}. Last customer message received: ${last ? new Date(last).toLocaleString('en-CA', { dateStyle: 'medium', timeStyle: 'short' }) : 'none yet'}. If customers wrote after that, messages are not coming through: send a "hi" from another phone and tap Refresh at the top.`;
       } catch (err) { o.textContent = err.message; }
       wl.disabled = false;
     };
