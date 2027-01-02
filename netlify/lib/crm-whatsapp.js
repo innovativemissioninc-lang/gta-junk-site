@@ -74,6 +74,7 @@ async function saveMedia(store, m) {
 // Meta gives a number a new ID when it is linked again (Jan 2 2027, after Fabian signed in again on
 // his phone). Older chats still hold the old ID, so replies to them go out through the new one.
 const GTJ_ID = '1600190639833597';
+const GTJ_ACCOUNT = '1844990026810244';
 const OLD_GTJ_IDS = ['1676882842164399'];
 const current = (id) => (OLD_GTJ_IDS.includes(String(id)) ? GTJ_ID : id);
 
@@ -96,4 +97,4 @@ async function connect(phoneId, wabaId) {
   return out;
 }
 
-module.exports = { GTJ_ID, connect, send, windowOpen, saveMedia, mimeOfKey };
+module.exports = { GTJ_ID, GTJ_ACCOUNT, connect, send, windowOpen, saveMedia, mimeOfKey };

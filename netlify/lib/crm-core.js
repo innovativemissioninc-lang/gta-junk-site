@@ -399,8 +399,8 @@ exports.handle = async (event, store) => {
     if (a === 'waConnect') {
       if (me.role !== 'owner') return json(403, { error: 'Only the owner can do this.' });
       const id = (v) => String(v || '').replace(/\D/g, '').slice(0, 20);
-      if (!id(body.phoneId)) return json(400, { error: 'Phone number ID needed' });
-      return json(200, await waLib.connect(id(body.phoneId), id(body.wabaId)));
+      // With no IDs it checks GTA Junk's own number (More > WhatsApp link).
+      return json(200, await waLib.connect(id(body.phoneId) || waLib.GTJ_ID, id(body.wabaId) || (id(body.phoneId) ? '' : waLib.GTJ_ACCOUNT)));
     }
     // Copy an older WhatsApp chat (from the phone app) onto its lead, so the AI and Fabian see what was said.
     if (a === 'importChat') {

@@ -1604,7 +1604,10 @@
         <label class="f">Cell</label><input class="in" name="phone" type="tel">
         <label class="f">Role</label><select class="in" name="role"><option value="crew">Crew</option><option value="owner">Owner (can manage team)</option></select>
         <div class="btns"><button class="btn dark" type="submit">Add / reset team member</button></div></form></div>` : ''}
-      ${owner ? `<h2>Business settings (quotes & invoices)</h2>
+      ${owner ? `<h2>WhatsApp link</h2>
+      <div class="card"><div class="muted small">If you sign in to WhatsApp again or change phones, customers' messages can stop reaching the CRM. Tap to check the link and switch it back on.</div>
+        <div class="btns"><button class="btn dark" type="button" id="waLink">Check WhatsApp link</button></div><div id="waLinkOut" role="status"></div></div>
+      <h2>Business settings (quotes & invoices)</h2>
       <form id="bs" class="card">
         ${[['businessName', 'Business name'], ['phone', 'Phone'], ['email', 'Email'], ['website', 'Website'], ['address', 'Address on documents'], ['hstNumber', 'HST number (leave blank if not registered)']].map(([k, t]) => `<label class="f">${t}</label><input class="in" name="${k}" value="${esc(S.settings[k] || '')}">`).join('')}
         <div class="two"><div><label class="f">HST %</label><input class="in" name="hstRate" inputmode="decimal" value="${esc(S.settings.hstRate)}"></div><div><label class="f">Deposit %</label><input class="in" name="depositPct" inputmode="decimal" value="${esc(S.settings.depositPct)}"></div></div>
@@ -1647,6 +1650,15 @@
     $app.querySelectorAll('[data-rm]').forEach((b) => b.onclick = async () => { if (!confirm('Remove ' + b.dataset.rm + ' from the CRM?')) return; try { await api('removeUser', { name: b.dataset.rm }); await load(); } catch (e) { toast(e.message); } });
     const uf = document.getElementById('uf');
     if (uf) uf.onsubmit = async (e) => { e.preventDefault(); try { await api('addUser', Object.fromEntries(new FormData(uf))); toast('Team member saved'); await load(true); viewMore(); } catch (err) { toast(err.message); } };
+    const wl = document.getElementById('waLink');
+    if (wl) wl.onclick = async () => {
+      const o = document.getElementById('waLinkOut'); wl.disabled = true; o.textContent = 'Checking…';
+      try {
+        const r = await api('waConnect'), p = r.phone || {}, bad = p.error || (r.subscribe || {}).error;
+        o.textContent = bad ? `Not linked. Meta says: ${bad}` : `${p.display_phone_number || 'Number'}: ${String(p.status || 'status unknown').toLowerCase()}. ${(r.subscribe || {}).success ? 'Messages are set to come to the CRM. Send a "hi" from another phone to be sure.' : 'Meta did not confirm that messages come to the CRM.'} (${p.platform_type || 'no type'})`;
+      } catch (err) { o.textContent = err.message; }
+      wl.disabled = false;
+    };
     const bs = document.getElementById('bs');
     if (bs) bs.onsubmit = async (e) => { e.preventDefault(); try { const r = await api('saveSettings', { settings: Object.fromEntries(new FormData(bs)) }); S.settings = r.settings; toast('Settings saved'); } catch (err) { toast(err.message); } };
     const er = document.getElementById('er');
